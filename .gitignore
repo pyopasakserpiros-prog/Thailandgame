@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Termux Agent Runner (never commit)
+.agent_cmd
+.agent_out
+.agent_status
+agent_runner.sh
+
+# Release archives & temp files
+*.zip
+*.log
+npm-debug.log*
+.eslintcache
+coverage/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

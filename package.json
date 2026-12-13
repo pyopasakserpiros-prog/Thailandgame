@@ -1,0 +1,27 @@
+{
+  "name": "thailand-2026",
+  "version": "0.5.0",
+  "description": "THAILAND 2026 — Observer-First Living Nation Sandbox & God-Sandbox Simulation",
+  "scripts": {
+    "build": "node tools/build.js",
+    "check": "node tools/check_invariants.js",
+    "invariants": "node tools/check_invariants.js",
+    "test": "node tests/run_tests.js",
+    "ui-smoke": "node tests/ui_smoke.js",
+    "lint": "eslint src tools tests",
+    "serve": "node tools/dev_server.js",
+    "long-run": "node tests/long_run.js",
+    "v030": "node tests/v030_deep.js",
+    "v040": "node tests/v040_pillars.js",
+    "v050:w1": "node tests/v050_wave1.js",
+    "v050:w2": "node tests/v050_wave2.js",
+    "v050:w3": "node tests/v050_wave3.js",
+    "verify": "npm run build && npm run invariants && npm run test && npm run v030 && npm run v040 && npm run v050:w1 && npm run v050:w2 && npm run v050:w3",
+    "verify:full": "npm run verify && npm run ui-smoke && npm run long-run && npm run lint"
+  },
+  "devDependencies": {
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "jsdom": "^31.3.0"
+  }
+}

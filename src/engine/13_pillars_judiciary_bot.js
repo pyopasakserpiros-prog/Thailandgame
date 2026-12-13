@@ -1,0 +1,1075 @@
+// ============================================================================
+// 13_pillars_judiciary_bot.js — Pillars of Siam (v0.4.0):
+// Appointment Provenance ("ใครแต่งตั้ง / ที่มา"), Judiciary & Prosecution
+// (Supreme Court, Admin Court, Attorney General, DSI), Bank of Thailand
+// (BOT Governor + Chair vs MOF clashes), Full 4 Armed Forces + NSC,
+// Parliament Speakers & Deep Bureaucracy (Permanent Secretaries + Budget/NESDC)
+// ============================================================================
+(function (root) {
+  'use strict';
+
+  const TH26 = (root.TH26 = root.TH26 || {});
+
+  // Official Civil Service Classification (พ.ร.บ. ระเบียบข้าราชการพลเรือน พ.ศ. 2551)
+  // Clearly separates Political Office (ไม่มีซี) vs Permanent Civil Service (ระบบแท่ง + เทียบซี 1-11)
+  const CIVIL_SERVICE_GRADES = {
+    POLITICAL: { track: 'ข้าราชการการเมือง', code: 'การเมือง', cEquiv: 'ไม่มีซี', label: 'ข้าราชการการเมือง (ไม่มีซี — มาจากการเลือกตั้ง/การเมือง)' },
+    S2_C11: { track: 'ข้าราชการประจำ (แท่งบริหาร)', code: 'บริหารสูง (S2)', cEquiv: 'เทียบซี 11', label: 'บริหารระดับสูง (S2 / เทียบซี 11) — เกษียณ 60 ปี' },
+    S2_C10: { track: 'ข้าราชการประจำ (แท่งบริหาร)', code: 'บริหารสูง (S2)', cEquiv: 'เทียบซี 10', label: 'บริหารระดับสูง (S2 / เทียบซี 10) — เกษียณ 60 ปี' },
+    S1_C9: { track: 'ข้าราชการประจำ (แท่งบริหาร)', code: 'บริหารต้น (S1)', cEquiv: 'เทียบซี 9', label: 'บริหารระดับต้น (S1 / เทียบซี 9) — เส้นทางโตสู่ ซี 10' },
+    M2_C9: { track: 'ข้าราชการประจำ (แท่งอำนวยการ)', code: 'อำนวยการสูง (M2)', cEquiv: 'เทียบซี 9', label: 'อำนวยการระดับสูง (M2 / เทียบซี 9)' },
+    JUDICIAL: { track: 'ข้าราชการตุลาการ/อัยการ', code: 'ตุลาการ/อัยการ', cEquiv: 'ชั้นอาวุโส', label: 'สายตุลาการ/อัยการ (อิสระจากระบบซีพลเรือน — เกษียณ 65-70 ปี)' },
+    MILITARY: { track: 'ข้าราชการทหาร/ตำรวจ', code: 'ชั้นนายพล', cEquiv: 'พล.อ. / พล.ต.อ.', label: 'ข้าราชการทหาร/ตำรวจ ชั้นยศนายพล (เกษียณ 60 ปี)' },
+    INDEPENDENT: { track: 'องค์กรอิสระ/กำกับดูแล', code: 'กรรมการอิสระ', cEquiv: 'ตามวาระ', label: 'ผู้ดำรงตำแหน่งในองค์กรอิสระ/กำกับดูแล (ดำรงตำแหน่งตามวาระ)' }
+  };
+
+  // Fictionalized Thai Bureaucratic & Military Cohort/Network Tags (สายรุ่น/เครือข่าย)
+  const NETWORK_POOLS = {
+    CIVIL: ['สายปกครอง-คลองหลอด รุ่นอาวุโส', 'สายปกครอง-ภูมิภาค (รุ่นใหม่)', 'สายเทคโนแครต-การคลัง', 'สายบ้านใหญ่-เครือข่ายการเมือง'],
+    MILITARY: ['สาย ตท. รุ่น 54 (สายคุมกำลัง)', 'สาย ตท. รุ่น 56 (สายเสนาธิการ)', 'สาย นรต./สีกากี รุ่น 55', 'สายเติบโตตามอาวุโส'],
+    POLITICAL: ['สายเครือข่ายพรรค/บ้านใหญ่', 'สายเทคโนแครตอิสระ', 'สายคนรุ่นใหม่ปฏิรูป']
+  };
+
+  function assignNetworkTag(npc, rng) {
+    if (!npc || npc.networkTag) return;
+    if (npc.roleType === 'SECURITY') npc.networkTag = rng.pick(NETWORK_POOLS.MILITARY);
+    else if (npc.roleType === 'GOVERNOR' || npc.roleType === 'BUREAUCRAT' || npc.roleType === 'JUDICIARY') npc.networkTag = rng.pick(NETWORK_POOLS.CIVIL);
+    else npc.networkTag = rng.pick(NETWORK_POOLS.POLITICAL);
+  }
+
+  function makeAppMeta(appointedBy, processTh, termYears, startTick, appointerNpc, selectionStyle) {
+    return {
+      appointedBy,
+      processTh,
+      termYears,
+      termEndTick: termYears > 0 ? (startTick || 0) + termYears * 365 : 0,
+      appointerNpcId: appointerNpc ? appointerNpc.id : null,
+      appointerNpcName: appointerNpc ? appointerNpc.name : null,
+      selectionStyle: selectionStyle || 'ตามระบบ/วาระปกติ'
+    };
+  }
+
+  function createInstitutionNpc(rng, npcs, npcById, usedNames, cfg) {
+    const nm = TH26.genThaiName(rng, null, usedNames);
+    const npc = {
+      id: cfg.id,
+      name: nm.name,
+      gender: nm.gender,
+      age: rng.int(cfg.ageMin || 50, cfg.ageMax || 59),
+      alive: true,
+      roleType: cfg.roleType,
+      roleTitle: cfg.roleTitle,
+      partyId: cfg.partyId || null,
+      provinceId: cfg.provinceId || 'BKK',
+      appointment: makeAppMeta(cfg.appointedBy, cfg.processTh, cfg.termYears || 0, cfg.startTick || 0),
+      mind: TH26.Mind.createMind(rng, cfg.preset),
+      humanThought: cfg.thought
+    };
+    assignNetworkTag(npc, rng);
+    npcs.push(npc);
+    npcById[npc.id] = npc;
+    return npc;
+  }
+
+  function initPillarsOfState(rng, npcs, npcById, usedNames, worldRef) {
+    // 1. Judiciary & Prosecution (4 key figures)
+    const supremePres = createInstitutionNpc(rng, npcs, npcById, usedNames, {
+      id: 'NPC_JUD_SUPREME',
+      roleType: 'JUDICIARY',
+      roleTitle: 'ประธานศาลฎีกา',
+      ageMin: 58, ageMax: 64,
+      preset: rng.pick(['WATCHDOG', 'TECHNOCRAT']),
+      appointedBy: 'ก.ต. (คณะกรรมการตุลาการศาลยุติธรรม)',
+      processTh: 'คัดเลือกตามระบบอาวุโสและคุณธรรมภายในศาลยุติธรรม (อิสระจากฝ่ายการเมือง)',
+      termYears: 2,
+      thought: 'รักษาความเป็นอิสระของอำนาจตุลาการและมาตรฐานคำพิพากษาศาลฎีกา'
+    });
+
+    const adminPres = createInstitutionNpc(rng, npcs, npcById, usedNames, {
+      id: 'NPC_JUD_ADMIN',
+      roleType: 'JUDICIARY',
+      roleTitle: 'ประธานศาลปกครองสูงสุด',
+      ageMin: 58, ageMax: 65,
+      preset: rng.pick(['WATCHDOG', 'TECHNOCRAT']),
+      appointedBy: 'ก.ศป. เสนอชื่อ + วุฒิสภา (สว.) เห็นชอบ',
+      processTh: 'คณะกรรมการตุลาการศาลปกครองคัดเลือกและส่งให้วุฒิสภาลงมติเห็นชอบ',
+      termYears: 4,
+      thought: 'ตรวจสอบความชอบด้วยกฎหมายของคำสั่งทางปกครองและสัญญาสัมปทานรัฐ'
+    });
+
+    const agNpc = createInstitutionNpc(rng, npcs, npcById, usedNames, {
+      id: 'NPC_JUD_AG',
+      roleType: 'JUDICIARY',
+      roleTitle: 'อัยการสูงสุด (อสส.)',
+      ageMin: 56, ageMax: 63,
+      preset: rng.pick(['WATCHDOG', 'BUREAUCRAT', 'TECHNOCRAT']),
+      appointedBy: 'ก.อ. (คณะกรรมการอัยการ) เสนอชื่อ + วุฒิสภาเห็นชอบ',
+      processTh: 'คณะกรรมการอัยการเสนอชื่อตามอาวุโสและให้วุฒิสภาลงมติรับรอง',
+      termYears: 2,
+      thought: 'พิจารณาสั่งฟ้องคดีสำคัญอย่างรอบคอบและรักษาดุลยภาพกระบวนการยุติธรรม'
+    });
+
+    const dsiNpc = createInstitutionNpc(rng, npcs, npcById, usedNames, {
+      id: 'NPC_JUD_DSI',
+      roleType: 'JUDICIARY',
+      roleTitle: 'อธิบดีกรมสอบสวนคดีพิเศษ (DSI)',
+      ageMin: 50, ageMax: 58,
+      preset: rng.pick(['WATCHDOG', 'BUREAUCRAT', 'BAAN_YAI']),
+      appointedBy: 'รมว.ยุติธรรม เสนอชื่อ + ครม. อนุมัติ',
+      processTh: 'แต่งตั้งโดยมติคณะรัฐมนตรีตามข้อเสนอของรัฐมนตรีว่าการกระทรวงยุติธรรม',
+      termYears: 4,
+      thought: 'สืบสวนคดีพิเศษด้านเศรษฐกิจ ทุนเทา แชร์ลูกโซ่ และการฮั้วประมูลขนาดใหญ่'
+    });
+
+    // 2. Bank of Thailand (BOT Governor + Board Chair)
+    const botGov = createInstitutionNpc(rng, npcs, npcById, usedNames, {
+      id: 'NPC_BOT_GOV',
+      roleType: 'BOT_REG',
+      roleTitle: 'ผู้ว่าการธนาคารแห่งประเทศไทย (ธปท.)',
+      ageMin: 48, ageMax: 58,
+      preset: rng.pick(['TECHNOCRAT', 'WATCHDOG']),
+      appointedBy: 'คณะกรรมการสรรหา (รมว.คลังตั้ง) + ครม. เห็นชอบ',
+      processTh: 'สรรหาผู้ทรงคุณวุฒิด้านการเงินเสนอ ครม. แต่มีอิสระในการดำเนินนโยบายการเงินหลังรับตำแหน่ง',
+      termYears: 5,
+      thought: 'รักษาเสถียรภาพเงินเฟ้อ ค่าเงินบาท และดูแลปัญหาหนี้ครัวเรือนอย่างยั่งยืน'
+    });
+
+    const botChair = createInstitutionNpc(rng, npcs, npcById, usedNames, {
+      id: 'NPC_BOT_CHAIR',
+      roleType: 'BOT_REG',
+      roleTitle: 'ประธานกรรมการ ธปท. (บอร์ดแบงก์ชาติ)',
+      ageMin: 55, ageMax: 65,
+      preset: rng.pick(['TECHNOCRAT', 'BUREAUCRAT', 'TYCOON']),
+      appointedBy: 'คณะกรรมการคัดเลือก + รมว.คลังเสนอ ครม.',
+      processTh: 'คัดเลือกจากผู้ทรงคุณวุฒิ (คลังเสนอและ ธปท. เสนอฝั่งละเท่ากัน) ก่อนส่ง ครม. อนุมัติ',
+      termYears: 3,
+      thought: 'กำกับดูแลธรรมาภิบาลและการบริหารทุนสำรองระหว่างประเทศของธนาคารกลาง'
+    });
+
+    // 3. Full 4 Armed Forces (CDF, Navy, Air Force) + NSC Chief
+    const cdf = createInstitutionNpc(rng, npcs, npcById, usedNames, {
+      id: 'NPC_MIL_CDF',
+      roleType: 'SECURITY',
+      roleTitle: 'ผู้บัญชาการทหารสูงสุด (ผบ.สส.)',
+      ageMin: 56, ageMax: 59,
+      preset: rng.pick(['BUREAUCRAT', 'TECHNOCRAT']),
+      appointedBy: 'สภากลาโหม (รมว.กลาโหม + ผบ.เหล่าทัพ)',
+      processTh: 'จัดโผแต่งตั้งโยกย้ายประจำปีเดือนกันยายนโดยสภากลาโหม (เกษียณอายุ 60 ปี)',
+      termYears: 2,
+      thought: 'บูรณาการแผนป้องกันประเทศร่วมระหว่างกองทัพบก เรือ และอากาศ'
+    });
+
+    const navyChief = createInstitutionNpc(rng, npcs, npcById, usedNames, {
+      id: 'NPC_MIL_NAVY',
+      roleType: 'SECURITY',
+      roleTitle: 'ผู้บัญชาการทหารเรือ (ผบ.ทร.)',
+      ageMin: 55, ageMax: 59,
+      preset: rng.pick(['BUREAUCRAT', 'TECHNOCRAT']),
+      appointedBy: 'สภากลาโหม (รมว.กลาโหม + ผบ.เหล่าทัพ)',
+      processTh: 'จัดโผประจำปีเดือนกันยายน (ดูแลอ่าวไทย อันดามัน ฐานทัพเรือสัตหีบ-EEC)',
+      termYears: 2,
+      thought: 'ดูแลความมั่นคงทางทะเล พลังงานอ่าวไทย และความพร้อมกำลังทางเรือ'
+    });
+
+    const airChief = createInstitutionNpc(rng, npcs, npcById, usedNames, {
+      id: 'NPC_MIL_AIR',
+      roleType: 'SECURITY',
+      roleTitle: 'ผู้บัญชาการทหารอากาศ (ผบ.ทอ.)',
+      ageMin: 55, ageMax: 59,
+      preset: rng.pick(['TECHNOCRAT', 'BUREAUCRAT']),
+      appointedBy: 'สภากลาโหม (รมว.กลาโหม + ผบ.เหล่าทัพ)',
+      processTh: 'จัดโผประจำปีเดือนกันยายน (ดูแลน่านฟ้า ฝูงบินขับไล่ และภัยพิบัติทางอากาศ)',
+      termYears: 2,
+      thought: 'รักษาอธิปไตยน่านฟ้าและปรับปรุงขีดความสามารถฝูงบินป้องกันประเทศ'
+    });
+
+    const nscChief = createInstitutionNpc(rng, npcs, npcById, usedNames, {
+      id: 'NPC_SEC_NSC',
+      roleType: 'SECURITY',
+      roleTitle: 'เลขาธิการสภาความมั่นคงแห่งชาติ (สมช.)',
+      ageMin: 53, ageMax: 59,
+      preset: rng.pick(['TECHNOCRAT', 'BUREAUCRAT']),
+      appointedBy: 'นายกรัฐมนตรีเสนอชื่อ + ครม. อนุมัติ',
+      processTh: 'ข้าราชการพลเรือนระดับสูงขึ้นตรงต่อนายกรัฐมนตรีและสภาความมั่นคงแห่งชาติ',
+      termYears: 3,
+      thought: 'ประสานนโยบายความมั่นคงชายแดน ไซเบอร์ และภูมิรัฐศาสตร์กับฝ่ายบริหาร'
+    });
+
+    // 4. Deep Bureaucracy (4 Permanent Secretaries / Top Technocrats)
+    const permSpecs = [
+      { id: 'NPC_BUR_MOF', key: 'psMof', title: 'ปลัดกระทรวงการคลัง', by: 'รมว.คลัง เสนอ ครม. อนุมัติ', proc: 'แต่งตั้งจากข้าราชการระดับสูงกระทรวงการคลัง (เกษียณอายุ 60 ปี)', thought: 'คุมวินัยการคลัง การจัดเก็บภาษี และความยั่งยืนหนี้สาธารณะ' },
+      { id: 'NPC_BUR_MOI', key: 'psMoi', title: 'ปลัดกระทรวงมหาดไทย', by: 'รมว.มหาดไทย เสนอ ครม. อนุมัติ', proc: 'แต่งตั้งจากสายปกครองระดับสูง (คุมผู้ว่าราชการจังหวัด 76 จังหวัดทั่วประเทศ)', thought: 'กำกับดูแลผู้ว่าราชการจังหวัดและการบริหารราชการส่วนภูมิภาค 76 จังหวัด' },
+      { id: 'NPC_BUR_BUDGET', key: 'budgetDir', title: 'ผู้อำนวยการสำนักงบประมาณ', by: 'นายกรัฐมนตรี เสนอ ครม. อนุมัติ', proc: 'หัวหน้าหน่วยงานเทคโนแครตใต้สำนักนายกรัฐมนตรี (คุมกรอบงบประมาณแผ่นดิน)', thought: 'จัดทำคำของบประมาณรายจ่ายประจำปีให้สมดุลกับกรอบวินัยการเงินการคลัง' },
+      { id: 'NPC_BUR_NESDC', key: 'nesdcChief', title: 'เลขาธิการสภาพัฒน์ (สศช.)', by: 'นายกรัฐมนตรี เสนอ ครม. อนุมัติ', proc: 'หัวหน้าหน่วยงานวางแผนยุทธศาสตร์ชาติและรายงานภาวะเศรษฐกิจสังคมไทย', thought: 'ประเมินแนวโน้ม GDP การลงทุนโครงสร้างพื้นฐาน และความเสี่ยงสังคมสูงวัย' }
+    ];
+
+    const bureaucrats = permSpecs.map((sp) => {
+      const npc = createInstitutionNpc(rng, npcs, npcById, usedNames, {
+        id: sp.id,
+        roleType: 'BUREAUCRAT',
+        roleTitle: sp.title,
+        ageMin: 54, ageMax: 59,
+        preset: rng.pick(['BUREAUCRAT', 'TECHNOCRAT', 'WATCHDOG']),
+        appointedBy: sp.by,
+        processTh: sp.proc,
+        termYears: 4,
+        thought: sp.thought
+      });
+      return { key: sp.key, title: sp.title, npcId: npc.id, name: npc.name, appointedBy: sp.by };
+    });
+
+    // 5. Senate Speaker (chosen by 200 Occupational Senators)
+    const senateSpeaker = createInstitutionNpc(rng, npcs, npcById, usedNames, {
+      id: 'NPC_SEN_SPEAKER',
+      roleType: 'LEADER',
+      roleTitle: 'ประธานวุฒิสภา',
+      ageMin: 54, ageMax: 68,
+      preset: rng.pick(['BUREAUCRAT', 'BAAN_YAI', 'TECHNOCRAT']),
+      appointedBy: 'ที่ประชุมวุฒิสภา (สว. 200 คน ลงมติเลือก)',
+      processTh: 'สว. 20 กลุ่มอาชีพลงมติเลือกกันเอง (วาระ 5 ปี) มีบทบาทรับรององค์กรอิสระและชะลอร่าง พ.ร.บ.',
+      termYears: 5,
+      thought: 'ประสานงานวุฒิสภา 20 กลุ่มอาชีพในการกลั่นกรองกฎหมายและรับรององค์กรอิสระ'
+    });
+
+    return {
+      judiciary: {
+        supremePresId: supremePres.id,
+        supremePresName: supremePres.name,
+        adminPresId: adminPres.id,
+        adminPresName: adminPres.name,
+        agId: agNpc.id,
+        agName: agNpc.name,
+        dsiId: dsiNpc.id,
+        dsiName: dsiNpc.name,
+        judicialTrust: TH26.round1(rng.float(56, 74)),
+        adminCasesPending: rng.int(1, 3),
+        recentRulings: []
+      },
+      bot: {
+        govId: botGov.id,
+        govName: botGov.name,
+        chairId: botChair.id,
+        chairName: botChair.name,
+        independenceScore: TH26.round1(rng.float(68, 86)),
+        mofTension: TH26.round1(rng.float(18, 38)),
+        lastMpcTick: 0
+      },
+      brass: {
+        cdfId: cdf.id,
+        cdfName: cdf.name,
+        navyId: navyChief.id,
+        navyName: navyChief.name,
+        airId: airChief.id,
+        airName: airChief.name,
+        nscId: nscChief.id,
+        nscName: nscChief.name
+      },
+      bureaucrats,
+      speakers: {
+        houseSpeakerId: null, // synced after coalition forms
+        houseSpeakerName: '',
+        houseSpeakerPartyId: null,
+        senateSpeakerId: senateSpeaker.id,
+        senateSpeakerName: senateSpeaker.name,
+        oppLeaderId: null,
+        oppLeaderName: '',
+        quorumCollapses: 0
+      }
+    };
+  }
+
+  function syncSpeakersOnly(world) {
+    if (!world.pillars || !world.pillars.speakers) return;
+    const govParties = world.parties.filter((p) => p.active && p.inGovernment).sort((a, b) => b.totalSeats - a.totalSeats);
+    const oppParties = world.parties.filter((p) => p.active && !p.inGovernment).sort((a, b) => b.totalSeats - a.totalSeats);
+    const govPartyIds = new Set(govParties.map((p) => p.id));
+
+    const curSp = world.npcById[world.pillars.speakers.houseSpeakerId];
+    const curSpValid = curSp && curSp.alive && !curSp.retired && !curSp.disqualified && govPartyIds.has(curSp.partyId);
+    if (!curSpValid) {
+      const spParty = govParties[1] || govParties[0];
+      if (spParty) {
+        const candidateMp = world.constituencies.find((c) => {
+          if (c.partyId !== spParty.id) return false;
+          const m = world.npcById[c.mpId];
+          return m && m.alive && !m.retired && !m.disqualified;
+        });
+        const spNpc = (candidateMp && world.npcById[candidateMp.mpId]) || world.npcById[spParty.leaderId];
+        if (spNpc) {
+          world.pillars.speakers.houseSpeakerId = spNpc.id;
+          world.pillars.speakers.houseSpeakerName = spNpc.name;
+          world.pillars.speakers.houseSpeakerPartyId = spParty.id;
+          spNpc.appointment = makeAppMeta(
+            'ที่ประชุม สส. 500 คน ลงมติเลือก',
+            'พรรคร่วมรัฐบาลเสนอชื่อและที่ประชุมสภาผู้แทนราษฎรลงมติเห็นชอบ (วาระตามอายุสภา 4 ปี)',
+            4, world.tick
+          );
+        }
+      }
+    }
+
+    if (oppParties[0]) {
+      const oppLdr = world.npcById[oppParties[0].leaderId];
+      if (oppLdr && oppLdr.alive && !oppLdr.retired) {
+        world.pillars.speakers.oppLeaderId = oppLdr.id;
+        world.pillars.speakers.oppLeaderName = oppLdr.name;
+      }
+    }
+  }
+
+  // Sync House Speaker & Opposition Leader + annotate Watchdogs/Security with Appointment Provenance
+  function syncLeadershipAndProvenance(world) {
+    if (!world.pillars) return;
+
+    syncSpeakersOnly(world);
+
+    // Annotate 7 Watchdogs with real Thai legal appointment provenance
+    const wdProvMap = {
+      ECT: ['คณะกรรมการสรรหา + วุฒิสภา (สว.) เห็นชอบ', 'สรรหาตามรัฐธรรมนูญและให้วุฒิสภาลงมติเห็นชอบ (วาระ 7 ปี)', 7],
+      NACC: ['คณะกรรมการสรรหา + วุฒิสภา (สว.) เห็นชอบ', 'สรรหาตามรัฐธรรมนูญและให้วุฒิสภาลงมติเห็นชอบ (วาระ 7 ปี)', 7],
+      SAO: ['คณะกรรมการสรรหา + วุฒิสภา (สว.) เห็นชอบ', 'คณะกรรมการตรวจเงินแผ่นดินสรรหาและให้วุฒิสภาเห็นชอบ (วาระ 7 ปี)', 7],
+      CC: ['คณะกรรมการสรรหา + วุฒิสภา (สว.) เห็นชอบ', 'คัดเลือกจากตุลาการศาลฎีกา/ศาลปกครอง/ผู้ทรงคุณวุฒิ และวุฒิสภาเห็นชอบ (วาระ 7 ปี)', 7],
+      OMB: ['คณะกรรมการสรรหา + วุฒิสภา (สว.) เห็นชอบ', 'สรรหาและส่งวุฒิสภาลงมติเห็นชอบ (วาระ 7 ปี)', 7],
+      SEC: ['บอร์ด ก.ล.ต. + รมว.คลังเสนอ ครม. อนุมัติ', 'คณะกรรมการ ก.ล.ต. คัดเลือกเสนอรัฐมนตรีคลังและ ครม. เห็นชอบ (วาระ 4 ปี)', 4],
+      AMLO: ['บอร์ด ปปง. + ครม. + วุฒิสภาเห็นชอบ', 'คัดเลือกโดยบอร์ด ปปง. เสนอ ครม. และวุฒิสภาลงมติรับรอง (วาระ 4 ปี)', 4]
+    };
+    for (let i = 0; i < (world.corruption.watchdogs || []).length; i++) {
+      const wd = world.corruption.watchdogs[i];
+      const info = wdProvMap[wd.id];
+      const npc = world.npcById[wd.chiefId];
+      if (info) {
+        wd.appointedBy = info[0];
+        if (npc && !npc.appointment) npc.appointment = makeAppMeta(info[0], info[1], info[2], 0);
+      }
+    }
+
+    // Annotate Civil Service Grades (ระบบแท่ง + เทียบซี vs ข้าราชการการเมือง) across ALL key NPCs!
+    const setGrade = (npc, gradeKey, appointedBy, processTh, termYears) => {
+      if (!npc) return;
+      npc.civilGrade = Object.assign({ key: gradeKey }, CIVIL_SERVICE_GRADES[gradeKey] || CIVIL_SERVICE_GRADES.POLITICAL);
+      if (appointedBy && !npc.appointment) {
+        npc.appointment = makeAppMeta(appointedBy, processTh || appointedBy, termYears || 0, 0);
+      }
+    };
+
+    // Assign realistic cohort/network tags (สายรุ่น/เครือข่าย) deterministically if missing
+    const netRng = new TH26.SeededRNG((world.seed || 20260101) + 909);
+    for (let i = 0; i < (world.npcs || []).length; i++) assignNetworkTag(world.npcs[i], netRng);
+
+    // Political Officials (ไม่มีซี!)
+    const pm = world.npcById[world.parliament.pmNpcId];
+    setGrade(pm, 'POLITICAL', 'มติที่ประชุมสภาผู้แทนราษฎร (สส. 500 คน)', 'สส. ลงมติเห็นชอบจากบัญชีแคนดิเดตนายกฯ (ข้าราชการการเมือง ไม่มีซี)', 4);
+    for (let i = 0; i < (world.parliament.cabinet || []).length; i++) {
+      const mNpc = world.npcById[world.parliament.cabinet[i].ministerId];
+      setGrade(mNpc, 'POLITICAL', 'นายกรัฐมนตรีเสนอชื่อ (โควตาพรรคร่วมรัฐบาล)', 'ข้าราชการการเมือง ไม่มีซี ดำรงตำแหน่งตามอายุรัฐบาลหรือปรับ ครม.', 4);
+    }
+    for (let i = 0; i < (world.constituencies || []).length; i++) {
+      const mp = world.npcById[world.constituencies[i].mpId];
+      if (mp && !mp.civilGrade) setGrade(mp, 'POLITICAL', 'ประชาชนในเขตเลือกตั้งลงคะแนนเลือกตรง', 'ผู้แทนราษฎร (ฝ่ายนิติบัญญัติ ไม่มีซี วาระ 4 ปี)', 4);
+    }
+    for (let i = 0; i < (world.provinces || []).length; i++) {
+      const pr = world.provinces[i];
+      const gNpc = world.npcById[pr.governorId];
+      if (pr.isSpecial) {
+        setGrade(gNpc, 'POLITICAL', 'ประชาชนชาวกรุงเทพมหานครเลือกตั้งโดยตรง', 'ผู้บริหารท้องถิ่นรูปแบบพิเศษ (ไม่มีซี วาระ 4 ปี)', 4);
+      } else {
+        setGrade(gNpc, 'S2_C10', 'ปลัด มท. เสนอ รมว.มหาดไทย นำเข้า ครม. อนุมัติ', 'ข้าราชการพลเรือนสามัญ แท่งบริหารระดับสูง (S2 / เทียบซี 10) โตจากสายปกครอง/รองผู้ว่าฯ ซี 9 เกษียณ 60 ปี', 4);
+      }
+      if (pr.paoId) {
+        setGrade(world.npcById[pr.paoId], 'POLITICAL', `ประชาชนจังหวัด${pr.name}เลือกตั้งโดยตรง`, 'ผู้บริหารองค์กรปกครองส่วนท้องถิ่น (ไม่มีซี วาระ 4 ปี)', 4);
+      }
+    }
+    if (world.clusters && world.clusters.pattayaMayorId) {
+      setGrade(world.npcById[world.clusters.pattayaMayorId], 'POLITICAL', 'ประชาชนเมืองพัทยาเลือกตั้งโดยตรง', 'ผู้บริหารท้องถิ่นรูปแบบพิเศษเมืองพัทยา (ไม่มีซี วาระ 4 ปี)', 4);
+    }
+
+    // Pillars: S2_C11 (ปลัดกระทรวง/ผอ.งบ/สภาพัฒน์), S2_C10 (อธิบดี DSI), JUDICIAL, MILITARY, INDEPENDENT
+    if (world.pillars) {
+      const j = world.pillars.judiciary;
+      setGrade(world.npcById[j.supremePresId], 'JUDICIAL');
+      setGrade(world.npcById[j.adminPresId], 'JUDICIAL');
+      setGrade(world.npcById[j.agId], 'JUDICIAL');
+      setGrade(world.npcById[j.dsiId], 'S2_C10');
+      const b = world.pillars.bot;
+      setGrade(world.npcById[b.govId], 'INDEPENDENT');
+      setGrade(world.npcById[b.chairId], 'INDEPENDENT');
+      const br = world.pillars.brass;
+      setGrade(world.npcById[br.cdfId], 'MILITARY');
+      setGrade(world.npcById[br.navyId], 'MILITARY');
+      setGrade(world.npcById[br.airId], 'MILITARY');
+      setGrade(world.npcById[br.nscId], 'S2_C11');
+      for (let i = 0; i < (world.pillars.bureaucrats || []).length; i++) {
+        setGrade(world.npcById[world.pillars.bureaucrats[i].npcId], 'S2_C11');
+      }
+    }
+    if (world.regulatorsState) {
+      for (let i = 0; i < (world.regulatorsState.regulators || []).length; i++) {
+        setGrade(world.npcById[world.regulatorsState.regulators[i].chiefId], 'INDEPENDENT');
+      }
+      if (world.regulatorsState.welfare) {
+        setGrade(world.npcById[world.regulatorsState.welfare.nhsoChiefId], 'S2_C10');
+        setGrade(world.npcById[world.regulatorsState.welfare.ssoChiefId], 'S2_C10');
+      }
+    }
+    for (let i = 0; i < (world.corruption.watchdogs || []).length; i++) {
+      setGrade(world.npcById[world.corruption.watchdogs[i].chiefId], 'INDEPENDENT');
+    }
+
+    // Annotate Security Chiefs (v0.3.0) with provenance & Military grade
+    if (world.security) {
+      setGrade(world.npcById[world.security.armyChiefId], 'MILITARY');
+      setGrade(world.npcById[world.security.policeChiefId], 'MILITARY');
+      for (let i = 0; i < (world.security.armyAreas || []).length; i++) {
+        setGrade(world.npcById[world.security.armyAreas[i].commanderId], 'MILITARY');
+      }
+      const ac = world.npcById[world.security.armyChiefId];
+      if (ac && !ac.appointment) ac.appointment = makeAppMeta('สภากลาโหม (รมว.กลาโหม + ผบ.เหล่าทัพ)', 'โผแต่งตั้งโยกย้ายประจำปีเดือนกันยายน (เกษียณอายุ 60 ปี)', 2, 0);
+      const pc = world.npcById[world.security.policeChiefId];
+      if (pc && !pc.appointment) pc.appointment = makeAppMeta('นายกรัฐมนตรีเสนอชื่อ + ก.ตร. เห็นชอบ', 'นายกฯ ในฐานะประธาน ก.ตร. เสนอชื่อให้คณะกรรมการข้าราชการตำรวจลงมติ (เกษียณอายุ 60 ปี)', 2, 0);
+      for (let i = 0; i < (world.security.armyAreas || []).length; i++) {
+        const cmd = world.npcById[world.security.armyAreas[i].commanderId];
+        if (cmd && !cmd.appointment) cmd.appointment = makeAppMeta('ผบ.ทบ. เสนอ + สภากลาโหมอนุมัติ', 'โผแต่งตั้งโยกย้ายกองทัพบกประจำปีเดือนกันยายน (เกษียณอายุ 60 ปี)', 2, 0);
+      }
+    }
+  }
+
+  // Bi-Monthly MPC (กนง.) Rate Decision & BOT vs MOF Clash! (Single Authoritative MPC Engine)
+  function runBotMpcDecision(world, rng, forceClash) {
+    const pil = world.pillars;
+    if (!pil || !pil.bot) return;
+    const botGov = world.npcById[pil.bot.govId];
+    const mofCab = world.parliament.cabinet.find((c) => c.ministryId === 'MOF');
+    const mofNpc = mofCab ? world.npcById[mofCab.ministerId] : world.npcById[world.parliament.pmNpcId];
+    if (!botGov || !botGov.mind) return;
+
+    const eco = world.economy;
+    const wantCut = eco.gdpGrowthPct < 2.2 || eco.smeHealth < 50 || eco.inflationPct < 1.0 || forceClash;
+    const inflationHot = eco.inflationPct > 2.6;
+    const rateLow = eco.policyRatePct < 1.75;
+    const rateHigh = eco.policyRatePct > 3.25;
+
+    const mpcOptions = [
+      {
+        id: 'HOLD_RATE',
+        label: 'คงอัตราดอกเบี้ยนโยบายเพื่อติดตามเสถียรภาพเศรษฐกิจและเงินเฟ้อ',
+        baseScore: 44 + (!inflationHot && !wantCut ? 14 : 0),
+        values: { order: 1.0, legacy: 0.7, prosperity: 0.5 },
+        risk: 12
+      }
+    ];
+    if (eco.policyRatePct < 4.75) {
+      mpcOptions.push({
+        id: 'HIKE_RATE',
+        label: 'ปรับขึ้นดอกเบี้ยนโยบาย +0.25% สกัดเงินเฟ้อและดูแลเสถียรภาพการเงิน',
+        baseScore: 22 + (inflationHot ? 32 : 0) + (eco.inflationPct > 3.4 ? 18 : 0) + (rateLow && eco.gdpGrowthPct > 3.0 ? 16 : 0),
+        values: { order: 1.4, justice: 0.6, legacy: 0.9 },
+        drives: { honor: 0.7 },
+        risk: inflationHot ? 16 : 36
+      });
+    }
+    if (eco.policyRatePct > 0.75 && (!inflationHot || forceClash)) {
+      mpcOptions.push({
+        id: 'CUT_RATE',
+        label: 'ลดดอกเบี้ยนโยบาย -0.25% พยุง SME และลดภาระหนี้ครัวเรือน',
+        baseScore: 20 + (wantCut && !inflationHot ? 26 : 0) + (rateHigh ? 14 : 0) - (inflationHot ? 28 : 0),
+        values: { prosperity: 1.3, kin: 0.5 },
+        drives: { belonging: 0.8 },
+        targetId: mofNpc ? mofNpc.id : null,
+        risk: inflationHot ? 48 : 20
+      });
+    }
+
+    const dec = TH26.Mind.evaluateOptions(world, botGov, 'BOT_MPC_RATE', mpcOptions, rng);
+
+    if (dec.chosen.id === 'HIKE_RATE' && eco.policyRatePct < 4.75) {
+      eco.policyRatePct = TH26.round2(Math.min(4.75, eco.policyRatePct + 0.25));
+      pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension + 10, 5, 95));
+      pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore + 2.5, 30, 96));
+      if (mofNpc) TH26.Mind.updateRelation(botGov, mofNpc.id, mofNpc.name, { warmth: -6, trust: -5, grudge: 6 });
+      TH26.addChronicle(
+        world, 'ECONOMY',
+        `กนง. (ธปท.) ปรับขึ้นดอกเบี้ยนโยบายเป็น ${eco.policyRatePct.toFixed(2)}% สกัดเงินเฟ้อ`,
+        `ผู้ว่าฯ ธปท. ${botGov.name} ย้ำความจำเป็นคุมเงินเฟ้อ (${eco.inflationPct}%) และเสถียรภาพการเงิน (${dec.reasonTh})`,
+        botGov.id, 'major', `เงินเฟ้ออยู่ที่ ${eco.inflationPct}% และ GDP โต ${eco.gdpGrowthPct}%`
+      );
+    } else if (dec.chosen.id === 'CUT_RATE' && eco.policyRatePct > 0.75 && !inflationHot) {
+      eco.policyRatePct = TH26.round2(Math.max(0.75, eco.policyRatePct - 0.25));
+      eco.smeHealth = TH26.round1(TH26.clamp(eco.smeHealth + 2.2, 15, 95));
+      pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension - 8, 5, 95));
+      if (mofNpc) TH26.Mind.updateRelation(botGov, mofNpc.id, mofNpc.name, { warmth: 6, trust: 4, grudge: -4 });
+      TH26.addChronicle(
+        world, 'ECONOMY',
+        `กนง. มีมติลดดอกเบี้ยนโยบายลงเหลือ ${eco.policyRatePct.toFixed(2)}%`,
+        `ผู้ว่าฯ ธปท. ${botGov.name} มองเศรษฐกิจต้องการแรงหนุน (${dec.reasonTh}) ช่วยลดต้นทุน SME และผ่อนคลายแรงตึงเครียดกับกระทรวงการคลัง`,
+        botGov.id, 'minor', `GDP โต ${eco.gdpGrowthPct}% และสุขภาพ SME อยู่ที่ ${eco.smeHealth}`
+      );
+    } else if (wantCut || forceClash) {
+      // Classic Thailand BOT vs MOF Clash (HOLD against political pressure)!
+      pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension + 12, 5, 95));
+      pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore + 2, 30, 96));
+      if (mofNpc) TH26.Mind.updateRelation(botGov, mofNpc.id, mofNpc.name, { warmth: -10, trust: -8, grudge: 10 });
+      eco.setIndex = TH26.round1(TH26.clamp(eco.setIndex * 0.992, 650, 3200));
+      TH26.addChronicle(
+        world, 'ECONOMY',
+        `ศึกงัดข้อคลัง-แบงก์ชาติ! ผู้ว่าฯ ธปท. ${botGov.name} ยืนกรานคงดอกเบี้ย ${eco.policyRatePct.toFixed(2)}% สวนทางแรงกดดันรัฐบาล`,
+        `กนง. ห่วงเสถียรภาพการเงินระยะยาว (${dec.reasonTh}) ขณะที่ฝ่ายการเมืองต้องการให้ลดดอกเบี้ยกระตุ้นกำลังซื้อ`,
+        botGov.id, 'major', `ความเห็นต่างระหว่างรัฐบาล (เร่งโต) กับ ธปท. (คุมเสถียรภาพ/หนี้ครัวเรือน)`
+      );
+    }
+  }
+
+  // Administrative Court Concession/Megaproject Ruling
+  function runAdminCourtRuling(world, rng) {
+    const pil = world.pillars;
+    if (!pil || !pil.judiciary) return;
+    const adminPres = world.npcById[pil.judiciary.adminPresId];
+    if (!adminPres || !adminPres.mind) return;
+
+    const dt = TH26.tickToDateObj(world.tick);
+    const corp = rng.pick(world.economy.corporations);
+    const dec = TH26.Mind.evaluateOptions(world, adminPres, 'ADMIN_COURT_RULING', [
+      { id: 'FAVOR_PUBLIC', label: 'เพิกถอนคำสั่ง/สัมปทานไม่เป็นธรรม คุ้มครองประโยชน์สาธารณะ', baseScore: 42, values: { justice: 1.4, legacy: 0.8 }, drives: { honor: 0.9 }, risk: 24 },
+      { id: 'COMPENSATE_CORP', label: 'สั่งรัฐจ่ายชดเชยผิดสัญญาสัมปทานตามข้อสัญญา (คดีค่าโง่)', baseScore: 36, values: { order: 1.2, prosperity: 0.9 }, drives: { security: 0.6 }, risk: 28 }
+    ], rng);
+
+    if (dec.chosen.id === 'FAVOR_PUBLIC') {
+      pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust + 3, 25, 95));
+      if (corp) corp.scandalPenalty += 0.018;
+      pil.judiciary.recentRulings.unshift({ dateTh: dt.th, court: 'ศาลปกครองสูงสุด', summary: `เพิกถอนสัญญาสัมปทานไม่โปร่งใสเกี่ยวข้องกับ ${corp ? corp.name : 'เอกชน'}` });
+      TH26.addChronicle(
+        world, 'POLITICS',
+        `ศาลปกครองสูงสุดสั่งเพิกถอนสัญญาสัมปทานไม่เป็นธรรม กระทบหุ้น ${corp ? corp.ticker : 'เอกชน'}`,
+        `ประธานศาลปกครองสูงสุด ${adminPres.name} ยึดหลักประโยชน์สาธารณะ (${dec.reasonTh}) ยกระดับความเชื่อมั่นกระบวนการยุติธรรม`,
+        adminPres.id, 'major', 'คำร้องตรวจสอบความชอบด้วยกฎหมายของโครงการสัมปทานรัฐ'
+      );
+    } else {
+      world.economy.publicDebtPct = TH26.round1(TH26.clamp(world.economy.publicDebtPct + 0.6, 35, 98));
+      pil.judiciary.recentRulings.unshift({ dateTh: dt.th, court: 'ศาลปกครองสูงสุด', summary: `ชี้ขาดรัฐผิดสัญญา ต้องชดเชยค่าเสียหายให้ ${corp ? corp.name : 'คู่สัญญา'}` });
+      TH26.addChronicle(
+        world, 'ECONOMY',
+        `ช็อกคลัง! ศาลปกครองสูงสุดสั่งรัฐจ่ายชดเชย "ค่าโง่สัมปทาน" ให้ ${corp ? corp.name : 'คู่สัญญาเอกชน'}`,
+        `ภาครัฐแพ้คดีผิดสัญญาโครงการเก่า (${dec.reasonTh}) เพิ่มภาระงบประมาณและแรงวิจารณ์ในสภา`,
+        adminPres.id, 'major', 'ข้อพิพาทสัญญาสัมปทานโครงสร้างพื้นฐานระหว่างรัฐกับเอกชน'
+      );
+    }
+    if (pil.judiciary.recentRulings.length > 16) pil.judiciary.recentRulings.length = 16;
+  }
+
+  // Attorney General & DSI Special Case Action + Bureaucratic Drag + House Quorum Collapse
+  function stepPillarsMonthly(world, rng) {
+    const pil = world.pillars;
+    if (!pil) return;
+    const dt = TH26.tickToDateObj(world.tick);
+
+    // 0. Keep House Speaker & Opposition Leader fresh (zero stale/dead/opp-party speakers)
+    syncSpeakersOnly(world);
+
+    // 1. Bi-monthly MPC decision (every 60 days)
+    if (world.tick - (pil.bot.lastMpcTick || 0) >= 60) {
+      pil.bot.lastMpcTick = world.tick;
+      runBotMpcDecision(world, rng, false);
+    }
+
+    // 2. Administrative Court Ruling (occasional)
+    if (rng.chance(0.11)) {
+      runAdminCourtRuling(world, rng);
+    }
+
+    // 3. DSI Special Economic Crime Raid or AG Prosecution Decision
+    if (rng.chance(0.16)) {
+      const dsi = world.npcById[pil.judiciary.dsiId];
+      const ag = world.npcById[pil.judiciary.agId];
+      const actor = rng.chance(0.55) ? dsi : ag;
+      if (actor && actor.mind) {
+        const isDsi = actor.id === pil.judiciary.dsiId;
+        const dec = TH26.Mind.evaluateOptions(world, actor, isDsi ? 'DSI_SPECIAL_CASE' : 'AG_PROSECUTION', [
+          { id: 'PROSECUTE', label: 'เดินหน้าสั่งฟ้อง/อายัดทรัพย์คดีพิเศษเด็ดขาด', baseScore: 44, values: { justice: 1.5, order: 0.9 }, drives: { honor: 0.9 }, risk: 26 },
+          { id: 'STALL', label: 'สั่งสอบเพิ่มเติม/ชะลอสำนวนคดี', baseScore: 28, values: { kin: 1.0 }, drives: { security: 1.0, wealth: 0.8 }, risk: 38, corrupt: 64 }
+        ], rng);
+        if (dec.chosen.id === 'PROSECUTE') {
+          pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust + 2.5, 25, 95));
+          if (world.security) world.security.greyCapitalIndex = TH26.round1(TH26.clamp(world.security.greyCapitalIndex - 3.5, 12, 94));
+          pil.judiciary.recentRulings.unshift({ dateTh: dt.th, court: isDsi ? 'DSI' : 'อัยการสูงสุด', summary: `${actor.name} ลุยฟ้อง/ยึดทรัพย์เครือข่ายทุจริตและแชร์ลูกโซ่` });
+          TH26.addChronicle(
+            world, 'SCANDAL',
+            `${isDsi ? 'DSI บุกทลาย' : 'อัยการสูงสุดสั่งฟ้องเด็ดขาด'} เครือข่ายแชร์ลูกโซ่และฮั้วประมูลมูลค่าหลายพันล้าน!`,
+            `${actor.name} เดินหน้าดำเนินคดีไม่ไว้หน้าผู้มีอิทธิพล (${dec.reasonTh}) ลดอิทธิพลทุนเทาและเพิ่มความเชื่อมั่นกระบวนการยุติธรรม`,
+            actor.id, 'major', 'การสืบสวนคดีพิเศษและสั่งฟ้องตามกระบวนการยุติธรรม'
+          );
+        } else {
+          pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust - 4, 25, 95));
+          TH26.Mind.injectAffect(actor, { integrityScar: 5 });
+          TH26.addChronicle(
+            world, 'SCANDAL',
+            `สังคมตั้งคำถาม! ${isDsi ? 'DSI' : 'สำนักงานอัยการสูงสุด'} ชะลอสำนวนคดีใหญ่ผู้มีอิทธิพล`,
+            `เกิดกระแสวิจารณ์กระบวนการยุติธรรม (${dec.reasonTh}) กดดันความเชื่อมั่นศาลและอัยการเหลือ ${pil.judiciary.judicialTrust}/100`,
+            actor.id, 'minor', 'ความล่าช้าในการสั่งฟ้องคดีที่มีผู้มีอิทธิพลเกี่ยวข้อง'
+          );
+        }
+        if (pil.judiciary.recentRulings.length > 16) pil.judiciary.recentRulings.length = 16;
+      }
+    }
+
+    // 4. House Quorum Collapse ("สภาล่ม!") when GovStability is fragile
+    if (!world.election.active && world.parliament.govStability < 48 && rng.chance(0.22)) {
+      pil.speakers.quorumCollapses++;
+      world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability - 3, 8, 96));
+      const sp = world.npcById[pil.speakers.houseSpeakerId];
+      TH26.addChronicle(
+        world, 'PARLIAMENT',
+        `สภาล่ม! ประธานสภาฯ ${sp ? sp.name : ''} สั่งปิดประชุมหลังองค์ประชุมไม่ครบ`,
+        `สส. พรรคร่วมรัฐบาลเข้าประชุมบางตาท่ามกลางรอยร้าวในรัฐบาล (เสถียรภาพ ${world.parliament.govStability}%) ทำให้กฎหมายสำคัญต้องเลื่อนออกไป`,
+        sp ? sp.id : null, 'major', 'เสถียรภาพรัฐบาลต่ำและพรรคร่วมขาดเอกภาพในการคุมเสียง'
+      );
+    }
+
+    // 5. Bureaucratic Drag ("เกียร์ว่าง") when Permanent Secretary clashes with Minister
+    if (rng.chance(0.09) && pil.bureaucrats.length) {
+      const bur = rng.pick(pil.bureaucrats);
+      const bNpc = world.npcById[bur.npcId];
+      const pm = world.npcById[world.parliament.pmNpcId];
+      if (bNpc && pm && bNpc.mind && pm.mind) {
+        const diff = Math.abs((bNpc.mind.traits.integrity || 50) - (pm.mind.traits.integrity || 50));
+        if (diff > 24) {
+          world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability - 2, 8, 96));
+          TH26.addChronicle(
+            world, 'POLITICS',
+            `แรงเสียดทานระบบราชการ: ${bur.title} (${bur.name}) ทักท้วงโครงการฝ่ายการเมืองจนเกิดภาวะ "เกียร์ว่าง"`,
+            `ข้าราชการประจำระดับสูงส่งหนังสือท้วงติงระเบียบการเบิกจ่ายงบประมาณ สะท้อนช่องว่างระหว่างฝ่ายการเมืองกับระบบราชการประจำ`,
+            bNpc.id, 'minor', 'ความขัดแย้งด้านวินัยงบประมาณและอุดมการณ์ระหว่างฝ่ายการเมืองกับปลัด/เทคโนแครต'
+          );
+        }
+      }
+    }
+
+    // 5.5. POLITICAL TRANSFER / NEAT SIDELINE ("เตะเข้ากรุแบบเนียนๆ" vs "ย้ายไม่เนียนโดนศาลปกครองสูงสุดเพิกถอน!")
+    if (rng.chance(0.11)) {
+      runPoliticalTransferOrSideline(world, rng, false);
+    }
+
+    // 6. HUMAN CORE APPOINTMENT SEASON (ทุกเดือน ก.ย. หรือเมื่อครบวาระ — ผู้มีอำนาจตัวจริงใช้สมองตัดสินใจเลือกคน!)
+    if (dt.month === 9 && world.tick > 30) {
+      runHumanCoreAppointmentSeason(world, rng, false);
+    }
+  }
+
+  function getMinisterByMinistry(world, ministryId) {
+    const cab = (world.parliament.cabinet || []).find((c) => c.ministryId === ministryId);
+    const m = cab && world.npcById[cab.ministerId];
+    return (m && m.alive && m.mind) ? m : world.npcById[world.parliament.pmNpcId];
+  }
+
+  // FULL HUMAN CORE APPOINTMENT ENGINE (v0.4.1):
+  // The real appointer (รมว.มหาดไทย / รมว.คลัง / รมว.ยุติธรรม / นายกฯ / ประธานวุฒิสภา) uses Human Core v3.3
+  // to choose between MERIT (อาวุโส/คุณธรรม) vs LOYALIST (สายตรง/ข้ามอาวุโส/บ้านใหญ่)!
+  function runHumanCoreAppointmentSeason(world, rng, forceShowcase) {
+    const pil = world.pillars;
+    if (!pil) return;
+    const dt = TH26.tickToDateObj(world.tick);
+    const usedNames = new Set(world.npcs.map((n) => n.name));
+    const pm = world.npcById[world.parliament.pmNpcId];
+    const moiMin = getMinisterByMinistry(world, 'MOI');
+    const mofMin = getMinisterByMinistry(world, 'MOF');
+    const mojMin = getMinisterByMinistry(world, 'MOJ');
+    const modMin = getMinisterByMinistry(world, 'MOD');
+    const senSpk = world.npcById[pil.speakers.senateSpeakerId];
+
+    // Helper: Appointer NPC decides MERIT vs LOYALIST via Human Core v3.3!
+    function decideAppointmentStyle(appointer, domain, labelMerit, labelLoyal) {
+      if (!appointer || !appointer.mind) {
+        return { isMerit: true, reasonTh: 'แต่งตั้งตามระบบคุณธรรมและอาวุโส' };
+      }
+      const dec = TH26.Mind.evaluateOptions(world, appointer, domain, [
+        {
+          id: 'MERIT',
+          label: labelMerit,
+          baseScore: 42,
+          values: { justice: 1.3, order: 1.1, legacy: 0.9 },
+          drives: { honor: 0.9 },
+          risk: 16
+        },
+        {
+          id: 'LOYALIST',
+          label: labelLoyal,
+          baseScore: 34,
+          values: { kin: 1.3, glory: 0.7 },
+          drives: { power: 1.3, security: 0.8 },
+          risk: 38,
+          corrupt: 52
+        }
+      ], rng);
+      return { isMerit: dec.chosen.id === 'MERIT', reasonTh: dec.reasonTh };
+    }
+
+    // A. INTERIOR MINISTRY (โผ มท. — รมว.มหาดไทย ใช้สมอง Human Core เลือกปลัด มท. ซี 11 จากผู้ว่าฯ ซี 10!)
+    const psMoiObj = pil.bureaucrats.find((b) => b.key === 'psMoi');
+    const curPsMoi = psMoiObj && world.npcById[psMoiObj.npcId];
+    if (psMoiObj && curPsMoi && (curPsMoi.age >= 60 || forceShowcase)) {
+      const govPool = world.provinces
+        .filter((pr) => !pr.isSpecial && world.npcById[pr.governorId] && world.npcById[pr.governorId].age < 59)
+        .map((pr) => ({ pr, npc: world.npcById[pr.governorId] }));
+      if (govPool.length >= 2) {
+        const meritCand = govPool.slice().sort((a, b) =>
+          (TH26.Mind.deriveFacets(b.npc).competence + (b.npc.mind.traits.integrity || 50)) -
+          (TH26.Mind.deriveFacets(a.npc).competence + (a.npc.mind.traits.integrity || 50))
+        )[0];
+        const loyalCand = govPool.slice().sort((a, b) => {
+          const aMatch = (moiMin && a.pr.clan && a.pr.clan.partyId === moiMin.partyId) ? 35 : 0;
+          const bMatch = (moiMin && b.pr.clan && b.pr.clan.partyId === moiMin.partyId) ? 35 : 0;
+          return (bMatch + (b.npc.mind.traits.loyaltyToOffice || 50)) - (aMatch + (a.npc.mind.traits.loyaltyToOffice || 50));
+        }).find((x) => x.npc.id !== meritCand.npc.id) || meritCand;
+
+        const res = decideAppointmentStyle(
+          moiMin, 'APPOINT_PS_MOI',
+          `เสนอชื่อ ${meritCand.npc.name} (ผู้ว่าฯ ${meritCand.pr.name}) ตามอาวุโสและผลงาน`,
+          `ดันคนสนิท ${loyalCand.npc.name} (ผู้ว่าฯ ${loyalCand.pr.name}) ข้ามอาวุโสขึ้นปลัด มท.`
+        );
+        const chosen = res.isMerit ? meritCand : loyalCand;
+        const snubbed = res.isMerit ? null : meritCand;
+
+        curPsMoi.retired = true;
+        curPsMoi.roleTitle = 'อดีตปลัดกระทรวงมหาดไทย';
+        chosen.npc.roleType = 'BUREAUCRAT';
+        chosen.npc.roleTitle = 'ปลัดกระทรวงมหาดไทย';
+        chosen.npc.provinceId = 'BKK';
+        chosen.npc.civilGrade = Object.assign({ key: 'S2_C11' }, CIVIL_SERVICE_GRADES.S2_C11);
+        chosen.npc.appointment = makeAppMeta(
+          'รมว.มหาดไทย เสนอ ครม. อนุมัติ',
+          `แต่งตั้งโดย รมว.มหาดไทย ${moiMin ? moiMin.name : ''} — เลื่อนจากผู้ว่าฯ ${chosen.pr.name} (S2/ซี 10) ขึ้นปลัด มท. (S2/ซี 11) (${res.reasonTh})`,
+          4, world.tick, moiMin, res.isMerit ? 'ระบบคุณธรรม/อาวุโส' : 'สายตรงการเมือง/ข้ามอาวุโส'
+        );
+        psMoiObj.npcId = chosen.npc.id;
+        psMoiObj.name = chosen.npc.name;
+        if (moiMin) TH26.Mind.updateRelation(chosen.npc, moiMin.id, moiMin.name, { warmth: res.isMerit ? 10 : 24, trust: 12, debt: res.isMerit ? 8 : 22, grudge: -8 });
+
+        // Replace vacated Governor seat (S2/C10) — PS MOI proposes to MOI Minister!
+        const repGov = createInstitutionNpc(rng, world.npcs, world.npcById, usedNames, {
+          id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_GOV_' + chosen.pr.id) : ('NPC_GOV_' + chosen.pr.id + '_' + world.tick),
+          roleType: 'GOVERNOR',
+          roleTitle: `ผู้ว่าราชการจังหวัด${chosen.pr.name} (มท.)`,
+          provinceId: chosen.pr.id,
+          ageMin: 50, ageMax: 56,
+          preset: res.isMerit ? rng.pick(['TECHNOCRAT', 'WATCHDOG', 'BUREAUCRAT']) : rng.pick(['BAAN_YAI', 'BUREAUCRAT']),
+          appointedBy: 'ปลัด มท. เสนอ รมว.มหาดไทย นำเข้า ครม. อนุมัติ',
+          processTh: `เลื่อนจากรองผู้ว่าฯ (S1/ซี 9) ขึ้นผู้ว่าฯ (S2/ซี 10) โดย รมว.มท. ${moiMin ? moiMin.name : ''}`,
+          termYears: 4, startTick: world.tick,
+          thought: `บริหารราชการจังหวัด${chosen.pr.name} (บริหารสูง S2 / ซี 10)`
+        });
+        repGov.civilGrade = Object.assign({ key: 'S2_C10' }, CIVIL_SERVICE_GRADES.S2_C10);
+        repGov.appointment.appointerNpcId = moiMin ? moiMin.id : null;
+        repGov.appointment.appointerNpcName = moiMin ? moiMin.name : null;
+        repGov.appointment.selectionStyle = res.isMerit ? 'ระบบคุณธรรม/อาวุโส' : 'สายตรงการเมือง/ข้ามอาวุโส';
+        chosen.pr.governorId = repGov.id;
+        chosen.pr.governorName = repGov.name;
+
+        if (res.isMerit) {
+          world.corruption.transparencyIndex = TH26.round1(TH26.clamp(world.corruption.transparencyIndex + 1.2, 15, 88));
+          TH26.addChronicle(
+            world, 'POLITICS',
+            `โผ มท. ก.ย. ${dt.beYear}: รมว.มท. ${moiMin ? moiMin.name : ''} ดัน ${chosen.npc.name} (ผู้ว่าฯ ${chosen.pr.name} ซี 10) ขึ้นปลัด มท. (ซี 11) ตามอาวุโส`,
+            `ข้าราชการกระทรวงมหาดไทยชื่นชมการยึดระบบคุณธรรม (${res.reasonTh}) พร้อมเลื่อนรองผู้ว่าฯ ${repGov.name} (ซี 9) ขึ้นผู้ว่าฯ ${chosen.pr.name}`,
+            moiMin ? moiMin.id : chosen.npc.id, 'major', 'การตัดสินใจแต่งตั้งปลัด มท. ผ่านสมอง Human Core ของ รมว.มหาดไทย'
+          );
+        } else {
+          if (snubbed && moiMin) {
+            TH26.Mind.updateRelation(snubbed.npc, moiMin.id, moiMin.name, { warmth: -18, trust: -14, grudge: 22 });
+            TH26.Mind.injectAffect(snubbed.npc, { stress: 18, mood: -20 });
+            snubbed.npc.humanThought = `ถูก รมว.มท. ${moiMin.name} ข้ามอาวุโสในโผปลัด มท. สร้างความไม่พอใจในสายปกครอง`;
+          }
+          world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability - 2.5, 8, 96));
+          TH26.addChronicle(
+            world, 'POLITICS',
+            `ดราม่าโผ มท. ${dt.beYear}! รมว.มท. ${moiMin ? moiMin.name : ''} ดันสายตรง ${chosen.npc.name} ข้ามหัวอาวุโสขึ้นปลัด มท. (ซี 11)`,
+            `เกิดคลื่นใต้น้ำในคลองหลอดหลังข้ามหัว ${snubbed ? snubbed.npc.name : 'ผู้ว่าฯ อาวุโส'} (${res.reasonTh}) เสี่ยงเกิดภาวะข้าราชการเกียร์ว่าง`,
+            moiMin ? moiMin.id : chosen.npc.id, 'major', 'ฝ่ายการเมืองแทรกแซงโผแต่งตั้งข้าราชการประจำระดับสูง (S2/ซี 11)'
+          );
+        }
+      }
+    }
+
+    // B. ANNUAL GOVERNOR (S2/C10) RETIREMENTS -> PS MOI + MOI Minister decide style!
+    let govPromoted = 0;
+    const govRes = decideAppointmentStyle(
+      moiMin, 'APPOINT_GOVERNORS',
+      'แต่งตั้งผู้ว่าฯ ซี 10 จากรองผู้ว่าฯ ซี 9 ตามอาวุโสและผลงาน',
+      'จัดโผผู้ว่าฯ ซี 10 เอื้อฐานเสียงพรรคร่วมและบ้านใหญ่ในพื้นที่'
+    );
+    for (let i = 0; i < world.provinces.length; i++) {
+      const pr = world.provinces[i];
+      if (pr.isSpecial) continue;
+      const g = world.npcById[pr.governorId];
+      if (g && g.age >= 60) {
+        g.retired = true;
+        g.roleTitle = `อดีตผู้ว่าราชการจังหวัด${pr.name}`;
+        const rep = createInstitutionNpc(rng, world.npcs, world.npcById, usedNames, {
+          id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_GOV_' + pr.id) : ('NPC_GOV_' + pr.id + '_' + world.tick),
+          roleType: 'GOVERNOR',
+          roleTitle: `ผู้ว่าราชการจังหวัด${pr.name} (มท.)`,
+          provinceId: pr.id,
+          ageMin: 50, ageMax: 56,
+          preset: govRes.isMerit ? rng.pick(['TECHNOCRAT', 'WATCHDOG', 'BUREAUCRAT']) : rng.pick(['BAAN_YAI', 'BUREAUCRAT']),
+          appointedBy: 'ปลัด มท. เสนอ รมว.มหาดไทย นำเข้า ครม. อนุมัติ',
+          processTh: `แต่งตั้งโดย รมว.มท. ${moiMin ? moiMin.name : ''} ร่วมกับปลัด มท. (${govRes.reasonTh})`,
+          termYears: 4, startTick: world.tick,
+          thought: `รับตำแหน่งผู้ว่าฯ ${pr.name} (บริหารสูง S2 / ซี 10)`
+        });
+        rep.civilGrade = Object.assign({ key: 'S2_C10' }, CIVIL_SERVICE_GRADES.S2_C10);
+        rep.appointment.appointerNpcId = moiMin ? moiMin.id : null;
+        rep.appointment.appointerNpcName = moiMin ? moiMin.name : null;
+        rep.appointment.selectionStyle = govRes.isMerit ? 'ระบบคุณธรรม/อาวุโส' : 'สายตรง/วางคนคุมพื้นที่';
+        pr.governorId = rep.id;
+        pr.governorName = rep.name;
+        govPromoted++;
+      }
+    }
+    if (govPromoted > 0) {
+      TH26.addChronicle(
+        world, 'POLITICS',
+        `โผผู้ว่าฯ มท. ก.ย. ${dt.beYear}: รมว.มท. ${moiMin ? moiMin.name : ''} เคาะเลื่อนรองผู้ว่าฯ (ซี 9) ขึ้นผู้ว่าฯ (ซี 10) ${govPromoted} จังหวัด (${govRes.isMerit ? 'ยึดอาวุโส' : 'วางคนสายตรง'})`,
+        `${govRes.reasonTh} — บัญชีแต่งตั้งผ่านมติ ครม. แทนผู้ว่าฯ ที่เกษียณอายุ 60 ปี`,
+        moiMin ? moiMin.id : null, 'minor', 'การตัดสินใจจัดโผผู้ว่าราชการจังหวัดโดย รมว.มหาดไทยและปลัด มท.'
+      );
+    }
+
+    // C. OTHER TOP BUREAUCRATS, BOT GOVERNOR, DSI & SENATE-CONFIRMED POSTS (all driven by real appointer's Human Core!)
+    const replaceWithHumanCore = (holderObj, idField, nameField, maxAge, roleType, roleTitle, gradeKey, appointer, domain, forceThis) => {
+      const cur = world.npcById[holderObj[idField]];
+      if (!cur) return;
+      const expired = cur.appointment && cur.appointment.termEndTick > 0 && world.tick >= cur.appointment.termEndTick;
+      if (cur.age < maxAge && !expired && !forceThis) return;
+
+      const r = decideAppointmentStyle(
+        appointer, domain,
+        `แต่งตั้ง${roleTitle}สายมืออาชีพ/อิสระตามระบบคุณธรรม`,
+        `แต่งตั้ง${roleTitle}สายใกล้ชิดที่ตอบสนองนโยบายได้ง่าย`
+      );
+      cur.retired = true;
+      cur.roleTitle = 'อดีต' + roleTitle;
+      const rep = createInstitutionNpc(rng, world.npcs, world.npcById, usedNames, {
+        id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_' + idField.toUpperCase()) : (idField + '_' + world.tick),
+        roleType, roleTitle,
+        ageMin: 51, ageMax: 57,
+        preset: r.isMerit ? rng.pick(['TECHNOCRAT', 'WATCHDOG']) : rng.pick(['BAAN_YAI', 'BUREAUCRAT', 'TYCOON']),
+        appointedBy: cur.appointment ? cur.appointment.appointedBy : 'แต่งตั้งตามวาระ',
+        processTh: `แต่งตั้งโดย ${appointer ? appointer.name : 'ผู้มีอำนาจ'} (${r.reasonTh})`,
+        termYears: cur.appointment ? cur.appointment.termYears : 4,
+        startTick: world.tick,
+        thought: `สานต่องานในตำแหน่ง${roleTitle}`
+      });
+      rep.civilGrade = Object.assign({ key: gradeKey }, CIVIL_SERVICE_GRADES[gradeKey] || CIVIL_SERVICE_GRADES.S2_C11);
+      rep.appointment.appointerNpcId = appointer ? appointer.id : null;
+      rep.appointment.appointerNpcName = appointer ? appointer.name : null;
+      rep.appointment.selectionStyle = r.isMerit ? 'สายมืออาชีพ/อิสระ' : 'สายตรง/ใกล้ชิดผู้แต่งตั้ง';
+      holderObj[idField] = rep.id;
+      holderObj[nameField] = rep.name;
+
+      if (idField === 'govId') {
+        pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore + (r.isMerit ? 8 : -12), 25, 96));
+        pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension + (r.isMerit ? 4 : -12), 5, 95));
+        TH26.addChronicle(
+          world, 'ECONOMY',
+          `เคาะชื่อผู้ว่าฯ ธปท. คนใหม่! รมว.คลัง ${appointer ? appointer.name : ''} เลือก ${rep.name} (${r.isMerit ? 'สายอิสระคุมเสถียรภาพ' : 'สายใกล้ชิดรัฐบาล'})`,
+          `${r.reasonTh} — ความเป็นอิสระแบงก์ชาติอยู่ที่ ${pil.bot.independenceScore}/100`,
+          appointer ? appointer.id : rep.id, 'major', 'การสรรหาผู้ว่าการ ธปท. โดย รมว.คลังและมติ ครม.'
+        );
+      } else if (idField === 'dsiId' || idField === 'agId') {
+        pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust + (r.isMerit ? 4 : -6), 25, 95));
+        TH26.addChronicle(
+          world, 'POLITICS',
+          `แต่งตั้ง${roleTitle}คนใหม่: ${rep.name} (${r.isMerit ? 'สายมืออาชีพตงฉิน' : 'ถูกจับตาสายตรงผู้แต่งตั้ง'})`,
+          `${appointer ? appointer.name : 'ผู้มีอำนาจ'} เคาะรายชื่อ (${r.reasonTh}) ความเชื่อมั่นตุลาการ/อัยการอยู่ที่ ${pil.judiciary.judicialTrust}/100`,
+          appointer ? appointer.id : rep.id, 'minor', `การแต่งตั้ง${roleTitle}ตามวาระโดยผู้มีอำนาจ`
+        );
+      }
+    };
+
+    replaceWithHumanCore(pil.bot, 'govId', 'govName', 60, 'BOT_REG', 'ผู้ว่าการธนาคารแห่งประเทศไทย (ธปท.)', 'INDEPENDENT', mofMin, 'APPOINT_BOT_GOV', forceShowcase);
+    replaceWithHumanCore(pil.bot, 'chairId', 'chairName', 66, 'BOT_REG', 'ประธานกรรมการ ธปท. (บอร์ดแบงก์ชาติ)', 'INDEPENDENT', mofMin, 'APPOINT_BOT_CHAIR', false);
+    replaceWithHumanCore(pil.judiciary, 'dsiId', 'dsiName', 60, 'JUDICIARY', 'อธิบดีกรมสอบสวนคดีพิเศษ (DSI)', 'S2_C10', mojMin, 'APPOINT_DSI', false);
+    replaceWithHumanCore(pil.judiciary, 'agId', 'agName', 65, 'JUDICIARY', 'อัยการสูงสุด (อสส.)', 'JUDICIAL', senSpk, 'SENATE_CONFIRM_AG', false);
+    replaceWithHumanCore(pil.judiciary, 'adminPresId', 'adminPresName', 66, 'JUDICIARY', 'ประธานศาลปกครองสูงสุด', 'JUDICIAL', senSpk, 'SENATE_CONFIRM_ADMIN', false);
+    replaceWithHumanCore(pil.judiciary, 'supremePresId', 'supremePresName', 66, 'JUDICIARY', 'ประธานศาลฎีกา', 'JUDICIAL', world.npcById[pil.judiciary.supremePresId], 'JUDICIAL_MERIT', false);
+    replaceWithHumanCore(pil.brass, 'cdfId', 'cdfName', 60, 'SECURITY', 'ผู้บัญชาการทหารสูงสุด (ผบ.สส.)', 'MILITARY', modMin, 'APPOINT_CDF', false);
+    replaceWithHumanCore(pil.brass, 'navyId', 'navyName', 60, 'SECURITY', 'ผู้บัญชาการทหารเรือ (ผบ.ทร.)', 'MILITARY', modMin, 'APPOINT_NAVY', false);
+    replaceWithHumanCore(pil.brass, 'airId', 'airName', 60, 'SECURITY', 'ผู้บัญชาการทหารอากาศ (ผบ.ทอ.)', 'MILITARY', modMin, 'APPOINT_AIR', false);
+    replaceWithHumanCore(pil.brass, 'nscId', 'nscName', 60, 'SECURITY', 'เลขาธิการสภาความมั่นคงแห่งชาติ (สมช.)', 'S2_C11', pm, 'APPOINT_NSC', false);
+
+    for (let i = 0; i < pil.bureaucrats.length; i++) {
+      const b = pil.bureaucrats[i];
+      if (b.key === 'psMoi') continue;
+      const appointer = b.key === 'psMof' ? mofMin : pm;
+      replaceWithHumanCore(b, 'npcId', 'name', 60, 'BUREAUCRAT', b.title, 'S2_C11', appointer, 'APPOINT_' + b.key.toUpperCase(), false);
+    }
+  }
+
+  TH26.CIVIL_SERVICE_GRADES = CIVIL_SERVICE_GRADES;
+  TH26.assignNetworkTag = assignNetworkTag;
+  TH26.makeAppMeta = makeAppMeta;
+  TH26.initPillarsOfState = initPillarsOfState;
+  TH26.syncSpeakersOnly = syncSpeakersOnly;
+  TH26.syncLeadershipAndProvenance = syncLeadershipAndProvenance;
+  TH26.runBotMpcDecision = runBotMpcDecision;
+  TH26.runAdminCourtRuling = runAdminCourtRuling;
+
+  // ============================================================================
+  // THE ART OF TRANSFER (v0.4.2):
+  // Real Thai Bureaucracy Transfer Politics — Appointer (รมว.มหาดไทย / นายกฯ)
+  // decides via Human Core whether to:
+  //   1) KEEP_MERIT (ปล่อยทำงานต่อ)
+  //   2) NEAT_SIDELINE ("ย้ายเนียน" ไปเป็นผู้ตรวจราชการ/ที่ปรึกษาพิเศษ ซี 10/11 เท่าเดิม ตามเกณฑ์ ก.พ. ฟ้องยาก!)
+  //   3) BLATANT_PURGE ("ย้ายฟ้าผ่าไม่เนียน" -> ข้าราชการร้อง ก.พ.ค. & ฟ้องศาลปกครองสูงสุดเพิกถอนคำสั่ง!)
+  // ============================================================================
+  function runPoliticalTransferOrSideline(world, rng, forceTrigger) {
+    const pil = world.pillars;
+    if (!pil) return;
+    const dt = TH26.tickToDateObj(world.tick);
+    const moiMin = getMinisterByMinistry(world, 'MOI');
+    const pm = world.npcById[world.parliament.pmNpcId];
+    const adminPres = world.npcById[pil.judiciary.adminPresId];
+
+    // Pick a high-value provincial governor (key economic province) whose network differs from MOI Minister
+    const primeProvIds = ['CBI', 'CMI', 'PKT', 'NMA', 'KKN', 'SKA', 'RYG', 'SPK', 'NBI'];
+    const targetProvs = primeProvIds
+      .map((id) => world.provinceById[id])
+      .filter((pr) => pr && world.npcById[pr.governorId] && world.npcById[pr.governorId].alive);
+    if (!targetProvs.length) return;
+
+    const pr = rng.pick(targetProvs);
+    const gov = world.npcById[pr.governorId];
+    const actor = moiMin || pm;
+    if (!actor || !actor.mind || !gov || !gov.mind) return;
+
+    const sameNetwork = actor.networkTag && gov.networkTag && actor.networkTag === gov.networkTag;
+    const rel = (actor.mind.relations || []).find((r) => r.targetId === gov.id);
+    const lowTrust = (rel && rel.trust < 35) || !sameNetwork;
+
+    if (!forceTrigger && !lowTrust) return;
+
+    const dec = TH26.Mind.evaluateOptions(world, actor, 'POLITICAL_TRANSFER', [
+      {
+        id: 'KEEP_MERIT',
+        label: `ให้ผู้ว่าฯ ${gov.name} ปฏิบัติหน้าที่ จ.${pr.name} ต่อตามระบบคุณธรรม`,
+        baseScore: 42,
+        values: { justice: 1.3, order: 1.1, legacy: 0.8 },
+        drives: { honor: 0.8 },
+        risk: 14
+      },
+      {
+        id: 'NEAT_SIDELINE',
+        label: `ย้ายแบบเนียนๆ ไปนั่ง "ผู้ตรวจราชการกระทรวง (ซี 10 เท่าเดิม)" อ้างเพื่อความเหมาะสมของทางราชการ`,
+        baseScore: 36,
+        values: { kin: 1.1, order: 0.7 },
+        drives: { power: 1.1, security: 0.7 },
+        targetId: gov.id, relationSign: -1,
+        risk: 24, corrupt: 38
+      },
+      {
+        id: 'BLATANT_PURGE',
+        label: `สั่งย้ายฟ้าผ่าเข้ากรุสำนักนายกฯ ทันที เพื่อส่งคนสายตรงลงคุม จ.${pr.name}`,
+        baseScore: 28,
+        values: { kin: 1.3, glory: 0.7 },
+        drives: { power: 1.4 },
+        targetId: gov.id, relationSign: -1,
+        risk: 54, corrupt: 66, boldness: 0.8
+      }
+    ], rng);
+
+    if (dec.chosen.id === 'KEEP_MERIT') {
+      if (forceTrigger) {
+        TH26.addChronicle(
+          world, 'POLITICS',
+          `รมว.มท. ${actor.name} ยืนยันไม่สั่งย้ายผู้ว่าฯ ${pr.name} (${gov.name}) ยึดหลักระบบคุณธรรม`,
+          `แม้จะมีกระแสข่าวลือการเปลี่ยนตัวในพื้นที่เศรษฐกิจ (${dec.reasonTh}) ช่วยสร้างขวัญกำลังใจให้ข้าราชการประจำ`,
+          actor.id, 'minor', 'การตัดสินใจไม่แทรกแซงคำสั่งโยกย้ายผ่านสมอง Human Core'
+        );
+      }
+      return;
+    }
+
+    const isNeat = dec.chosen.id === 'NEAT_SIDELINE';
+    const usedNames = new Set(world.npcs.map((n) => n.name));
+    const replacement = createInstitutionNpc(rng, world.npcs, world.npcById, usedNames, {
+      id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_GOV_' + pr.id + '_TR') : ('NPC_GOV_' + pr.id + '_TR_' + world.tick),
+      roleType: 'GOVERNOR',
+      roleTitle: `ผู้ว่าราชการจังหวัด${pr.name} (มท.)`,
+      provinceId: pr.id,
+      ageMin: 50, ageMax: 57,
+      preset: rng.pick(['BAAN_YAI', 'BUREAUCRAT']),
+      appointedBy: 'ปลัด มท. เสนอ รมว.มหาดไทย นำเข้า ครม. อนุมัติ',
+      processTh: `ย้ายมาเสียบแทนใน จ.${pr.name} โดย รมว.มท. ${actor.name} (${isNeat ? 'ย้ายเนียนสลับเก้าอี้ ซี 10 เท่ากัน' : 'ย้ายฟ้าผ่าสายตรง'})`,
+      termYears: 4, startTick: world.tick,
+      thought: `เข้ารับตำแหน่งผู้ว่าฯ ${pr.name} ตามสายความไว้วางใจของ รมว.มหาดไทย`
+    });
+    replacement.civilGrade = Object.assign({ key: 'S2_C10' }, CIVIL_SERVICE_GRADES.S2_C10);
+    replacement.networkTag = actor.networkTag || 'สายบ้านใหญ่-เครือข่ายการเมือง';
+    replacement.appointment.appointerNpcId = actor.id;
+    replacement.appointment.appointerNpcName = actor.name;
+    replacement.appointment.selectionStyle = isNeat ? 'ย้ายเนียน/สลับสายตรง (ซี 10 เท่าเดิม)' : 'ย้ายฟ้าผ่าสายตรง (เสี่ยงผิด กม.)';
+
+    // Sideline the original governor
+    gov.roleTitle = isNeat ? 'ผู้ตรวจราชการกระทรวงมหาดไทย (ซี 10)' : 'ที่ปรึกษาพิเศษประจำสำนักนายกรัฐมนตรี (เข้ากรุ)';
+    TH26.Mind.updateRelation(gov, actor.id, actor.name, { warmth: -22, trust: -18, grudge: 28 });
+    TH26.Mind.injectAffect(gov, { stress: 22, mood: -25 });
+    pr.governorId = replacement.id;
+    pr.governorName = replacement.name;
+
+    // Now the sidelined Governor uses Human Core to decide: Accept fate vs Appeal to ก.พ.ค. & Administrative Court!
+    const govDec = TH26.Mind.evaluateOptions(world, gov, 'APPEAL_UNFAIR_TRANSFER', [
+      { id: 'SUE_COURT', label: 'ยื่นร้องทุกข์ ก.พ.ค. และฟ้องศาลปกครองสูงสุดขอเพิกถอนคำสั่งย้ายไม่เป็นธรรม', baseScore: 40, values: { justice: 1.4, autonomy: 1.0 }, drives: { honor: 1.2 }, targetId: actor.id, relationSign: -1, risk: 34, boldness: 0.7 },
+      { id: 'ACCEPT_SILENT', label: 'ยอมรับคำสั่งย้ายเงียบๆ เพื่อรักษาวินัยและรอเปลี่ยนขั้วการเมือง', baseScore: 36, values: { order: 1.2 }, drives: { security: 1.1 }, risk: 14 }
+    ], rng);
+
+    if (govDec.chosen.id === 'ACCEPT_SILENT' && !forceTrigger) {
+      TH26.addChronicle(
+        world, 'POLITICS',
+        `ย้ายแบบเนียนๆ! รมว.มท. ${actor.name} ขยับ ${gov.name} พ้นผู้ว่าฯ ${pr.name} นั่งผู้ตรวจราชการ (ซี 10 เท่าเดิม)`,
+        `อ้าง "เพื่อความเหมาะสมและประโยชน์ของทางราชการ" ตามเกณฑ์ ก.พ. ส่ง ${replacement.name} (สายรุ่นเดียวกัน) ลงคุมพื้นที่เศรษฐกิจแทน`,
+        actor.id, 'minor', 'การโยกย้ายข้าราชการระดับบริหารสูง (S2/ซี 10) ในระดับเดียวกันตามดุลพินิจฝ่ายบริหาร'
+      );
+      return;
+    }
+
+    // Supreme Administrative Court reviews legality!
+    // Neat Sideline (same S2/C10 grade + ก.พ. rule) has high legal survival (~80%), Blatant Purge gets revoked (~65%)!
+    const revokeProb = isNeat ? 0.22 : 0.68;
+    const courtRevokes = rng.chance(revokeProb);
+
+    if (courtRevokes) {
+      // COURT REVOKES UNFAIR TRANSFER! Restore original Governor!
+      pr.governorId = gov.id;
+      pr.governorName = gov.name;
+      gov.roleTitle = `ผู้ว่าราชการจังหวัด${pr.name} (มท.)`;
+      replacement.roleTitle = 'ผู้ตรวจราชการกระทรวงมหาดไทย (คืนตำแหน่งเดิม)';
+      pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust + 4, 25, 95));
+      world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability - 5, 8, 96));
+      pil.judiciary.recentRulings.unshift({
+        dateTh: dt.th, court: 'ศาลปกครองสูงสุด',
+        summary: `สั่งเพิกถอนคำสั่งย้ายไม่เป็นธรรมของ รมว.มท. ${actor.name}! คืนเก้าอี้ผู้ว่าฯ ${pr.name} ให้ ${gov.name}`
+      });
+      TH26.addChronicle(
+        world, 'POLITICS',
+        `พลิกล็อก! ศาลปกครองสูงสุดสั่งเพิกถอนคำสั่งย้ายไม่เป็นธรรม คืนเก้าอี้ผู้ว่าฯ ${pr.name} ให้ ${gov.name}`,
+        `ศาลชี้ รมว.มท. ${actor.name} ใช้ดุลพินิจโยกย้ายโดยมิชอบ/แทรกแซงระบบคุณธรรม หลัง ${gov.name} ยื่นร้อง ก.พ.ค. สู้คดี กระทบเสถียรภาพรัฐบาลทันที`,
+        adminPres ? adminPres.id : gov.id, 'major',
+        isNeat ? 'คำสั่งย้ายถูกตรวจสอบพบเหตุผลไม่สอดคล้องข้อเท็จจริง' : 'คำสั่งย้ายฟ้าผ่าเข้ากรุไม่ชอบด้วยหลักเกณฑ์ พ.ร.บ. ระเบียบข้าราชการพลเรือน'
+      );
+    } else {
+      // Court upholds transfer (because it was legally neat under ก.พ. lateral transfer rules!)
+      pil.judiciary.recentRulings.unshift({
+        dateTh: dt.th, court: 'ศาลปกครองสูงสุด',
+        summary: `ยกฟ้องคดีย้าย ${gov.name} พ้นผู้ว่าฯ ${pr.name} — ชี้เป็นการย้ายในระดับ ซี 10 เท่าเดิมโดยชอบตามเกณฑ์ ก.พ.`
+      });
+      TH26.addChronicle(
+        world, 'POLITICS',
+        `ย้ายเนียนรอดศาล! ศาลปกครองยกฟ้องคดีย้าย ${gov.name} พ้นผู้ว่าฯ ${pr.name} นั่งผู้ตรวจฯ (ซี 10 เท่าเดิม)`,
+        `คำสั่งของ รมว.มท. ${actor.name} ทำตามช่องกฎหมาย ก.พ. (ระดับบริหารสูง S2 เท่าเดิม ไม่ถือเป็นการลดระดับ) ทำให้ ${replacement.name} นั่งคุม จ.${pr.name} ต่ออย่างถูกต้อง`,
+        actor.id, 'major', 'การใช้ดุลพินิจโยกย้ายระดับเดียวกัน (Lateral Transfer) ตามหนังสือเวียน ก.พ.'
+      );
+    }
+    if (pil.judiciary.recentRulings.length > 16) pil.judiciary.recentRulings.length = 16;
+  }
+
+  TH26.runPoliticalTransferOrSideline = runPoliticalTransferOrSideline;
+  TH26.runHumanCoreAppointmentSeason = runHumanCoreAppointmentSeason;
+  TH26.stepPillarsMonthly = stepPillarsMonthly;
+})(typeof window !== 'undefined' ? window : globalThis);

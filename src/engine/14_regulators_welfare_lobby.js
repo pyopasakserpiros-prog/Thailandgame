@@ -1,0 +1,296 @@
+// ============================================================================
+// 14_regulators_welfare_lobby.js — Economic Regulators (NBTC, ERC, TCCT) +
+// NHRC, JSCCIB Private Lobby (กกร. 3 สถาบัน), Public Welfare Funds
+// (NHSO บัตรทอง 30 บาท & SSO ประกันสังคม) & Consumer Council (TCC)
+// Every single chief carries full Appointment Provenance ("ใครแต่งตั้ง / ที่มา")!
+// ============================================================================
+(function (root) {
+  'use strict';
+
+  const TH26 = (root.TH26 = root.TH26 || {});
+
+  const REG_SPECS = [
+    {
+      id: 'NBTC', name: 'กสทช. (กิจการกระจายเสียง โทรทัศน์ และโทรคมนาคม)',
+      roleTitle: 'ประธาน กสทช.',
+      appointedBy: 'คณะกรรมการสรรหา + วุฒิสภา (สว.) เห็นชอบ',
+      processTh: 'สรรหาผู้เชี่ยวชาญ 7 ด้านและให้วุฒิสภาลงมติเห็นชอบ (วาระ 6 ปี)',
+      termYears: 6, focus: 'คลื่นความถี่ 5G ค่าบริการมือถือ และดีลควบรวมโทรคมนาคม'
+    },
+    {
+      id: 'ERC', name: 'กกพ. (คณะกรรมการกำกับกิจการพลังงาน)',
+      roleTitle: 'ประธาน กกพ.',
+      appointedBy: 'คณะกรรมการสรรหา (ก.พลังงาน) + ครม. เห็นชอบ',
+      processTh: 'สรรหาผู้ทรงคุณวุฒิด้านพลังงานเสนอ รมว.พลังงาน และ ครม. อนุมัติ (วาระ 6 ปี)',
+      termYears: 6, focus: 'กำหนดอัตราค่าไฟฟ้า Ft ทุก 4 เดือน และโควตาโรงไฟฟ้าพลังงานสะอาด'
+    },
+    {
+      id: 'TCCT', name: 'กขค. (คณะกรรมการการแข่งขันทางการค้า)',
+      roleTitle: 'ประธาน กขค.',
+      appointedBy: 'คณะกรรมการสรรหา + ครม. เห็นชอบ',
+      processTh: 'สรรหาโดยปลัดกระทรวงหลักและภาคเอกชน เสนอ ครม. อนุมัติ (วาระ 4 ปี)',
+      termYears: 4, focus: 'กำกับการผูกขาดทางธุรกิจและพิจารณาดีลควบรวมทุนใหญ่'
+    },
+    {
+      id: 'NHRC', name: 'กสม. (คณะกรรมการสิทธิมนุษยชนแห่งชาติ)',
+      roleTitle: 'ประธาน กสม.',
+      appointedBy: 'คณะกรรมการสรรหา + วุฒิสภา (สว.) เห็นชอบ',
+      processTh: 'องค์กรอิสระตามรัฐธรรมนูญ สรรหาและให้วุฒิสภาลงมติเห็นชอบ (วาระ 7 ปี)',
+      termYears: 7, focus: 'ตรวจสอบสิทธิพลเมือง สิทธิชุมนุม และผลกระทบสิ่งแวดล้อมชุมชน'
+    }
+  ];
+
+  const LOBBY_SPECS = [
+    { id: 'TCC_CHAMBER', name: 'สภาหอการค้าแห่งประเทศไทย', roleTitle: 'ประธานสภาหอการค้าไทย', appointedBy: 'สมาชิกหอการค้าทั่วประเทศเลือกตั้ง', processTh: 'เลือกตั้งโดยสมาชิกภาคธุรกิจและการค้าทั่วประเทศ (วาระ 2 ปี อิสระจากรัฐ)' },
+    { id: 'FTI', name: 'สภาอุตสาหกรรมแห่งประเทศไทย (ส.อ.ท.)', roleTitle: 'ประธาน ส.อ.ท.', appointedBy: 'สมาชิกผู้ประกอบการอุตสาหกรรมเลือกตั้ง', processTh: 'เลือกตั้งโดยกลุ่มอุตสาหกรรมและสภาอุตสาหกรรมจังหวัดทั่วประเทศ (วาระ 2 ปี)' },
+    { id: 'TBA', name: 'สมาคมธนาคารไทย', roleTitle: 'ประธานสมาคมธนาคารไทย', appointedBy: 'ที่ประชุมธนาคารพาณิชย์สมาชิกลงมติเลือก', processTh: 'คัดเลือกจากผู้บริหารสูงสุดธนาคารพาณิชย์ไทย (วาระ 2 ปี)' },
+    { id: 'CONSUMER_COUNCIL', name: 'สภาองค์กรของผู้บริโภค', roleTitle: 'ประธานสภาองค์กรของผู้บริโภค', appointedBy: 'เครือข่ายองค์กรผู้บริโภคทั่วประเทศเลือกตั้ง', processTh: 'เลือกตั้งโดยองค์กรผู้บริโภคระดับจังหวัดตาม พ.ร.บ. จัดตั้งสภาองค์กรของผู้บริโภค' }
+  ];
+
+  function initRegulatorsAndWelfare(rng, npcs, npcById, usedNames) {
+    // 1. 4 Regulators & NHRC
+    const regulators = REG_SPECS.map((r) => {
+      const nm = TH26.genThaiName(rng, null, usedNames);
+      const id = 'NPC_REG_' + r.id;
+      const npc = {
+        id,
+        name: nm.name,
+        gender: nm.gender,
+        age: rng.int(50, 62),
+        alive: true,
+        roleType: 'BOT_REG',
+        roleTitle: r.roleTitle,
+        partyId: null,
+        provinceId: 'BKK',
+        appointment: TH26.makeAppMeta(r.appointedBy, r.processTh, r.termYears, 0),
+        mind: TH26.Mind.createMind(rng, rng.pick(['TECHNOCRAT', 'WATCHDOG', 'BUREAUCRAT'])),
+        humanThought: `กำกับดูแล${r.focus}ให้เป็นธรรมและโปร่งใส`
+      };
+      npcs.push(npc);
+      npcById[npc.id] = npc;
+      return {
+        id: r.id,
+        name: r.name,
+        chiefId: id,
+        chiefName: nm.name,
+        appointedBy: r.appointedBy,
+        focus: r.focus,
+        credibility: rng.int(52, 76)
+      };
+    });
+
+    // 2. JSCCIB (กกร.) + Consumer Council
+    const lobbies = LOBBY_SPECS.map((lb) => {
+      const nm = TH26.genThaiName(rng, null, usedNames);
+      const id = 'NPC_LBY_' + lb.id;
+      const npc = {
+        id,
+        name: nm.name,
+        gender: nm.gender,
+        age: rng.int(48, 64),
+        alive: true,
+        roleType: 'TYCOON',
+        roleTitle: lb.roleTitle,
+        partyId: null,
+        provinceId: 'BKK',
+        appointment: TH26.makeAppMeta(lb.appointedBy, lb.processTh, 2, 0),
+        mind: TH26.Mind.createMind(rng, lb.id === 'CONSUMER_COUNCIL' ? 'REFORMER' : rng.pick(['TYCOON', 'TECHNOCRAT'])),
+        humanThought: `ผลักดันข้อเสนอของ${lb.name}ต่อรัฐบาลและสาธารณชน`
+      };
+      npcs.push(npc);
+      npcById[npc.id] = npc;
+      return {
+        id: lb.id,
+        name: lb.name,
+        chiefId: id,
+        chiefName: nm.name,
+        appointedBy: lb.appointedBy
+      };
+    });
+
+    // 3. Public Welfare Giants: NHSO (บัตรทอง 30 บาท) & SSO (ประกันสังคม 2.5 ล้านล้าน)
+    const nhsoNm = TH26.genThaiName(rng, null, usedNames);
+    const nhsoNpc = {
+      id: 'NPC_WEL_NHSO',
+      name: nhsoNm.name,
+      gender: nhsoNm.gender,
+      age: rng.int(48, 58),
+      alive: true,
+      roleType: 'BUREAUCRAT',
+      roleTitle: 'เลขาธิการ สปสช. (กองทุนบัตรทอง 30 บาท)',
+      partyId: null,
+      provinceId: 'BKK',
+      appointment: TH26.makeAppMeta(
+        'บอร์ด สปสช. (รมว.สาธารณสุขเป็นประธาน) คัดเลือก',
+        'คัดเลือกโดยคณะกรรมการหลักประกันสุขภาพแห่งชาติ (วาระ 4 ปี)',
+        4, 0
+      ),
+      mind: TH26.Mind.createMind(rng, rng.pick(['TECHNOCRAT', 'REFORMER', 'BUREAUCRAT'])),
+      humanThought: 'ดูแลงบเหมาจ่ายรายหัวบัตรทอง 30 บาทและสภาพคล่องโรงพยาบาลรัฐทั่วประเทศ'
+    };
+    npcs.push(nhsoNpc);
+    npcById[nhsoNpc.id] = nhsoNpc;
+
+    const ssoNm = TH26.genThaiName(rng, null, usedNames);
+    const ssoNpc = {
+      id: 'NPC_WEL_SSO',
+      name: ssoNm.name,
+      gender: ssoNm.gender,
+      age: rng.int(50, 58),
+      alive: true,
+      roleType: 'BUREAUCRAT',
+      roleTitle: 'เลขาธิการสำนักงานประกันสังคม (สปส.)',
+      partyId: null,
+      provinceId: 'BKK',
+      appointment: TH26.makeAppMeta(
+        'รมว.แรงงานเสนอ ครม. + ทำงานร่วมบอร์ด 3 ฝ่าย (รัฐ-นายจ้าง-ผู้ประกันตนเลือกตั้ง)',
+        'หัวหน้าส่วนราชการสังกัด ก.แรงงาน บริหารกองทุนภายใต้บอร์ดประกันสังคมที่มาจากการเลือกตั้งผู้ประกันตน',
+        4, 0
+      ),
+      mind: TH26.Mind.createMind(rng, rng.pick(['BUREAUCRAT', 'TECHNOCRAT', 'WATCHDOG'])),
+      humanThought: 'บริหารกองทุนประกันสังคม 2.5 ล้านล้านบาทให้มั่นคงรับสังคมสูงวัย'
+    };
+    npcs.push(ssoNpc);
+    npcById[ssoNpc.id] = ssoNpc;
+
+    return {
+      regulators,
+      lobbies,
+      welfare: {
+        nhsoChiefId: nhsoNpc.id,
+        nhsoChiefName: nhsoNpc.name,
+        nhsoHospitalLiquidity: TH26.round1(rng.float(58, 76)), // < 42 = Hospital Cash Crunch!
+        ssoChiefId: ssoNpc.id,
+        ssoChiefName: ssoNpc.name,
+        ssoFundTrillionThb: TH26.round2(rng.float(2.45, 2.65)),
+        ssoReturnPct: TH26.round2(rng.float(2.4, 3.8))
+      },
+      recentMergerRulings: []
+    };
+  }
+
+  // Big Corp Merger Antitrust Review (กขค. / กสทช. vs สภาผู้บริโภค!)
+  function runMergerAntitrustReview(world, rng) {
+    const rw = world.regulatorsState;
+    if (!rw) return;
+    const tcct = rw.regulators.find((r) => r.id === 'TCCT');
+    const nbtc = rw.regulators.find((r) => r.id === 'NBTC');
+    const reg = rng.chance(0.55) ? tcct : nbtc;
+    const chief = reg ? world.npcById[reg.chiefId] : null;
+    if (!chief || !chief.mind) return;
+
+    const corp = rng.pick(world.economy.corporations);
+    const dt = TH26.tickToDateObj(world.tick);
+    const dec = TH26.Mind.evaluateOptions(world, chief, 'ANTITRUST_MERGER', [
+      { id: 'BLOCK', label: 'สั่งเบรกดีลควบรวม ป้องกันการผูกขาดตลาดและคุ้มครองผู้บริโภค', baseScore: 42, values: { justice: 1.4, autonomy: 0.9, legacy: 0.7 }, drives: { honor: 0.9 }, risk: 24 },
+      { id: 'APPROVE_COND', label: 'อนุมัติควบรวมแบบมีเงื่อนไข หนุนทุนไทยแข่งขันระดับภูมิภาค', baseScore: 34, values: { prosperity: 1.2, order: 0.7 }, drives: { wealth: 0.8 }, risk: 30, corrupt: 46, redLine: 'NEVER_SELL_PUBLIC_ASSET' }
+    ], rng);
+
+    if (dec.chosen.id === 'BLOCK') {
+      reg.credibility = Math.min(95, reg.credibility + 4);
+      if (corp) corp.scandalPenalty += 0.015;
+      const midG = world.society.groups.find((g) => g.id === 'middle');
+      if (midG) midG.approval = TH26.round1(TH26.clamp(midG.approval + 2, 10, 95));
+      rw.recentMergerRulings.unshift({ dateTh: dt.th, agency: reg.id, summary: `สั่งเบรกดีลควบรวมของ ${corp ? corp.name : 'ทุนใหญ่'} ป้องกันผูกขาด` });
+      TH26.addChronicle(
+        world, 'ECONOMY',
+        `${reg.id === 'NBTC' ? 'กสทช.' : 'กขค.'} สั่งเบรกดีลควบรวมยักษ์ของ ${corp ? corp.name : 'กลุ่มทุนใหญ่'}!`,
+        `${chief.name} ชี้เสี่ยงเกิดอำนาจเหนือตลาดและกระทบค่าครองชีพประชาชน (${dec.reasonTh}) สภาผู้บริโภคชื่นชมเต็มที่`,
+        chief.id, 'major', 'การพิจารณาดีลควบรวมธุรกิจขนาดใหญ่ตามกฎหมายแข่งขันทางการค้า'
+      );
+    } else {
+      reg.credibility = Math.max(25, reg.credibility - 5);
+      if (corp) corp.govContractBoost += 0.018;
+      world.economy.inflationPct = TH26.round2(TH26.clamp(world.economy.inflationPct + 0.12, -1, 10));
+      rw.recentMergerRulings.unshift({ dateTh: dt.th, agency: reg.id, summary: `อนุมัติควบรวมแบบมีเงื่อนไขให้ ${corp ? corp.name : 'ทุนใหญ่'} — สภาผู้บริโภคค้านหนัก` });
+      const consumerLby = rw.lobbies.find((l) => l.id === 'CONSUMER_COUNCIL');
+      TH26.addChronicle(
+        world, 'ECONOMY',
+        `เสียงแตก! ${reg.id === 'NBTC' ? 'กสทช.' : 'กขค.'} ไฟเขียวดีลควบรวม ${corp ? corp.name : 'กลุ่มทุนใหญ่'} แบบมีเงื่อนไข`,
+        `ราคาหุ้น ${corp ? corp.ticker : ''} พุ่งรับข่าว (${dec.reasonTh}) แต่${consumerLby ? consumerLby.chiefName + ' (สภาองค์กรของผู้บริโภค)' : 'สภาองค์กรของผู้บริโภค'} เตรียมยื่นฟ้องศาลปกครองค้านการผูกขาด`,
+        consumerLby ? consumerLby.chiefId : chief.id, 'major', 'ดีลควบรวมกิจการขนาดใหญ่ในตลาดโทรคมนาคม/ค้าปลีก'
+      );
+    }
+    if (rw.recentMergerRulings.length > 12) rw.recentMergerRulings.length = 12;
+  }
+
+  // NHSO (บัตรทอง 30 บาท) Hospital Cash Crunch Trigger with 360-day cooldown + Emergency Central Budget Relief
+  function triggerNhsoHospitalCrunch(world) {
+    const rw = world.regulatorsState;
+    if (!rw || !rw.welfare) return;
+    rw.welfare.lastNhsoCrunchTick = world.tick;
+    rw.welfare.nhsoHospitalLiquidity = TH26.round1(Math.max(28, rw.welfare.nhsoHospitalLiquidity - 12));
+    const eldG = world.society.groups.find((g) => g.id === 'elderly');
+    const labG = world.society.groups.find((g) => g.id === 'labor');
+    if (eldG) eldG.approval = TH26.round1(TH26.clamp(eldG.approval - 4, 10, 95));
+    if (labG) labG.approval = TH26.round1(TH26.clamp(labG.approval - 3, 10, 95));
+    rw.welfare.nhsoHospitalLiquidity = TH26.round1(Math.min(72, rw.welfare.nhsoHospitalLiquidity + 14));
+    world.economy.publicDebtPct = TH26.round1(TH26.clamp(world.economy.publicDebtPct + 0.22, 42, 86));
+    TH26.addChronicle(
+      world, 'SOCIETY',
+      `วิกฤตงบบัตรทอง 30 บาท! โรงพยาบาลรัฐขาดสภาพคล่อง — ครม. อนุมัติงบกลางอุ้มด่วน (${rw.welfare.nhsoHospitalLiquidity}%)`,
+      `เลขาธิการ สปสช. ${rw.welfare.nhsoChiefName} เร่งของบกลางพยุง รพ.รัฐ หลังจำนวนผู้ป่วยสูงวัยพุ่งเกินงบเหมาจ่ายรายหัว`,
+      rw.welfare.nhsoChiefId, 'major', 'แรงกดดันสังคมสูงวัยทำให้ค่าใช้จ่ายสาธารณสุขโตเร็วกว่างบประมาณ'
+    );
+  }
+
+  function stepRegulatorsAndWelfareMonthly(world, rng) {
+    const rw = world.regulatorsState;
+    if (!rw) return;
+    const eco = world.economy;
+    const cl = world.clusters;
+
+    // 1. Update NHSO Hospital Liquidity (pressured by Aging Workforce Strain, helped by dev.health)
+    const aging = cl ? cl.agingWorkforceStrain : 40;
+    const healthDev = eco.development.health || 62;
+    const liqTarget = TH26.clamp(82 - aging * 0.55 + (healthDev - 55) * 0.45, 28, 92);
+    rw.welfare.nhsoHospitalLiquidity = TH26.round1(rw.welfare.nhsoHospitalLiquidity * 0.85 + liqTarget * 0.15 + rng.float(-1.8, 1.8));
+    if (rw.welfare.nhsoHospitalLiquidity < 46 && (world.tick - (rw.welfare.lastNhsoCrunchTick || -999)) >= 360 && rng.chance(0.28)) {
+      triggerNhsoHospitalCrunch(world);
+    }
+
+    // 2. Update SSO Pension Fund (2.5T+ THB) with 4-decimal precision (fixes round2 quantization freeze!)
+    const setFactor = (eco.setIndex - 1350) * 0.0016;
+    rw.welfare.ssoReturnPct = TH26.round2(TH26.clamp(3.0 + setFactor + rng.float(-0.7, 0.8), -1.5, 8.0));
+    const ssoMonthlyFactor = 1 + 0.0012 + (rw.welfare.ssoReturnPct / 1200) - Math.max(0, aging - 38) * 0.00010;
+    rw.welfare.ssoFundTrillionThb = Math.round(TH26.clamp(rw.welfare.ssoFundTrillionThb * ssoMonthlyFactor, 1.6, 6.5) * 10000) / 10000;
+
+    // 3. Occasional Merger Antitrust Review (กขค. / กสทช.)
+    if (rng.chance(0.11)) {
+      runMergerAntitrustReview(world, rng);
+    }
+
+    // 4. JSCCIB (กกร. 3 สถาบันเอกชน) Lobby Pressure when Ft high or SME weak
+    if ((eco.smeHealth < 48 || (cl && cl.ftRateBaht > 4.45)) && rng.chance(0.22)) {
+      const lby = rng.pick(rw.lobbies.slice(0, 3));
+      if (lby) {
+        TH26.addChronicle(
+          world, 'ECONOMY',
+          `กกร. ออกแถลงการณ์ร่วม! ${lby.name} จี้รัฐบาลตรึงค่าไฟ Ft และออกมาตรการอุ้ม SME ด่วน`,
+          `${lby.chiefName} เตือนต้นทุนพลังงานและดอกเบี้ยกำลังกดดันภาคการผลิตและส่งออกของไทย`,
+          lby.chiefId, 'minor', `ค่าไฟ Ft อยู่ที่ ${cl ? cl.ftRateBaht.toFixed(2) : '4.18'} บ. และดัชนี SME อยู่ที่ ${eco.smeHealth}`
+        );
+      }
+    }
+
+    // 5. NHRC (กสม.) statement if active protests or severe PM2.5
+    if ((world.society.activeProtests.length > 0 || world.climate.peakPm25 > 115) && rng.chance(0.24)) {
+      const nhrc = rw.regulators.find((r) => r.id === 'NHRC');
+      if (nhrc) {
+        TH26.addChronicle(
+          world, 'SOCIETY',
+          `กสม. ออกแถลงการณ์จี้รัฐบาลคุ้มครองสิทธิประชาชน (${world.society.activeProtests.length > 0 ? 'การชุมนุมโดยสงบ' : 'สิทธิอากาศสะอาด PM2.5'})`,
+          `ประธาน กสม. ${nhrc.chiefName} ส่งข้อเสนอแนะเชิงนโยบายต่อ ครม. เพื่อเร่งแก้ไขปัญหาอย่างเป็นระบบ`,
+          nhrc.chiefId, 'minor', 'การตรวจสอบสิทธิมนุษยชนและสิทธิสิ่งแวดล้อมโดยองค์กรอิสระ'
+        );
+      }
+    }
+  }
+
+  TH26.REG_SPECS = REG_SPECS;
+  TH26.LOBBY_SPECS = LOBBY_SPECS;
+  TH26.initRegulatorsAndWelfare = initRegulatorsAndWelfare;
+  TH26.runMergerAntitrustReview = runMergerAntitrustReview;
+  TH26.triggerNhsoHospitalCrunch = triggerNhsoHospitalCrunch;
+  TH26.stepRegulatorsAndWelfareMonthly = stepRegulatorsAndWelfareMonthly;
+})(typeof window !== 'undefined' ? window : globalThis);
