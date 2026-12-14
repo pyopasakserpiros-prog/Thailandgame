@@ -118,6 +118,9 @@
 
   function getBranchCommander(world, branch) {
     const br = world.pillars && world.pillars.brass;
+    if (branch === 'ARMY' && world.security && world.security.armyChiefId && world.npcById[world.security.armyChiefId]) {
+      return world.npcById[world.security.armyChiefId];
+    }
     if (!br) return null;
     if (branch === 'NAVY') return world.npcById[br.navyId] || null;
     if (branch === 'AIR') return world.npcById[br.airId] || null;
@@ -176,7 +179,8 @@
       TH26.addPublicDebtDelta(world, (arm.costB * 0.25 / gdpB) * 100);
     }
 
-    // R3-06: Watchdog commission check + real auditTrail creation for flagged arms procurement
+    // R3-06 + R4-12: Watchdog commission check + real auditTrail creation for flagged arms procurement
+    const vendorLabel = (TH26.BLOC_LABELS_TH && TH26.BLOC_LABELS_TH[arm.vendorBloc]) || arm.vendorBloc;
     const effInt = decider && TH26.Mind ? TH26.Mind.deriveFacets(decider).effectiveIntegrity : 65;
     const flagChance = effInt < 45 ? 0.50 : effInt < 58 ? 0.24 : effInt < 68 ? 0.08 : 0;
     const flagged = !!(rng && flagChance > 0 && rng.chance(flagChance));
@@ -197,7 +201,7 @@
           partyId: decider.partyId || null,
           corpId: null,
           corpTicker: null,
-          projectTitle: `สัญญาจัดหา${arm.name} (${arm.vendorBloc})`,
+          projectTitle: `สัญญาจัดหา${arm.name} (${vendorLabel})`,
           amountM: skimM,
           evidenceStrength: Math.round(TH26.clamp(52 + (65 - effInt) * 0.45 + rng.int(0, 20), 42, 92)),
           exposed: false
@@ -220,7 +224,7 @@
     TH26.addChronicle(
       world, 'SECURITY',
       `จัดหาอาวุธยุทโธปกรณ์! "${arm.name}" (${arm.costB} พันล.)`,
-      `${decider ? decider.name : 'กระทรวงกลาโหม'} อนุมัติจัดซื้อจากสาย ${arm.vendorBloc} ดันความพร้อมรบสู่ ${df.readiness}/100${flagged ? ' (องค์กรอิสระจับตาส่วนต่างสัญญา!)' : ''}`,
+      `${decider ? decider.name : 'กระทรวงกลาโหม'} อนุมัติจัดซื้อจากสาย${vendorLabel} ดันความพร้อมรบสู่ ${df.readiness}/100${flagged ? ' (องค์กรอิสระจับตาส่วนต่างสัญญา!)' : ''}`,
       decider ? decider.id : null, 'major', `ความพร้อมรบ ${df.readiness}/100`
     );
     return arm;
@@ -263,8 +267,9 @@
 
   function stepDefenseMonthly(world, rng) {
     const df = ensureDefenseState(world);
-    // Natural readiness drift
-    df.readiness = TH26.round1(TH26.clamp(df.readiness * 0.994 + 58 * 0.006, 30, 98));
+    // Natural readiness & RUS non-aligned vendor relation mean-reversion (R2-19, R3-20 unified bound 25..98)
+    df.readiness = TH26.round1(TH26.clamp(df.readiness * 0.994 + 58 * 0.006, 25, 98));
+    df.nonAlignedVendors.RUS = TH26.round1(TH26.clamp(df.nonAlignedVendors.RUS + (62 - df.nonAlignedVendors.RUS) * 0.03, 15, 95));
 
     // Update 3 Frontier tensions with cross-system drivers + episodic flashpoints (R3-02)
     const infoMult = (TH26.SpaceCyber && TH26.SpaceCyber.getInfoWarfareMult) ? TH26.SpaceCyber.getInfoWarfareMult(world) : 1.0;
@@ -286,6 +291,9 @@
       const spikeMag = rng.float(11, 20);
       const flashSpike = rng.chance(aseanRel < 58 ? 0.11 : 0.07) ? spikeMag : 0;
       fr.tension = TH26.round1(TH26.clamp(fr.tension * 0.80 + targetT * 0.20 + rng.float(-4.5, 5.2) + flashSpike, 10, 95));
+      if (flashSpike > 0 && area) {
+        area.borderAlert = Math.round(TH26.clamp(TH26.finiteNum(area.borderAlert, 30) + 4, 8, 92));
+      }
 
       if (fr.tension >= 68 && (world.tick - df.lastSkirmishTick) >= 180 && rng.chance(0.45)) {
         df.lastSkirmishTick = world.tick;

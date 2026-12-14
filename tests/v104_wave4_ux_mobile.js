@@ -40,7 +40,9 @@ async function run() {
 
   // 1. Version Lock
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert(TH26.VERSION === '1.0.4' && pkg.version === '1.0.4', `Version bumped & synced to 1.0.4 (${TH26.VERSION})`);
+  const vp = String(TH26.VERSION).split('.').map(Number);
+  const verGe104 = vp[0] > 1 || (vp[0] === 1 && (vp[1] > 0 || (vp[1] === 0 && vp[2] >= 4)));
+  assert(verGe104 && TH26.VERSION === pkg.version, `Version >= 1.0.4 & synced with package.json (${TH26.VERSION})`);
 
   // 2. R1-17: WorldEventBus dedup & off(), zero orphan emitted topics
   {

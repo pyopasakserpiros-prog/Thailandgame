@@ -8,8 +8,9 @@ const crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..');
 const ENGINE_DIR = path.join(ROOT, 'src', 'engine');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-const APP_VER = String(pkg.version || '1.0.1');
-const engineFiles = fs.readdirSync(ENGINE_DIR).filter((f) => f.endsWith('.js')).sort();
+const APP_VER = String(pkg.version || '1.1.0');
+const engineFiles = fs.readdirSync(ENGINE_DIR).filter((f) => f.endsWith('.js'))
+  .sort((a, b) => (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0) || a.localeCompare(b));
 
 function escapeInlineScript(code) {
   return code
@@ -110,7 +111,6 @@ const html = `<!DOCTYPE html>
   .bar-bg { background:#0a0806; height:10px; border-radius:999px; overflow:hidden; border:1px solid var(--border); }
   .bar-fg { background:linear-gradient(90deg,#d97706,#fbbf24); height:100%; border-radius:999px; }
   .spark-mini { width:100%; height:44px; display:block; margin-top:4px; }
-  .sparkline { width:100%; height:96px; background:#0a0806; border-radius:8px; border:1px solid var(--border); }
   .btn-stack { display:flex; flex-direction:column; gap:8px; }
   .btn-act { text-align:left; padding:9px 11px; font-weight:600; }
   .pill-wrap { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
@@ -178,13 +178,13 @@ const html = `<!DOCTYPE html>
         <button class="btn active" id="btnSpd1">1x</button>
         <button class="btn" id="btnSpd5">5x</button>
         <button class="btn" id="btnSpd15">15x</button>
-        <button class="btn" id="btnStep30">+30D</button>
-        <button class="btn" id="btnStep365">+1Y</button>
+        <button class="btn" id="btnStep30">+30 วัน</button>
+        <button class="btn" id="btnStep365">+1 ปี</button>
         <button class="btn" id="btnAutoPause" title="พักอัตโนมัติเมื่อเกิดข่าวใหญ่ระดับพาดหัว">⏸️ พักข่าวใหญ่: ปิด</button>
         <input class="input-sm" id="inpSeed" style="width:88px" title="ใส่ Seed ตัวเลขหรือข้อความ" placeholder="Seed..." />
-        <button class="btn" id="btnNewWorld" title="สร้างโลกปี 2026 ตาม Seed (หรือสุ่มใหม่)">🎲 สร้างโลก</button>
-        <button class="btn" id="btnSave">💾 Save</button>
-        <label class="btn" style="display:inline-block">📂 Load<input type="file" id="inpLoadFile" accept=".json" style="display:none" /></label>
+        <button class="btn" id="btnNewWorld" title="สร้างโลกปี พ.ศ. 2569 ตาม Seed (หรือสุ่มใหม่)">🎲 สร้างโลก</button>
+        <button class="btn" id="btnSave">💾 บันทึก</button>
+        <label class="btn" style="display:inline-block">📂 โหลด<input type="file" id="inpLoadFile" accept=".json" style="display:none" /></label>
       </div>
     </div>
     <div class="hdr-stats">
@@ -209,8 +209,8 @@ const html = `<!DOCTYPE html>
     <button class="nav-btn" data-tab="external">🌐 โลก &amp; ภัยพิบัติ</button>
     <button class="nav-btn" data-tab="npcs">👤 บุคคล &amp; ผ่าสมอง</button>
     <button class="nav-btn" data-tab="chronicle">📜 พงศาวดาร</button>
-    <button class="nav-btn" data-tab="watchlist">👁️ Watchlist</button>
-    <button class="nav-btn" data-tab="edit">✏️ Edit Hub</button>
+    <button class="nav-btn" data-tab="watchlist">👁️ ติดตาม</button>
+    <button class="nav-btn" data-tab="edit">✏️ แทรกแซง</button>
   </nav>
 
   <main id="mainView"></main>

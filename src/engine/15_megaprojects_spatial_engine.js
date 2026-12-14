@@ -310,6 +310,15 @@
       `ระยะเวลาก่อสร้างประมาณ ${Math.round(tpl.durationMonths / 12)} ปี`
     );
 
+    if (rng && TH26.checkProjectKickback) {
+      TH26.checkProjectKickback(world, {
+        title: tpl.name,
+        ministry: tpl.leadMinistryId,
+        costB: Math.round(tpl.costB * 0.25),
+        effects: { corruptionSurface: 0.55 }
+      }, rng);
+    }
+
     if (world.bus) {
       world.bus.emit('MEGAPROJECT_LAUNCHED', world, proj, rng);
     }
@@ -336,7 +345,7 @@
     if (world.clusters && ef.ftOffset) {
       world.clusters.structuralFtOffset = TH26.round2(TH26.clamp((world.clusters.structuralFtOffset || 0) + ef.ftOffset, -1.2, 1.2));
     }
-    mp.structuralGdpBoost = TH26.round2(TH26.clamp((mp.structuralGdpBoost || 0) + (ef.gdpBoost || 0), 0, 0.85));
+    mp.structuralGdpBoost = TH26.round2(TH26.clamp((mp.structuralGdpBoost || 0) + (ef.gdpBoost || 0), 0, 1.15));
     mp.floodMitigationPct = TH26.round1(TH26.clamp((mp.floodMitigationPct || 0) + (ef.floodCut || 0), 0, 45));
     mp.droughtMitigationPct = TH26.round1(TH26.clamp((mp.droughtMitigationPct || 0) + (ef.droughtCut || 0), 0, 45));
 
@@ -427,6 +436,8 @@
     if (!mp) return;
 
     // 1. Progress all active megaprojects (water mitigation now runs pre-calculation in 08_external_world_climate.js!)
+    const debtCeil = (world.constitution && typeof world.constitution.constitutionalDebtCeilingPct === 'number')
+      ? world.constitution.constitutionalDebtCeilingPct : 70;
     for (let i = mp.active.length - 1; i >= 0; i--) {
       const proj = mp.active[i];
       const tpl = TEMPLATE_BY_ID[proj.templateId];
@@ -437,8 +448,22 @@
         continue;
       }
 
+      // Cancel stalled extreme-overrun projects under severe fiscal distress (R2-18)
+      if ((proj.overrunPct || 0) >= 22 && world.economy && world.economy.publicDebtPct >= debtCeil + 10) {
+        mp.active.splice(i, 1);
+        proj.cancelled = true;
+        TH26.addChronicle(
+          world, 'ECONOMY',
+          `ชะลอ/ยกเลิกเมกะโปรเจกต์ "${tpl.shortName}"! งบบานปลาย +${proj.overrunPct}% ท่ามกลางวิกฤตหนี้ ${world.economy.publicDebtPct}%`,
+          `กระทรวงเจ้าภาพระงับการเบิกจ่ายโครงการหลังต้นทุนบานปลายเกินกรอบวินัยการคลัง`,
+          proj.initiatorId, 'headline', `งบบานปลาย +${proj.overrunPct}% และหนี้สาธารณะเกินเพดาน`
+        );
+        continue;
+      }
+
       proj.monthsElapsed++;
-      const monthlyBudget = proj.budgetB / Math.max(12, proj.durationMonths);
+      const remMonths = Math.max(1, proj.durationMonths - proj.monthsElapsed + 1);
+      const monthlyBudget = Math.max(0.5, (proj.budgetB - proj.spentB) / remMonths);
       proj.spentB = TH26.round1(proj.spentB + monthlyBudget);
 
       // Gentle bounded fiscal impact via unified debt accumulator (R2-01)
@@ -482,6 +507,9 @@
                 }
               }
               proj.delayMonths += 3;
+              if (world.pillars && world.pillars.judiciary) {
+                world.pillars.judiciary.adminCasesPending = Math.min(12, (world.pillars.judiciary.adminCasesPending || 0) + 1);
+              }
               TH26.addChronicle(
                 world, 'PROTEST',
                 `ม็อบต้านเวนคืน & EIA "${tpl.shortName}"! ชุมชนยื่นศาลปกครองชะลอโครงการ`,
@@ -511,10 +539,10 @@
       }
     }
 
-    // 3. Autonomous Government Launch Check (max 3 concurrent projects, fiscal guard)
+    // 3. Autonomous Government Launch Check (max 3 concurrent projects, constitutional fiscal guard)
     if (world.election && world.election.active) return;
     if (mp.active.length >= 3) return;
-    if (world.economy && world.economy.publicDebtPct >= 75) return;
+    if (world.economy && world.economy.publicDebtPct >= debtCeil + 8) return;
     if ((world.tick - (mp.lastLaunchTick || -999)) < 180) return;
 
     const doneOrActive = new Set([
@@ -527,8 +555,8 @@
     const pm = world.parliament && world.parliament.pmNpcId ? world.npcById[world.parliament.pmNpcId] : null;
     const cand = rng.pick(avail);
     const dec = TH26.Mind.evaluateOptions(world, pm, 'PROPOSE_MEGAPROJECT', [
-      { id: 'APPROVE', label: `อนุมัติเมกะโปรเจกต์ "${cand.shortName}" (${cand.costB} พันล้าน)`, baseScore: 52, values: { prosperity: 0.95, glory: 0.8 }, drives: { power: 0.7, legacy: 0.9 }, risk: 22 },
-      { id: 'DEFER', label: 'ชะลอการลงทุนขนาดใหญ่ รักษาวินัยการคลังก่อน', baseScore: 44 + Math.max(0, (world.economy.publicDebtPct - 62) * 1.8), values: { order: 0.9 }, drives: { security: 0.8 }, risk: 10 }
+      { id: 'APPROVE', label: `อนุมัติเมกะโปรเจกต์ "${cand.shortName}" (${cand.costB} พันล้าน)`, baseScore: 56, values: { prosperity: 0.95, glory: 0.8 }, drives: { power: 0.7, legacy: 0.9 }, risk: 18 },
+      { id: 'DEFER', label: 'ชะลอการลงทุนขนาดใหญ่ รักษาวินัยการคลังก่อน', baseScore: 42 + Math.max(0, (world.economy.publicDebtPct - (debtCeil - 4)) * 1.6), values: { order: 0.9 }, drives: { security: 0.8 }, risk: 10 }
     ], rng);
 
     if (dec.chosen.id === 'APPROVE') {

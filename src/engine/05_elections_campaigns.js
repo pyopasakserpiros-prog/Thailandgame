@@ -220,8 +220,22 @@
 
   // FIX P1 #5: Cleanly prune inactive dead/retired non-watched NPCs instead of mutating live NPC identities!
   function pruneInactiveNpcs(world, force) {
-    if (!force && world.npcs.length < 850) return;
+    if (!force && world.npcs.length < 760) return;
     const protectedIds = new Set(world.watchlist.npcIds || []);
+    if (world.parliament && world.parliament.pmNpcId) protectedIds.add(world.parliament.pmNpcId);
+    if (world.parliament && world.parliament.activeNoConfidence && world.parliament.activeNoConfidence.targetMinisterId) {
+      protectedIds.add(world.parliament.activeNoConfidence.targetMinisterId);
+    }
+    if (world.corruption && Array.isArray(world.corruption.activeCases)) {
+      for (let i = 0; i < world.corruption.activeCases.length; i++) {
+        if (world.corruption.activeCases[i] && world.corruption.activeCases[i].ministerId) {
+          protectedIds.add(world.corruption.activeCases[i].ministerId);
+        }
+      }
+    }
+    if (world.constitution && world.constitution.activeAmendment && world.constitution.activeAmendment.proposerId) {
+      protectedIds.add(world.constitution.activeAmendment.proposerId);
+    }
     for (let i = 0; i < world.constituencies.length; i++) protectedIds.add(world.constituencies[i].mpId);
     for (let i = 0; i < world.parties.length; i++) {
       const p = world.parties[i];
@@ -290,16 +304,17 @@
     }
 
     const kept = [];
+    const recentInactive = [];
     for (let i = 0; i < world.npcs.length; i++) {
       const n = world.npcs[i];
-      const rt = n.roleTitle || '';
-      const isInactiveRole = rt.startsWith('อดีต') || rt.startsWith('สมาชิกพรรค') ||
-        rt.startsWith('ผู้ตรวจราชการกระทรวงมหาดไทย') || rt.startsWith('ที่ปรึกษาพิเศษประจำสำนักนายกรัฐมนตรี') ||
-        rt.startsWith('วางมือ') || rt.startsWith('ถึงแก่อนิจกรรม');
-      if (protectedIds.has(n.id) || (n.alive && !n.retired && !isInactiveRole)) {
+      if (protectedIds.has(n.id)) {
         kept.push(n);
+      } else if (!n.alive || n.retired) {
+        recentInactive.push(n);
       }
     }
+    const keepInactive = recentInactive.slice(-12);
+    for (let i = 0; i < keepInactive.length; i++) kept.push(keepInactive[i]);
     world.npcs = kept;
     world.npcById = Object.create(null);
     for (let i = 0; i < kept.length; i++) world.npcById[kept[i].id] = kept[i];
@@ -473,7 +488,7 @@
         if (p.zeroSeatStreak >= 2 && survivors.length >= 5) {
           // NEW-01: Transfer any remaining constituency & party-list seats to an active surviving party so totalSeats === 500 ALWAYS holds!
           const absorber = survivors.slice().sort((a, b) => b.totalSeats - a.totalSeats)[0];
-          if (absorber && (p.constituencySeats > 0 || p.partyListSeats > 0)) {
+          if (absorber) {
             for (let c = 0; c < world.constituencies.length; c++) {
               if (world.constituencies[c].partyId === p.id) {
                 world.constituencies[c].partyId = absorber.id;
@@ -482,6 +497,19 @@
               }
             }
             absorber.partyListSeats = (absorber.partyListSeats || 0) + (p.partyListSeats || 0);
+            for (let pi = 0; pi < world.provinces.length; pi++) {
+              const pr = world.provinces[pi];
+              if (pr.paoPartyId === p.id) {
+                pr.paoPartyId = absorber.id;
+                const paoNpc = pr.paoId && world.npcById[pr.paoId];
+                if (paoNpc) paoNpc.partyId = absorber.id;
+              }
+              if (pr.clan && pr.clan.partyId === p.id) {
+                pr.clan.partyId = absorber.id;
+                const ch = pr.clan.headNpcId && world.npcById[pr.clan.headNpcId];
+                if (ch && ch.id !== p.leaderId && ch.roleType !== 'LEADER') ch.partyId = absorber.id;
+              }
+            }
           }
           p.constituencySeats = 0;
           p.partyListSeats = 0;
@@ -684,6 +712,7 @@
       reason: 'GENERAL_ELECTION'
     }, rng);
     if (TH26.FactionsPromises) TH26.FactionsPromises.onGovernmentChanged(world, rng);
+    pruneInactiveNpcs(world, true);
   }
 
   function runLocalExecutiveElections(world, rng) {
@@ -832,6 +861,9 @@
           mind: TH26.Mind.createMind(rng, rng.pick(['BAAN_YAI', 'TYCOON', 'TECHNOCRAT'])),
           humanThought: 'ผลักดันเมืองพัทยาสู่ศูนย์กลางท่องเที่ยวและเศรษฐกิจ EEC'
         };
+        if (TH26.CIVIL_SERVICE_GRADES) newMayor.civilGrade = Object.assign({ key: 'POLITICAL' }, TH26.CIVIL_SERVICE_GRADES.POLITICAL);
+        if (TH26.assignNetworkTag) TH26.assignNetworkTag(newMayor, rng);
+        if (TH26.makeAppMeta) newMayor.appointment = TH26.makeAppMeta('ประชาชนเมืองพัทยาเลือกตั้งโดยตรง', 'ผู้บริหารองค์กรปกครองส่วนท้องถิ่นรูปแบบพิเศษ (วาระ 4 ปี)', 4, world.tick, null, 'เลือกตั้งโดยตรง');
         world.npcs.push(newMayor);
         world.npcById[newMayor.id] = newMayor;
         world.clusters.pattayaMayorId = newMayor.id;
@@ -848,6 +880,7 @@
       `ผลเลือกตั้งท้องถิ่นสะท้อนพลังบ้านใหญ่และกระแสพรรคการเมืองในพื้นที่${pattayaNote} ส่งผลต่อฐานเสียงเลือกตั้งใหญ่รอบถัดไป`,
       null, 'major', 'ครบวาระผู้บริหารท้องถิ่น 4 ปี'
     );
+    pruneInactiveNpcs(world, true);
   }
 
   TH26.MANIFESTO_POOL = MANIFESTO_POOL;

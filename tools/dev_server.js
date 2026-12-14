@@ -9,13 +9,17 @@ const { execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '..');
 const HTML_PATH = path.join(ROOT, 'index.html');
 const BUILD_SCRIPT = path.join(ROOT, 'tools', 'build.js');
+const PKG_JSON = path.join(ROOT, 'package.json');
 const SRC_DIR = path.join(ROOT, 'src');
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 8080);
 
 function getLatestSrcMtimeMs() {
-  let latest = fs.statSync(BUILD_SCRIPT).mtimeMs;
+  let latest = Math.max(
+    fs.statSync(BUILD_SCRIPT).mtimeMs,
+    fs.existsSync(PKG_JSON) ? fs.statSync(PKG_JSON).mtimeMs : 0
+  );
   const stack = [SRC_DIR];
   while (stack.length > 0) {
     const dir = stack.pop();
@@ -42,22 +46,30 @@ ensureFreshBuild();
 
 const server = http.createServer((req, res) => {
   try {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { 'Allow': 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Method Not Allowed');
+      return;
+    }
     const reqPath = (req.url || '/').split('?')[0];
     if (reqPath === '/' || reqPath === '/index.html') {
       ensureFreshBuild();
       const html = fs.readFileSync(HTML_PATH);
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-store',
+        'Content-Length': Buffer.byteLength(html),
+        'Cache-Control': 'no-store'
       });
-      res.end(html);
+      if (req.method === 'HEAD') res.end();
+      else res.end(html);
       return;
     }
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Not Found');
   } catch (err) {
+    console.error('dev_server error:', err);
     res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end(`Build/Server error: ${err.message}`);
+    res.end('Internal Server Error');
   }
 });
 

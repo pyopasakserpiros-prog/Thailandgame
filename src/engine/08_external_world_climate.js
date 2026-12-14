@@ -41,7 +41,8 @@
 
   const FLOOD_BASINS_UPPER = new Set([
     'CHAOPHRAYA', 'PING', 'NAN', 'YOM', 'WANG', 'PASAK', 'THACHIN',
-    'MUN', 'CHI', 'MEKONG', 'KOK_MEKONG', 'ING_MEKONG', 'SONGKHRAM', 'BANGPAKONG', 'MAEKLONG'
+    'MUN', 'CHI', 'MEKONG', 'KOK_MEKONG', 'ING_MEKONG', 'SONGKHRAM', 'BANGPAKONG', 'MAEKLONG',
+    'EAST_COAST', 'SAKAEKRANG', 'SALWEEN', 'PHETCHABURI', 'WEST_COAST'
   ]);
 
   function stepExternalAndClimateMonthly(world, rng) {
@@ -62,7 +63,9 @@
     const exportTarget = 100 + (ext.structuralExportOffset || 0) + sovExt.exportOffset + (relUSA - 68) * 0.18 + (relEU - 66) * 0.20 + (relASEAN - 72) * 0.22 + (ext.globalGrowthPct - 2.7) * 5.0;
     const tourismTarget = 102 + (relCHN - 72) * 0.24 + (relEU - 66) * 0.16 + (relASEAN - 72) * 0.18;
     const oilTarget = 77 - (relME - 64) * 0.22;
-    const cheapTarget = 44 + Math.max(0, relCHN - 70) * 0.18 - Math.max(0, 68 - relUSA) * 0.08;
+    const tariffMode = (world.policyRegimes && world.policyRegimes.tradeTariffMode) || 'BALANCED';
+    const tariffCheapOffset = tariffMode === 'PROTECTIVE' ? -12 : tariffMode === 'OPEN_FTA' ? 8 : 0;
+    const cheapTarget = 44 + tariffCheapOffset + Math.max(0, relCHN - 70) * 0.18 - Math.max(0, 68 - relUSA) * 0.08;
 
     ext.oilPriceUsd = TH26.round1(TH26.clamp(ext.oilPriceUsd * 0.87 + oilTarget * 0.13 + rng.float(-3.5, 3.5), 48, 142));
     ext.globalGrowthPct = TH26.round2(TH26.clamp(ext.globalGrowthPct * 0.87 + 2.7 * 0.13 + rng.float(-0.22, 0.22), -1.5, 5.2));
@@ -74,12 +77,13 @@
       ext.globalRateSpread = TH26.round2(Math.abs(ext.globalRateSpread) < 0.02 ? 0 : ext.globalRateSpread * 0.86);
     }
 
-    // Balanced foreign bloc relation dynamics (mean-reverts around 68 with symmetric MFA competence effect)
+    // Balanced foreign bloc relation dynamics (mean-reverts around each bloc's baseline with symmetric MFA competence effect)
     const mfaCab = world.parliament.cabinet.find((c) => c.ministryId === 'MFA');
     const mfaDelta = mfaCab ? (mfaCab.performance - 66) * 0.014 : 0;
     for (let i = 0; i < ext.blocs.length; i++) {
       const b = ext.blocs[i];
-      b.relation = Math.round(TH26.clamp(b.relation + (68 - b.relation) * 0.06 + mfaDelta + rng.float(-1.6, 1.6), 20, 94));
+      const baseRel = (GLOBAL_BLOCS_TEMPLATE[i] && GLOBAL_BLOCS_TEMPLATE[i].relation) || 68;
+      b.relation = Math.round(TH26.clamp(b.relation + (baseRel - b.relation) * 0.06 + mfaDelta + rng.float(-1.6, 1.6), 20, 94));
     }
 
     // Autonomous Global Shock (~22% per month across 18 events)
@@ -152,8 +156,9 @@
     world.climate.droughtIndex = TH26.round1(totalDrought / world.provinces.length);
     world.climate.peakPm25 = maxPm25;
 
-    // Governor Human Core Disaster Relief Decision when severe flooding hits!
-    if (m >= 8 && m <= 12 && world.climate.floodIndex >= 5.5 && worstFloodProv) {
+    // Governor Human Core Disaster Relief Decision when severe flooding hits (national or deep South seasonal)!
+    const regionalSouthFlood = m >= 11 && worstFloodProv && worstFloodProv.region === 'SOUTH' && worstFloodProv.floodSeverity >= 55;
+    if (m >= 8 && m <= 12 && worstFloodProv && (world.climate.floodIndex >= 5.5 || regionalSouthFlood)) {
       const gov = world.npcById[worstFloodProv.governorId];
       let reliefNote = '';
       if (gov && gov.alive && gov.mind) {

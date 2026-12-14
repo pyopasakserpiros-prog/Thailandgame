@@ -27,7 +27,7 @@
   const NETWORK_POOLS = {
     CIVIL: ['สายปกครอง-คลองหลอด รุ่นอาวุโส', 'สายปกครอง-ภูมิภาค (รุ่นใหม่)', 'สายเทคโนแครต-การคลัง', 'สายบ้านใหญ่-เครือข่ายการเมือง'],
     MILITARY: ['สาย ตท. รุ่น 54 (สายคุมกำลัง)', 'สาย ตท. รุ่น 56 (สายเสนาธิการ)', 'สาย นรต./สีกากี รุ่น 55', 'สายเติบโตตามอาวุโส'],
-    POLITICAL: ['สายเครือข่ายพรรค/บ้านใหญ่', 'สายเทคโนแครตอิสระ', 'สายคนรุ่นใหม่ปฏิรูป']
+    POLITICAL: ['สายบ้านใหญ่-เครือข่ายการเมือง', 'สายเทคโนแครต-การคลัง', 'สายคนรุ่นใหม่ปฏิรูป']
   };
 
   function assignNetworkTag(npc, rng) {
@@ -150,7 +150,7 @@
     const cdf = createInstitutionNpc(rng, npcs, npcById, usedNames, {
       id: 'NPC_MIL_CDF',
       roleType: 'SECURITY',
-      roleTitle: 'ผู้บัญชาการทหารสูงสุด (ผบ.สส.)',
+      roleTitle: 'ผู้บัญชาการทหารสูงสุด (ผบ.ทสส.)',
       ageMin: 56, ageMax: 59,
       preset: rng.pick(['BUREAUCRAT', 'TECHNOCRAT']),
       appointedBy: 'สภากลาโหม (รมว.กลาโหม + ผบ.เหล่าทัพ)',
@@ -322,12 +322,17 @@
       }
     }
 
-    if (oppParties[0]) {
-      const oppLdr = world.npcById[oppParties[0].leaderId];
-      if (oppLdr && oppLdr.alive && !oppLdr.retired && !oppLdr.disqualified) {
-        world.pillars.speakers.oppLeaderId = oppLdr.id;
-        world.pillars.speakers.oppLeaderName = oppLdr.name;
-      }
+    let foundOppLdr = null;
+    for (let oi = 0; oi < oppParties.length && !foundOppLdr; oi++) {
+      const candLdr = world.npcById[oppParties[oi].leaderId];
+      if (candLdr && candLdr.alive && !candLdr.retired && !candLdr.disqualified) foundOppLdr = candLdr;
+    }
+    if (foundOppLdr) {
+      world.pillars.speakers.oppLeaderId = foundOppLdr.id;
+      world.pillars.speakers.oppLeaderName = foundOppLdr.name;
+    } else {
+      world.pillars.speakers.oppLeaderId = null;
+      world.pillars.speakers.oppLeaderName = '-';
     }
   }
 
@@ -556,7 +561,7 @@
       healSlot(pil.judiciary, 'dsiId', 'dsiName', 'JUDICIARY', 'อธิบดีกรมสอบสวนคดีพิเศษ (DSI)', 'S2_C10', ['WATCHDOG', 'BUREAUCRAT'], 'รมว.ยุติธรรม เสนอชื่อ + ครม. อนุมัติ', 4, 50, 57);
     }
     if (pil.brass) {
-      healSlot(pil.brass, 'cdfId', 'cdfName', 'SECURITY', 'ผู้บัญชาการทหารสูงสุด (ผบ.สส.)', 'MILITARY', ['BUREAUCRAT', 'TECHNOCRAT'], 'สภากลาโหม (รมว.กลาโหม + ผบ.เหล่าทัพ)', 2, 55, 58);
+      healSlot(pil.brass, 'cdfId', 'cdfName', 'SECURITY', 'ผู้บัญชาการทหารสูงสุด (ผบ.ทสส.)', 'MILITARY', ['BUREAUCRAT', 'TECHNOCRAT'], 'สภากลาโหม (รมว.กลาโหม + ผบ.เหล่าทัพ)', 2, 55, 58);
       healSlot(pil.brass, 'navyId', 'navyName', 'SECURITY', 'ผู้บัญชาการทหารเรือ (ผบ.ทร.)', 'MILITARY', ['BUREAUCRAT', 'TECHNOCRAT'], 'สภากลาโหม (รมว.กลาโหม + ผบ.เหล่าทัพ)', 2, 55, 58);
       healSlot(pil.brass, 'airId', 'airName', 'SECURITY', 'ผู้บัญชาการทหารอากาศ (ผบ.ทอ.)', 'MILITARY', ['TECHNOCRAT', 'BUREAUCRAT'], 'สภากลาโหม (รมว.กลาโหม + ผบ.เหล่าทัพ)', 2, 55, 58);
       healSlot(pil.brass, 'nscId', 'nscName', 'SECURITY', 'เลขาธิการสภาความมั่นคงแห่งชาติ (สมช.)', 'S2_C11', ['TECHNOCRAT', 'BUREAUCRAT'], 'นายกรัฐมนตรีเสนอชื่อ + ครม. อนุมัติ', 3, 52, 58);
@@ -575,7 +580,8 @@
     for (let i = 0; i < watchdogs.length; i++) {
       const wd = watchdogs[i];
       if (!wd) continue;
-      healSlot(wd, 'chiefId', 'chiefName', 'WATCHDOG', `ประธาน/เลขาธิการ ${wd.name}`, 'INDEPENDENT', ['WATCHDOG', 'TECHNOCRAT'], wd.appointedBy || 'คณะกรรมการสรรหา + วุฒิสภาเห็นชอบ', 7, 52, 62);
+      const wdTitle = (TH26.WATCHDOG_CHIEF_TITLES && TH26.WATCHDOG_CHIEF_TITLES[wd.id]) || `ประธาน ${wd.name}`;
+      healSlot(wd, 'chiefId', 'chiefName', 'WATCHDOG', wdTitle, 'INDEPENDENT', ['WATCHDOG', 'TECHNOCRAT'], wd.appointedBy || 'คณะกรรมการสรรหา + วุฒิสภาเห็นชอบ', 7, 52, 62);
     }
     if (world.regulatorsState) {
       const rw = world.regulatorsState;
@@ -728,6 +734,7 @@
 
     if (dec.chosen.id === 'FAVOR_PUBLIC') {
       pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust + 2.5, 25, 95));
+      pil.judiciary.adminCasesPending = Math.max(0, (pil.judiciary.adminCasesPending || 1) - 1);
       if (corp) corp.scandalPenalty += 0.018;
       pil.judiciary.recentRulings.unshift({ dateTh: dt.th, court: 'ศาลปกครองสูงสุด', summary: `เพิกถอนสัญญาสัมปทานไม่โปร่งใสเกี่ยวข้องกับ ${corp ? corp.name : 'เอกชน'}` });
       TH26.addChronicle(
@@ -739,6 +746,7 @@
     } else {
       TH26.addPublicDebtDelta(world, 0.6);
       pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust - 1.5, 25, 95));
+      pil.judiciary.adminCasesPending = Math.max(0, (pil.judiciary.adminCasesPending || 1) - 1);
       pil.judiciary.recentRulings.unshift({ dateTh: dt.th, court: 'ศาลปกครองสูงสุด', summary: `ชี้ขาดรัฐผิดสัญญา ต้องชดเชยค่าเสียหายให้ ${corp ? corp.name : 'คู่สัญญา'}` });
       TH26.addChronicle(
         world, 'ECONOMY',
@@ -761,19 +769,22 @@
     healPillarSlots(world, rng);
     cleanInspectorPool(world);
 
-    // 0.5. R3-05 + R2-03: Context-driven monthly mean reversion (0 RNG calls) respecting policyRegimes.botMandate
+    // 0.5. R3-05 + R2-03 + R3-13: Context-driven monthly mean reversion (0 RNG calls) respecting botMandate, botChair & supremePres
     if (pil.bot && world.economy) {
       const eco = world.economy;
       const botGov = world.npcById[pil.bot.govId];
+      const botChair = world.npcById[pil.bot.chairId];
       const botMandate = (world.policyRegimes && world.policyRegimes.botMandate) || 'INDEPENDENT';
       const isSub = botMandate === 'GOV_SUBORDINATE';
       const isDual = botMandate === 'GROWTH_DUAL';
       const indCap = isSub ? 45 : isDual ? 72 : 96;
+      const chairInt = (botChair && botChair.mind && botChair.mind.traits) ? (botChair.mind.traits.integrity || 60) : 60;
+      const chairRelief = (chairInt >= 65 && pil.bot.mofTension > 60) ? 1.0 : 0;
       const tensionTarget = TH26.clamp(
         24 + (eco.gdpGrowthPct < 2.2 ? 12 : 0) + (eco.policyRatePct > 3.0 ? 8 : 0) + (eco.smeHealth < 48 ? 8 : 0) - (isSub ? 8 : 0),
         12, 72
       );
-      pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension * 0.93 + tensionTarget * 0.07, 5, 95));
+      pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension * 0.93 + tensionTarget * 0.07 - chairRelief, 5, 95));
       const govInt = (botGov && botGov.mind && botGov.mind.traits) ? (botGov.mind.traits.integrity || 60) : 60;
       const indTarget = isSub
         ? TH26.clamp(34 + (govInt - 55) * 0.20, 25, 45)
@@ -785,8 +796,11 @@
     if (pil.judiciary) {
       const tIdx = world.corruption ? TH26.finiteNum(world.corruption.transparencyIndex, 50) : 50;
       const greyIdx = world.security ? TH26.finiteNum(world.security.greyCapitalIndex, 45) : 45;
-      const judTarget = TH26.clamp(54 + (tIdx - 48) * 0.45 - Math.max(0, greyIdx - 48) * 0.25, 32, 84);
-      pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust * 0.95 + judTarget * 0.05, 25, 95));
+      const supPres = world.npcById[pil.judiciary.supremePresId];
+      const supInt = (supPres && supPres.mind && supPres.mind.traits) ? (supPres.mind.traits.integrity || 60) : 60;
+      const backlogDrag = (pil.judiciary.adminCasesPending || 0) >= 5 ? 0.4 : 0;
+      const judTarget = TH26.clamp(54 + (tIdx - 48) * 0.45 + (supInt - 55) * 0.12 - Math.max(0, greyIdx - 48) * 0.25, 32, 84);
+      pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust * 0.95 + judTarget * 0.05 - backlogDrag, 25, 95));
     }
 
     // 1. Calendar Bi-monthly MPC decision (6 scheduled meetings/year: Feb, Apr, Jun, Aug, Oct, Dec)
@@ -1337,7 +1351,7 @@
     replaceWithHumanCore(pil.judiciary, 'agId', 'agName', 65, 'JUDICIARY', 'อัยการสูงสุด (อสส.)', 'JUDICIAL', senSpk, 'SENATE_CONFIRM_AG', false);
     replaceWithHumanCore(pil.judiciary, 'adminPresId', 'adminPresName', 66, 'JUDICIARY', 'ประธานศาลปกครองสูงสุด', 'JUDICIAL', senSpk, 'SENATE_CONFIRM_ADMIN', false);
     replaceWithHumanCore(pil.judiciary, 'supremePresId', 'supremePresName', 66, 'JUDICIARY', 'ประธานศาลฎีกา', 'JUDICIAL', world.npcById[pil.judiciary.supremePresId], 'JUDICIAL_MERIT', false);
-    replaceWithHumanCore(pil.brass, 'cdfId', 'cdfName', 60, 'SECURITY', 'ผู้บัญชาการทหารสูงสุด (ผบ.สส.)', 'MILITARY', modMin, 'APPOINT_CDF', false);
+    replaceWithHumanCore(pil.brass, 'cdfId', 'cdfName', 60, 'SECURITY', 'ผู้บัญชาการทหารสูงสุด (ผบ.ทสส.)', 'MILITARY', modMin, 'APPOINT_CDF', false);
     replaceWithHumanCore(pil.brass, 'navyId', 'navyName', 60, 'SECURITY', 'ผู้บัญชาการทหารเรือ (ผบ.ทร.)', 'MILITARY', modMin, 'APPOINT_NAVY', false);
     replaceWithHumanCore(pil.brass, 'airId', 'airName', 60, 'SECURITY', 'ผู้บัญชาการทหารอากาศ (ผบ.ทอ.)', 'MILITARY', modMin, 'APPOINT_AIR', false);
     replaceWithHumanCore(pil.brass, 'nscId', 'nscName', retAge, 'SECURITY', 'เลขาธิการสภาความมั่นคงแห่งชาติ (สมช.)', 'S2_C11', pm, 'APPOINT_NSC', false);
@@ -1358,7 +1372,8 @@
       const cur = world.npcById[wd.chiefId];
       const expired = !!(cur && cur.appointment && cur.appointment.termEndTick > 0 && world.tick >= cur.appointment.termEndTick);
       if (isUnhealthyNpc(cur) || cur.age >= 70 || expired) {
-        replaceWithHumanCore(wd, 'chiefId', 'chiefName', 70, 'WATCHDOG', `ประธาน/เลขาธิการ ${wd.name}`, 'INDEPENDENT', senSpk || pm, 'ROTATE_WD_' + wd.id, true);
+        const wdTitle = (TH26.WATCHDOG_CHIEF_TITLES && TH26.WATCHDOG_CHIEF_TITLES[wd.id]) || `ประธาน ${wd.name}`;
+        replaceWithHumanCore(wd, 'chiefId', 'chiefName', 70, 'WATCHDOG', wdTitle, 'INDEPENDENT', senSpk || pm, 'ROTATE_WD_' + wd.id, true);
         rotatedInst++;
       }
     }
@@ -1572,7 +1587,8 @@
       return;
     }
 
-    // NEW-09: Supreme Administrative Court reviews legality via Human Core (NOT flat rng.chance!)
+    // NEW-09 + R3-13/R3-20: Supreme Administrative Court reviews legality via Human Core (zero misleading "ย้ายเนียน" label on BLATANT_PURGE!)
+    pil.judiciary.adminCasesPending = Math.min(12, (pil.judiciary.adminCasesPending || 0) + 1);
     let courtRevokes = !isNeat;
     if (adminPres && adminPres.mind) {
       const courtDec = TH26.Mind.evaluateOptions(world, adminPres, 'ADMIN_COURT_TRANSFER', [
@@ -1628,19 +1644,25 @@
         isNeat ? 'คำสั่งย้ายถูกตรวจสอบพบเหตุผลไม่สอดคล้องข้อเท็จจริง' : 'คำสั่งย้ายฟ้าผ่าเข้ากรุไม่ชอบด้วยหลักเกณฑ์ พ.ร.บ. ระเบียบข้าราชการพลเรือน'
       );
     } else {
-      // Court upholds transfer (R3-05: upholding a blatant purge costs judicial trust!)
+      // Court upholds transfer (R3-05 + R3-20: distinguish NEAT lateral transfer vs BLATANT_PURGE!)
       if (!isNeat) {
         pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust - 2.5, 25, 95));
       }
       pil.judiciary.recentRulings.unshift({
         dateTh: dt.th, court: 'ศาลปกครองสูงสุด',
-        summary: `ยกฟ้องคดีย้าย ${gov.name} พ้นผู้ว่าฯ ${pr.name} — ชี้เป็นการย้ายในระดับ ซี 10 เท่าเดิมโดยชอบตามเกณฑ์ ก.พ.`
+        summary: isNeat
+          ? `ยกฟ้องคดีย้าย ${gov.name} พ้นผู้ว่าฯ ${pr.name} — ชี้เป็นการย้ายในระดับ ซี 10 เท่าเดิมโดยชอบตามเกณฑ์ ก.พ.`
+          : `ยกฟ้องคดีย้ายฟ้าผ่า ${gov.name} พ้นผู้ว่าฯ ${pr.name} — ชี้เป็นอำนาจบริหารของฝ่ายการเมือง (กระทบความเชื่อมั่นตุลาการ)`
       });
       TH26.addChronicle(
         world, 'POLITICS',
-        `ย้ายเนียนรอดศาล! ศาลปกครองยกฟ้องคดีย้าย ${gov.name} พ้นผู้ว่าฯ ${pr.name} นั่งผู้ตรวจฯ (ซี 10 เท่าเดิม)`,
-        `คำสั่งของ รมว.มท. ${actor.name} ทำตามช่องกฎหมาย ก.พ. (ระดับบริหารสูง S2 เท่าเดิม ไม่ถือเป็นการลดระดับ) ทำให้ ${replacement.name} นั่งคุม จ.${pr.name} ต่ออย่างถูกต้อง`,
-        actor.id, 'major', 'การใช้ดุลพินิจโยกย้ายระดับเดียวกัน (Lateral Transfer) ตามหนังสือเวียน ก.พ.'
+        isNeat
+          ? `ย้ายเนียนรอดศาล! ศาลปกครองยกฟ้องคดีย้าย ${gov.name} พ้นผู้ว่าฯ ${pr.name} นั่งผู้ตรวจฯ (ซี 10 เท่าเดิม)`
+          : `ศาลปกครองสูงสุดยกฟ้องคดีย้ายฟ้าผ่า ${gov.name} พ้นผู้ว่าฯ ${pr.name} — สังคมวิจารณ์หนัก!`,
+        isNeat
+          ? `คำสั่งของ รมว.มท. ${actor.name} ทำตามช่องกฎหมาย ก.พ. (ระดับบริหารสูง S2 เท่าเดิม ไม่ถือเป็นการลดระดับ) ทำให้ ${replacement.name} นั่งคุม จ.${pr.name} ต่ออย่างถูกต้อง`
+          : `ศาลยกฟ้องคำสั่งย้ายสายตรงของ รมว.มท. ${actor.name} ส่ง ${replacement.name} คุม จ.${pr.name} ต่อ กดดันความเชื่อมั่นตุลาการเหลือ ${pil.judiciary.judicialTrust}/100`,
+        actor.id, 'major', isNeat ? 'การใช้ดุลพินิจโยกย้ายระดับเดียวกัน (Lateral Transfer) ตามหนังสือเวียน ก.พ.' : 'ศาลยกฟ้องคำสั่งย้ายเข้ากรุภายใต้ดุลพินิจฝ่ายบริหาร'
       );
     }
     if (pil.judiciary.recentRulings.length > 16) pil.judiciary.recentRulings.length = 16;

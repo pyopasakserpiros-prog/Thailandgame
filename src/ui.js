@@ -74,7 +74,7 @@
     APPOINT_BOT_GOV: 'แต่งตั้งผู้ว่าฯ ธปท.',
     APPOINT_BOT_CHAIR: 'แต่งตั้งประธานบอร์ด ธปท.',
     APPOINT_DSI: 'แต่งตั้งอธิบดี DSI',
-    APPOINT_CDF: 'แต่งตั้ง ผบ.สส.',
+    APPOINT_CDF: 'แต่งตั้ง ผบ.ทสส.',
     APPOINT_NAVY: 'แต่งตั้ง ผบ.ทร.',
     APPOINT_AIR: 'แต่งตั้ง ผบ.ทอ.',
     APPOINT_NSC: 'แต่งตั้งเลขาฯ สมช.',
@@ -104,6 +104,17 @@
     if (key.startsWith('APPOINT_')) return 'แต่งตั้งโยกย้ายผู้บริหาร';
     return key || 'การตัดสินใจทั่วไป';
   }
+  function provLabel(w, provOrId) {
+    if (!provOrId) return '-';
+    const pr = (typeof provOrId === 'string')
+      ? ((w && w.provinceById && w.provinceById[provOrId]) || { id: provOrId, name: provOrId })
+      : provOrId;
+    if (pr.id === 'BKK' || pr.name === 'กรุงเทพมหานคร') return pr.name || 'กรุงเทพมหานคร';
+    return 'จ.' + (pr.name || pr.id);
+  }
+  function routeLabel(w, ids) {
+    return (Array.isArray(ids) ? ids : []).map((pid) => provLabel(w, pid)).join(' → ');
+  }
 
   const state = {
     world: null,
@@ -126,7 +137,6 @@
     socialCatFilter: 'ALL',
     newsCatFilter: 'ALL',
     selectedAmendPatternId: '',
-    mapZoom: 1,
     selectedProvinceId: 'BKK',
     selectedNpcId: null,
     npcSearch: '',
@@ -168,7 +178,7 @@
     } catch (_) {
       if (!state.quotaWarned) {
         state.quotaWarned = true;
-        alert('พื้นที่ Autosave ในเบราว์เซอร์เต็ม แนะนำกดปุ่ม Save เพื่อดาวน์โหลดไฟล์เซฟสำรองไว้บนเครื่อง');
+        alert('พื้นที่ Autosave ในเบราว์เซอร์เต็ม แนะนำกดปุ่มบันทึกเพื่อดาวน์โหลดไฟล์เซฟสำรองไว้บนเครื่อง');
       }
     }
   }
@@ -188,7 +198,7 @@
     };
 
     $('btnNewWorld').onclick = () => {
-      if (!confirm('ต้องการสร้างโลกปี 2026 ใหม่ใช่ไหม? (ความคืบหน้าปัจจุบันจะถูกแทนที่)')) return;
+      if (!confirm('ต้องการสร้างโลกปี พ.ศ. 2569 ใหม่ใช่ไหม? (ความคืบหน้าปัจจุบันจะถูกแทนที่)')) return;
       stopPlay();
       const rawSeed = ($('inpSeed') && $('inpSeed').value.trim()) || '';
       const parsedSeed = (/^\d{1,10}$/.test(rawSeed) && Number(rawSeed) <= 0xffffffff)
@@ -360,7 +370,8 @@
           const created = TH26.ConstitutionalPolitics.proposePattern(state.world, patId, rng, pmId, 'PARLIAMENT');
           state.world.rngState = rng.state >>> 0;
           if (created) {
-            pushUndoSnap('เสนอร่างแก้ รธน. ' + patId, prevSnap);
+            const patObj = TH26.ConstitutionalPolitics.PATTERN_BY_ID && TH26.ConstitutionalPolitics.PATTERN_BY_ID[patId];
+            pushUndoSnap('เสนอร่างแก้ รธน. ' + (patObj ? patObj.shortTitle : patId), prevSnap);
             saveAutosave();
           }
           renderAll(true);
@@ -447,7 +458,8 @@
         const armId = procBtn.dataset.procureArm;
         const chk = TH26.Defense.canProcureSystem ? TH26.Defense.canProcureSystem(state.world, armId) : { ok: true };
         if (!chk.ok) { renderAll(true); return; }
-        pushUndo('จัดซื้อยุทโธปกรณ์ ' + armId);
+        const armObj = (TH26.Defense.ARMS_CATALOG || []).find((a) => a.id === armId);
+        pushUndo('จัดซื้อยุทโธปกรณ์ ' + (armObj ? armObj.name : armId));
         const rng = new TH26.SeededRNG(1); rng.state = state.world.rngState >>> 0;
         const procured = TH26.Defense.procureSystem(state.world, armId, rng);
         state.world.rngState = rng.state >>> 0;
@@ -518,7 +530,8 @@
           const created = TH26.Megaprojects.launch(state.world, tplId, rng, pmId);
           state.world.rngState = rng.state >>> 0;
           if (created) {
-            pushUndoSnap('อนุมัติเมกะโปรเจกต์ชาติ ' + tplId, prevSnap);
+            const tplObj = TH26.Megaprojects.TEMPLATE_BY_ID && TH26.Megaprojects.TEMPLATE_BY_ID[tplId];
+            pushUndoSnap('อนุมัติเมกะโปรเจกต์ชาติ ' + (tplObj ? tplObj.shortName : tplId), prevSnap);
             saveAutosave();
           }
           renderAll(true);
@@ -696,21 +709,36 @@
     state.lastRenderedTab = key;
   }
 
-  // Reusable Mini SVG Sparkline (Sonnet 4-KPI Style!)
+  // Reusable Mini SVG Sparkline (R4-19: renders clean Day-0 baseline & filters non-finite points)
   function renderSparkSvg(series, color, w = 220, h = 44) {
-    const pts = (series || []).slice(-80);
-    if (pts.length < 2) return `<svg class="spark-mini" viewBox="0 0 ${w} ${h}"></svg>`;
+    const pts = (series || []).filter((p) => p && typeof p.val === 'number' && Number.isFinite(p.val)).slice(-80);
+    if (pts.length === 0) return `<svg class="spark-mini" viewBox="0 0 ${w} ${h}"></svg>`;
+    const col = sColor(color);
+    if (pts.length === 1) {
+      const midY = (h / 2).toFixed(1);
+      return `<svg class="spark-mini" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <line x1="4" y1="${midY}" x2="${w - 4}" y2="${midY}" stroke="${col}" stroke-width="2" stroke-dasharray="4,3" opacity="0.7" />
+        <circle cx="${w - 6}" cy="${midY}" r="3.2" fill="${col}" />
+      </svg>`;
+    }
     const vals = pts.map((p) => p.val);
     const min = Math.min(...vals);
     const max = Math.max(...vals);
-    const span = Math.max(0.01, max - min);
+    const rawSpan = max - min;
+    const midY = (h / 2).toFixed(1);
+    if (rawSpan < 0.001) {
+      return `<svg class="spark-mini" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <line x1="4" y1="${midY}" x2="${w - 4}" y2="${midY}" stroke="${col}" stroke-width="2" />
+        <circle cx="${w - 6}" cy="${midY}" r="3.2" fill="${col}" />
+      </svg>`;
+    }
     const poly = pts.map((p, i) => {
       const x = ((i / (pts.length - 1)) * (w - 8) + 4).toFixed(1);
-      const y = (h - 5 - ((p.val - min) / span) * (h - 10)).toFixed(1);
+      const y = (h - 5 - ((p.val - min) / rawSpan) * (h - 10)).toFixed(1);
       return `${x},${y}`;
     }).join(' ');
     return `<svg class="spark-mini" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-      <polyline fill="none" stroke="${sColor(color)}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${poly}"/>
+      <polyline fill="none" stroke="${col}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${poly}"/>
     </svg>`;
   }
 
@@ -923,11 +951,11 @@
 
       <div class="card">
         <div class="toolbar">
-          <h3>จ.${esc(pr.name)} <span class="badge">${esc(TH26.REGIONS[pr.region].name)}</span></h3>
+          <h3>${esc(provLabel(w, pr))} <span class="badge">${esc(TH26.REGIONS[pr.region].name)}</span></h3>
           <button class="btn-sm ${isWatched ? 'active' : ''}" data-watch-prov="${sId(pr.id)}">${isWatched ? '★ ติดตามอยู่' : '☆ ติดตามจังหวัด'}</button>
         </div>
         <div class="kpi-row">
-          <div class="kpi"><div class="kpi-l">ประชากร</div><div class="kpi-v">${fmtFix(num(pr.popK) / 1000, 2)} ล้าน</div></div>
+          <div class="kpi"><div class="kpi-l">ประชากร</div><div class="kpi-v">${fmtFix(num(pr.popK) / 1000, 2)} ล้านคน</div></div>
           <div class="kpi"><div class="kpi-l">GPP จังหวัด</div><div class="kpi-v">${fmtInt(pr.gppB)} พันล.</div></div>
           <div class="kpi"><div class="kpi-l">ความพอใจ</div><div class="kpi-v">${pct(pr.approval)}%</div></div>
           <div class="kpi"><div class="kpi-l">ฝุ่น / ท่วม / แล้ง</div><div class="kpi-v">${num(pr.pm25)} / ${pct(pr.floodSeverity)} / ${pct(pr.droughtSeverity)}</div></div>
@@ -996,7 +1024,7 @@
 
     if (state.parlSubTab === 'constitution' && ch) {
       const senModeLabel = ch.senateSeats === 0
-        ? 'สภาเดี่ยว (ยุบ ส.ว. แล้ว)'
+        ? 'สภาเดี่ยว (ยุบ สว. แล้ว)'
         : (ch.senateSelectionMode === 'DIRECT_ELECTION' ? 'เลือกตั้งโดยตรง 77 จังหวัด' : 'เลือกกันเอง 20 กลุ่มอาชีพ');
       const govModeLabel = ch.electedGovernorMode === 'ALL_76'
         ? 'เลือกตั้งผู้ว่าฯ ครบ 76 จังหวัด'
@@ -1013,8 +1041,8 @@
         activeBox = `<div class="alert-box" style="margin-bottom:10px">
           <div><b>📜 ร่างแก้ รธน. ที่กำลังพิจารณา: ${esc(actAm.title)}</b></div>
           <div style="margin-top:4px;font-size:12px">ผู้เสนอ: <b>${esc(actAm.proposerLabel)}</b> • สถานะ: <span class="badge b-head">${esc(actAm.stageLabelTh)}</span> • ศาล รธน.: ${esc(ccTxt)}</div>
-          ${s1 ? `<div style="margin-top:4px;font-size:12px">ผลวาระ 1: ส.ส. ${num(s1.houseYes)}/${num(s1.houseYes + s1.houseNo)} (เกณฑ์ ${num(s1.houseNeed)})${s1.activeSenSeats > 0 ? ` | ส.ว. ${num(s1.senateYes)}/${num(s1.activeSenSeats)} (เกณฑ์ ${num(s1.senNeed)})` : ''}</div>` : ''}
-          ${s3 ? `<div style="margin-top:4px;font-size:12px">ผลวาระ 3: ส.ส. ${num(s3.houseYes)}/${num(s3.houseYes + s3.houseNo)}${s3.activeSenSeats > 0 ? ` | ส.ว. ${num(s3.senateYes)}/${num(s3.activeSenSeats)}` : ''} | ฝ่ายค้าน ${num(s3.oppYes)}</div>` : ''}
+          ${s1 ? `<div style="margin-top:4px;font-size:12px">ผลวาระ 1: สส. ${num(s1.houseYes)}/${num(s1.houseYes + s1.houseNo)} (เกณฑ์ ${num(s1.houseNeed)})${s1.activeSenSeats > 0 ? ` | สว. ${num(s1.senateYes)}/${num(s1.activeSenSeats)} (เกณฑ์ ${num(s1.senNeed)})` : ''}</div>` : ''}
+          ${s3 ? `<div style="margin-top:4px;font-size:12px">ผลวาระ 3: สส. ${num(s3.houseYes)}/${num(s3.houseYes + s3.houseNo)}${s3.activeSenSeats > 0 ? ` | สว. ${num(s3.senateYes)}/${num(s3.activeSenSeats)}` : ''} | ฝ่ายค้าน ${num(s3.oppYes)}</div>` : ''}
           ${actAm.stage === 'REFERENDUM' ? `<div style="margin-top:4px;font-size:12px"><b>🗳️ นับถอยหลังประชามติ 77 จังหวัด: เหลือ ${num(actAm.referendumDaysLeft)} วัน</b> (โพลคาดการณ์เห็นชอบ ${pct(actAm.referendumPollYesPct)}%)</div>` : ''}
         </div>`;
       }
@@ -1057,7 +1085,7 @@
         <div class="card">
           <h3>📜 โครงสร้างรัฐธรรมนูญที่บังคับใช้อยู่ปัจจุบัน</h3>
           <div class="kpi-row" style="margin-top:8px">
-            <div class="kpi"><div class="kpi-l">สูตรเลือกตั้ง (500 ส.ส.)</div><div class="kpi-v" style="font-size:13px">${esc(formulaLabel)}</div></div>
+            <div class="kpi"><div class="kpi-l">สูตรเลือกตั้ง (500 สส.)</div><div class="kpi-v" style="font-size:13px">${esc(formulaLabel)}</div></div>
             <div class="kpi"><div class="kpi-l">เกณฑ์ขั้นต่ำ / E-Vote</div><div class="kpi-v" style="font-size:13px">${num(ch.partyListThresholdPct, 0)}% / ${ch.digitalVotingEnabled ? 'เปิดใช้' : 'ปกติ'}</div></div>
             <div class="kpi"><div class="kpi-l">วุฒิสภา (${num(ch.senateSeats, 200)} คน)</div><div class="kpi-v" style="font-size:13px">${esc(senModeLabel)}</div></div>
             <div class="kpi"><div class="kpi-l">วาระสภา / เพดานนายกฯ</div><div class="kpi-v" style="font-size:13px">${num(ch.houseTermYears, 4)} ปี / ${ch.pmTermLimitYears === 0 ? 'ไม่จำกัด' : num(ch.pmTermLimitYears, 8) + ' ปี'}</div></div>
@@ -1179,7 +1207,7 @@
       el.innerHTML = `${elecSubBar}${mouBox}
       <div class="grid-2">
         <div class="card">
-          <h3>🧩 มุ้งการเมืองในพรรค (พรรคตั้งแต่ 35 ส.ส. ขึ้นไป)</h3>
+          <h3>🧩 มุ้งการเมืองในพรรค (พรรคตั้งแต่ 35 สส. ขึ้นไป)</h3>
           <div class="table-wrap"><table><thead><tr><th>พรรค</th><th>ชื่อมุ้ง</th><th>แกนนำมุ้ง</th><th>เสียง</th><th>โควตา ครม.</th><th>พอใจ/ภักดี</th><th>ทดลอง</th></tr></thead><tbody>${facRows.join('') || '<tr><td colspan="7" class="muted">ไม่มีพรรคขนาดใหญ่ที่มีมุ้งการเมือง</td></tr>'}</tbody></table></div>
         </div>
         <div class="card">
@@ -1232,8 +1260,9 @@
       <td><button class="btn-sm watch-star ${isWc ? 'active' : ''}" style="margin-right:4px" data-watch-corp="${sId(c.id)}" title="ติดตามหุ้น">${isWc ? '★' : '☆'}</button><b>${esc(c.ticker)}</b></td>
       <td>${esc(c.name)}<div class="muted" style="font-size:11px">${esc(c.sectorName)}</div></td>
       <td><a href="#" data-npc="${sId(c.ceoId)}">${esc(c.ceoName)}</a></td>
-      <td>${fmtFix(c.price, 2)}</td>
+      <td>${fmtFix(c.price, 2)} บ.</td>
       <td class="${num(c.changePct) >= 0 ? 'pos' : 'neg'}">${num(c.changePct) >= 0 ? '+' : ''}${num(c.changePct)}%</td>
+      <td>${fmtFix(c.profitMarginPct, 1)}%</td>
       <td>${fmtInt(c.marketCapB)} พันล.</td>
     </tr>`;
     }).join('');
@@ -1257,17 +1286,19 @@
       <div class="card">
         <h3>ดัชนีพัฒนาประเทศ 6 แกน (ระยะยาว)</h3>
         <div class="bar-list">${devBars}</div>
-        <h4 style="margin-top:12px">ภาพรวมบริษัทจดทะเบียนเด่น (ราคาเทียบตั้งต้น)</h4>
+        <h4 style="margin-top:12px">ภาพรวมบริษัทจดทะเบียนเด่น 10 อันดับ (ราคาเทียบตั้งต้น)</h4>
         <div class="pill-wrap">
-          ${eco.corporations.slice(0, 10).map((c) => {
-            const diff = (((c.price - c.openPrice) / Math.max(1, c.openPrice)) * 100).toFixed(1);
-            return `<span class="pill" data-npc="${sId(c.ceoId)}">${esc(c.ticker)} <b class="${diff >= 0 ? 'pos' : 'neg'}">${diff >= 0 ? '+' : ''}${diff}%</b></span>`;
+          ${eco.corporations.slice().sort((a, b) => b.marketCapB - a.marketCapB).slice(0, 10).map((c) => {
+            const rawDiff = ((c.price - c.openPrice) / Math.max(1, c.openPrice)) * 100;
+            const diffVal = Math.abs(rawDiff) < 0.05 ? 0 : rawDiff;
+            const diffStr = diffVal.toFixed(1);
+            return `<span class="pill" data-npc="${sId(c.ceoId)}">${esc(c.ticker)} <b class="${diffVal >= 0 ? 'pos' : 'neg'}">${diffVal >= 0 ? '+' : ''}${diffStr}%</b></span>`;
           }).join('')}
         </div>
       </div>
       <div class="card">
         <h3>กระดานหุ้นบริษัทใหญ่ (${eco.corporations.length} บริษัท)</h3>
-        <div class="table-wrap"><table><thead><tr><th>ย่อ</th><th>บริษัท / อุตสาหกรรม</th><th>ซีอีโอ</th><th>ราคา</th><th>วัน</th><th>มาร์เก็ตแคป</th></tr></thead><tbody>${corpRows}</tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>ย่อ</th><th>บริษัท / อุตสาหกรรม</th><th>ซีอีโอ</th><th>ราคา</th><th>วัน</th><th>อัตรากำไร</th><th>มาร์เก็ตแคป</th></tr></thead><tbody>${corpRows}</tbody></table></div>
       </div>
     </div>`;
   }
@@ -1315,9 +1346,12 @@
         <b>ผลรวมเชิงโครงสร้างของ 8 คันโยก + เรตติ้งปัจจุบัน:</b>
         ดุลการคลังรายเดือน ${eff.taxReliefMonthly < -0.0005 ? '<span class="pos">' + fmtFix(-eff.taxReliefMonthly, 3) + '% ช่วยลดหนี้</span>' : eff.taxReliefMonthly > 0.0005 ? '<span class="neg">-' + fmtFix(eff.taxReliefMonthly, 3) + '% เพิ่มภาระหนี้</span>' : '<span>สมดุล (0.000%)</span>'} |
         GDP ${eff.growthOffset >= 0 ? '+' : ''}${fmtFix(eff.growthOffset, 2)}% |
+        เงินเฟ้อ ${num(eff.inflationOffset) >= 0 ? '+' : ''}${fmtFix(eff.inflationOffset, 2)}% |
         FDI ${eff.fdiOffset >= 0 ? '+' : ''}${fmtFix(eff.fdiOffset, 1)} |
         ส่งออก ${eff.exportOffset >= 0 ? '+' : ''}${fmtFix(eff.exportOffset, 1)} |
-        ค่าไฟ Ft ${eff.ftOffset >= 0 ? '+' : ''}${fmtFix(eff.ftOffset, 2)} บ.
+        SME ${num(eff.smeOffset) >= 0 ? '+' : ''}${fmtFix(eff.smeOffset, 1)} |
+        ค่าไฟ Ft ${eff.ftOffset >= 0 ? '+' : ''}${fmtFix(eff.ftOffset, 2)} บ. |
+        ชะลอสูงวัย -${fmtFix(eff.agingRelief, 1)}%
       </div>
       <div class="grid-2">
         <div class="card">
@@ -1405,7 +1439,7 @@
     const availTpls = catalog.filter((t) => !usedIds.has(t.id));
 
     const activeRows = (mp.active || []).map((p) => `<tr>
-      <td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${sColor(p.color || '#f59e0b')};margin-right:5px"></span><b>${esc(p.shortName || p.name)}</b><div class="muted" style="font-size:11px">${esc((p.routeProvs || []).join(' → '))}</div></td>
+      <td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${sColor(p.color || '#f59e0b')};margin-right:5px"></span><b>${esc(p.shortName || p.name)}</b><div class="muted" style="font-size:11px">${esc(routeLabel(w, p.routeProvs))}</div></td>
       <td><span class="badge">${esc(p.phaseLabelTh || p.phase)}</span>${num(p.delayMonths) > 0 ? ` <span class="neg" style="font-size:11px">(ล่าช้า ${num(p.delayMonths)} ด.)</span>` : ''}</td>
       <td><div class="bar-bg"><div class="bar-fg" style="width:${pct(p.progressPct)}%"></div></div><div class="muted" style="font-size:11px">${fmtFix(p.progressPct, 1)}% (${num(p.monthsElapsed)}/${num(p.durationMonths)} ด.)</div></td>
       <td><b>${esc(p.contractorTicker || '-')}</b><div class="muted" style="font-size:11px">${esc(p.contractorName || '-')}</div></td>
@@ -1414,11 +1448,11 @@
 
     const doneRows = (mp.completed || []).map((p) => `<div class="subbox">
       <div class="toolbar"><span><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${sColor(p.color || '#10b981')};margin-right:5px"></span><b>${esc(p.name)}</b></span><span class="badge b-gov">เปิดใช้งานแล้ว</span></div>
-      <div class="muted" style="font-size:11px">เส้นทาง: ${esc((p.routeProvs || []).join(' → '))} | ผู้รับเหมาหลัก: <b>${esc(p.contractorTicker || '-')}</b> | ใช้งบจริง ${fmtFix(p.spentB, 1)} พันล. (เสร็จ ${esc(p.completedDateTh || '-')})</div>
+      <div class="muted" style="font-size:11px">เส้นทาง: ${esc(routeLabel(w, p.routeProvs))} | ผู้รับเหมาหลัก: <b>${esc(p.contractorTicker || '-')}</b> | ใช้งบจริง ${fmtFix(p.spentB, 1)} พันล. (เสร็จ ${esc(p.completedDateTh || '-')})</div>
     </div>`).join('') || '<div class="muted">ยังไม่มีเมกะโปรเจกต์ที่ก่อสร้างแล้วเสร็จ</div>';
 
     const launchBtns = availTpls.map((t) => `<div class="subbox" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-      <div><b>${esc(t.shortName)}</b> <span class="muted">(${num(t.costB)} พันล. • ${Math.round(num(t.durationMonths) / 12)} ปี • ${esc(t.routeProvs.join('–'))})</span></div>
+      <div><b>${esc(t.shortName)}</b> <span class="muted">(${num(t.costB)} พันล. • ${Math.round(num(t.durationMonths) / 12)} ปี • ${esc(routeLabel(w, t.routeProvs))})</span></div>
       <button class="btn-sm" data-launch-mega="${sId(t.id)}">🏗️ อนุมัติเริ่มโครงการ</button>
     </div>`).join('') || '<div class="muted">เมกะโปรเจกต์แห่งชาติครบทั้ง 12 โครงการแล้ว!</div>';
 
@@ -1552,7 +1586,7 @@
     const w = state.world;
     const sc = w.spaceCyber || { satellitesActive: 1, reconSatelliteLaunched: false, spaceportStatus: 'NOT_STARTED', spaceportProgressPct: 0, spaceRevenueB: 0, spaceportSpentB: 0, cyberShield: 58, infoWarfareMult: 1.04, cyberLog: [] };
     const statusTh = sc.spaceportStatus === 'OPERATIONAL' ? 'เปิดใช้งานเชิงพาณิชย์แล้ว!' : sc.spaceportStatus === 'CONSTRUCTION' ? 'กำลังก่อสร้าง' : sc.spaceportStatus === 'PLANNING' ? 'กำลังศึกษาความเหมาะสม' : 'ยังไม่เริ่มโครงการ';
-    const spProvName = (w.provinceById && w.provinceById[sc.spaceportProvId] && w.provinceById[sc.spaceportProvId].name) || 'ชุมพร';
+    const spProvName = provLabel(w, sc.spaceportProvId || 'CPN');
     const satCost = num(TH26.SpaceCyber && TH26.SpaceCyber.RECON_SATELLITE_COST_B, 9.5);
     const spTotal = num(TH26.SpaceCyber && TH26.SpaceCyber.SPACEPORT_TOTAL_COST_B, 75);
     const cLogs = (sc.cyberLog || []).filter(Boolean).map((c) => `<div class="subbox"><b>${esc(c.dateTh)}</b> — ${esc(c.title)} <span class="badge">${esc(c.outcome)}</span></div>`).join('') || '<div class="muted">ยังไม่มีเหตุการณ์โจมตีไซเบอร์ล่าสุด</div>';
@@ -1568,7 +1602,7 @@
       <div class="grid-2">
         <div class="card">
           <h3>🚀 ยุทธศาสตร์อวกาศไทย (ท่าอวกาศยานภาคใต้ &amp; ดาวเทียมสอดแนม)</h3>
-          <div class="subbox">ความคืบหน้าท่าอวกาศยาน (จ.${esc(spProvName)}): <div class="bar-bg"><div class="bar-fg" style="width:${pct(sc.spaceportProgressPct)}%"></div></div> <b>${fmtFix(sc.spaceportProgressPct, 1)}%</b> • ใช้งบสะสม <b>${fmtFix(sc.spaceportSpentB, 1)}</b> / ${num(spTotal)} พันล.</div>
+          <div class="subbox">ความคืบหน้าท่าอวกาศยาน (${esc(spProvName)}): <div class="bar-bg"><div class="bar-fg" style="width:${pct(sc.spaceportProgressPct)}%"></div></div> <b>${fmtFix(sc.spaceportProgressPct, 1)}%</b> • ใช้งบสะสม <b>${fmtFix(sc.spaceportSpentB, 1)}</b> / ${num(spTotal)} พันล.</div>
           <div class="toolbar" style="margin-top:8px;gap:6px">
             <button class="btn-sm" data-launch-sat="1" ${sc.reconSatelliteLaunched ? 'disabled' : ''}>🛰️ ปล่อยดาวเทียมสอดแนม (${satCost} พันล.)</button>
             <button class="btn-sm" data-start-spaceport="1" ${sc.spaceportStatus !== 'NOT_STARTED' ? 'disabled' : ''}>🚀 เริ่มโครงการท่าอวกาศยานใต้ (${spTotal} พันล.)</button>
@@ -1576,7 +1610,7 @@
         </div>
         <div class="card">
           <h3>🛡️ บันทึกเหตุการณ์สงครามไซเบอร์ (MDES &amp; สมช.)</h3>
-          ${cLogs}
+          <div data-scroll-box style="max-height:360px;overflow-y:auto">${cLogs}</div>
         </div>
       </div>`;
   }
@@ -1613,7 +1647,7 @@
       rowOf('ประธานสภาผู้แทนราษฎร', pil.speakers.houseSpeakerId, pil.speakers.houseSpeakerName),
       rowOf('ประธานวุฒิสภา', pil.speakers.senateSpeakerId, pil.speakers.senateSpeakerName),
       rowOf('ผู้นำฝ่ายค้านในสภาฯ', pil.speakers.oppLeaderId, pil.speakers.oppLeaderName),
-      rowOf('ผู้บัญชาการทหารสูงสุด (ผบ.สส.)', pil.brass.cdfId, pil.brass.cdfName),
+      rowOf('ผู้บัญชาการทหารสูงสุด (ผบ.ทสส.)', pil.brass.cdfId, pil.brass.cdfName),
       rowOf('ผู้บัญชาการทหารเรือ (ผบ.ทร.)', pil.brass.navyId, pil.brass.navyName),
       rowOf('ผู้บัญชาการทหารอากาศ (ผบ.ทอ.)', pil.brass.airId, pil.brass.airName),
       rowOf('เลขาธิการ สมช.', pil.brass.nscId, pil.brass.nscName)
@@ -1713,7 +1747,7 @@
       bits.push(`<a href="#" data-npc="${sId(npcId)}">👤 ${esc(w.npcById[npcId].name)}</a>`);
     }
     if (provId && w.provinceById[provId]) {
-      bits.push(`<a href="#" data-prov="${sId(provId)}">📍 จ.${esc(w.provinceById[provId].name)}</a>`);
+      bits.push(`<a href="#" data-prov="${sId(provId)}">📍 ${esc(provLabel(w, provId))}</a>`);
     }
     return bits.join(' • ');
   }
@@ -1862,7 +1896,7 @@
           <div class="source-strip">📊 <b>แหล่งที่มา &amp; การคำนวณจริง:</b> ${esc(leadArt.sourceMetricTh)}</div>
           <div class="impact-strip">⚡ <b>ผลกระทบต่อโลกในเกม:</b> ${esc(leadArt.impactTh)}${lk ? ` • ${lk}` : ''}</div>
         </div>`;
-      })() : '<div class="subbox muted">ยังไม่มีข่าวในหมวดที่เลือก (ลองกดเดินหน้าเวลา +30D เพื่อติดตามข่าวใหม่)</div>';
+      })() : '<div class="subbox muted">ยังไม่มีข่าวในหมวดที่เลือก (ลองกดเดินหน้าเวลา +30 วัน เพื่อติดตามข่าวใหม่)</div>';
 
       const cardsHtml = restNews.map((a) => {
         const lk = renderMediaEntityLink(w, a.npcId, a.provId);
@@ -1916,7 +1950,7 @@
     </div>`).join('');
 
     const protRows = w.society.activeProtests.map((p) => `<div class="alert-box">
-      <b>📢 ม็อบ${esc(p.groupName)}</b> ที่ จ.${esc(p.provinceName)} | ความร้อนแรง <b>${pct(p.intensity)}/100</b> | ชุมนุมมาแล้ว ${num(p.daysActive)} วัน
+      <b>📢 ม็อบ${esc(p.groupName)}</b> ที่ ${esc(provLabel(w, p.provinceId || p.provinceName))} | ความร้อนแรง <b>${pct(p.intensity)}/100</b> | ชุมนุมมาแล้ว ${num(p.daysActive)} วัน
     </div>`).join('') || '<div class="subbox muted">ไม่มีการชุมนุมประท้วงขนาดใหญ่ในขณะนี้</div>';
 
     el.innerHTML = `${subBar}${pulseKpis}<div class="grid-2">
@@ -1959,7 +1993,7 @@
       <td>${esc(c.closedDateTh)}</td>
       <td><a href="#" data-npc="${sId(c.ministerId)}">${esc(c.ministerName)}</a></td>
       <td>${esc(c.agencyName)}</td>
-      <td class="${c.verdictTh.includes('ชี้มูล') ? 'neg' : 'muted'}">${esc(c.verdictTh)}</td>
+      <td class="${String(c.verdictTh || '').includes('ชี้มูล') ? 'neg' : 'muted'}">${esc(c.verdictTh || '-')}</td>
     </tr>`).join('') || '<tr><td colspan="4" class="muted">ยังไม่มีประวัติคำวินิจฉัย</td></tr>';
 
     el.innerHTML = `<div class="grid-2">
@@ -1994,7 +2028,7 @@
     </div>`).join('') || '<div class="muted">ยังไม่มีเหตุการณ์ช็อกใหญ่จากต่างประเทศ</div>';
 
     el.innerHTML = `<div class="kpi-row">
-      <div class="kpi"><div class="kpi-l">น้ำมันดิบโลก</div><div class="kpi-v">${num(ext.oilPriceUsd)}/bbl</div></div>
+      <div class="kpi"><div class="kpi-l">น้ำมันดิบโลก</div><div class="kpi-v">$${fmtFix(ext.oilPriceUsd, 1)}/bbl</div></div>
       <div class="kpi"><div class="kpi-l">GDP โลก</div><div class="kpi-v">${num(ext.globalGrowthPct)}%</div></div>
       <div class="kpi"><div class="kpi-l">ดัชนีท่องเที่ยว</div><div class="kpi-v">${num(ext.tourismIndex)}</div></div>
       <div class="kpi"><div class="kpi-l">ดัชนี FDI / ส่งออก</div><div class="kpi-v">${num(ext.fdiIndex)} / ${num(ext.exportDemandIndex)}</div></div>
@@ -2099,7 +2133,7 @@
         ${npc ? `
         <div class="toolbar">
           <h3>🧠 ${esc(npc.name)} <span class="badge">${Math.floor(num(npc.age))} ปี</span></h3>
-          <button class="btn-sm ${isWatched ? 'active' : ''}" data-watch-npc="${sId(npc.id)}">${isWatched ? '★ ติดตามอยู่' : '☆ Watchlist'}</button>
+          <button class="btn-sm ${isWatched ? 'active' : ''}" data-watch-npc="${sId(npc.id)}">${isWatched ? '★ ติดตามอยู่' : '☆ ติดตาม'}</button>
         </div>
         <div class="subbox">
           <div><b>ตำแหน่ง:</b> ${esc(npc.roleTitle)} ${party ? `• <span class="badge" style="border-color:${sColor(party.color)}">${esc(party.name)}</span>` : ''}</div>
@@ -2216,7 +2250,7 @@
       { id: spk.houseSpeakerId, label: 'ประธานสภา', x: 162, y: 38, col: '#38bdf8', r: 12 },
       senActive ? { id: spk.senateSpeakerId, label: 'ประธาน สว.', x: 278, y: 38, col: '#a855f7', r: 12 } : null,
       { id: botP.govId, label: 'ผู้ว่าฯ ธปท.', x: 368, y: 50, col: '#10b981', r: 13 },
-      { id: br.cdfId, label: 'ผบ.สส.', x: 75, y: 262, col: '#64748b', r: 12 },
+      { id: br.cdfId, label: 'ผบ.ทสส.', x: 75, y: 262, col: '#64748b', r: 12 },
       { id: w.security && w.security.armyChiefId, label: 'ผบ.ทบ.', x: 170, y: 282, col: '#22c55e', r: 12 },
       { id: w.security && w.security.policeChiefId, label: 'ผบ.ตร.', x: 270, y: 282, col: '#3b82f6', r: 12 },
       { id: br.nscId, label: 'เลขาฯ สมช.', x: 365, y: 262, col: '#eab308', r: 12 }
@@ -2288,7 +2322,7 @@
       const p = w.provinceById[id];
       if (!p) return '';
       return `<div class="subbox">
-        <div class="toolbar"><b data-prov="${sId(p.id)}" style="cursor:pointer">จ.${esc(p.name)}</b><button class="btn-sm" data-watch-prov="${sId(p.id)}">เอาออก</button></div>
+        <div class="toolbar"><b data-prov="${sId(p.id)}" style="cursor:pointer">${esc(provLabel(w, p))}</b><button class="btn-sm" data-watch-prov="${sId(p.id)}">เอาออก</button></div>
         <div class="muted">GPP ${fmtInt(p.gppB)} พันล. | พอใจ ${pct(p.approval)}% | บ้านใหญ่ ${esc(p.clan ? p.clan.familyName : '-')} (${p.clan ? pct(p.clan.power) : 0})</div>
       </div>`;
     }).join('') || '<div class="muted">ยังไม่มีจังหวัดที่ติดตาม</div>';
@@ -2309,7 +2343,7 @@
       if (!c) return '';
       return `<div class="subbox">
         <div class="toolbar"><span><b>${esc(c.ticker)}</b> • ${esc(c.name)}</span><button class="btn-sm" data-watch-corp="${sId(c.id)}">เอาออก</button></div>
-        <div class="muted">ราคา ${fmtFix(c.price, 2)} (<span class="${num(c.changePct) >= 0 ? 'pos' : 'neg'}">${num(c.changePct) >= 0 ? '+' : ''}${num(c.changePct)}%</span>) | มาร์เก็ตแคป ${fmtInt(c.marketCapB)} พันล. | CEO: <a href="#" data-npc="${sId(c.ceoId)}">${esc(c.ceoName)}</a></div>
+        <div class="muted">ราคา ${fmtFix(c.price, 2)} บ. (<span class="${num(c.changePct) >= 0 ? 'pos' : 'neg'}">${num(c.changePct) >= 0 ? '+' : ''}${num(c.changePct)}%</span>) | มาร์เก็ตแคป ${fmtInt(c.marketCapB)} พันล. | ซีอีโอ: <a href="#" data-npc="${sId(c.ceoId)}">${esc(c.ceoName)}</a></div>
       </div>`;
     }).join('') || '<div class="muted">ยังไม่มีบริษัทจดทะเบียนที่ติดตาม (กด ☆ ในแท็บเศรษฐกิจ &amp; หุ้น)</div>';
 
@@ -2366,8 +2400,8 @@
     el.innerHTML = `<div class="grid-2">
       <div class="card">
         <div class="toolbar">
-          <h3>✏️ แทรกแซงสมอง NPC (God-Sandbox)</h3>
-          <button class="btn-sm" id="edUndo" ${state.undoStack.length ? '' : 'disabled'}>↩️ Undo (${state.undoStack.length})</button>
+          <h3>✏️ แทรกแซงสมอง NPC (โหมดผู้สร้างโลก)</h3>
+          <button class="btn-sm" id="edUndo" ${state.undoStack.length ? '' : 'disabled'}>↩️ ย้อนกลับ (${state.undoStack.length})</button>
         </div>
         <div class="subbox">เป้าหมายปัจจุบัน: <b>${esc(npc ? npc.name : '-')}</b>${deadTag} (${esc(npc ? npc.roleTitle : '-')}) — คลิกชื่อใครก็ได้ในเกมเพื่อเปลี่ยนเป้าหมาย</div>
         <div class="btn-stack">
@@ -2384,7 +2418,7 @@
         <div class="btn-stack">
           <button class="btn-act" id="edElection">🗳️ สั่งยุบสภาเข้าสู่ฤดูเลือกตั้ง 45 วันทันที</button>
           <button class="btn-act" id="edM151">🔥 จุดชนวนศึกซักฟอก (ม.151) เป้านายกรัฐมนตรีทันที</button>
-          <button class="btn-act" id="edOil">🛢️ จุดชนวนสงครามน้ำมันตะวันออกกลาง (+18$/bbl)</button>
+          <button class="btn-act" id="edOil">🛢️ จุดชนวนสงครามน้ำมันตะวันออกกลาง (+$18/bbl)</button>
           <button class="btn-act" id="edFlood">🌊 จำลองมหาอุทกภัยลุ่มน้ำเจ้าพระยา &amp; เหนือ</button>
           <button class="btn-act" id="edBoom">✈️ กระตุ้นคลื่นท่องเที่ยวและ FDI เข้าไทย</button>
           <button class="btn-act" id="edFakeNews">📱 ปล่อยพายุข่าวปลอม/IO ป่วนความเชื่อมั่นสื่อ</button>

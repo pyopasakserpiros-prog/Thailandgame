@@ -30,6 +30,15 @@
     }
   }
 
+  function syncSetChange(w, prevSet) {
+    if (!w || !w.economy) return;
+    const prev = TH26.finiteNum(prevSet, w.economy.prevSetIndex || w.economy.setIndex);
+    if (prev > 0) {
+      w.economy.prevSetIndex = prev;
+      w.economy.setChangePct = TH26.round2(((w.economy.setIndex - prev) / prev) * 100);
+    }
+  }
+
   // Real Cross-System Domino EventBus Handlers (zero orphan topics!)
   function registerBusHandlers(world) {
     const bus = world.bus;
@@ -50,7 +59,9 @@
 
     bus.on('NO_CONFIDENCE_FILED', (w, nc) => {
       // Market jitters + media storm + PM stress
-      w.economy.setIndex = TH26.round1(TH26.clamp(w.economy.setIndex * 0.988, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
+      const prevSet = w.economy.setIndex;
+      w.economy.setIndex = TH26.round1(TH26.clamp(prevSet * 0.988, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
+      syncSetChange(w, prevSet);
       w.society.media.fakeNewsHeat = TH26.round1(TH26.clamp((w.society.media.fakeNewsHeat || 25) + 12, 5, 95));
       const target = nc && w.npcById[nc.targetMinisterId];
       if (target) TH26.Mind.injectAffect(target, { stress: 16, paranoia: 10 });
@@ -60,7 +71,9 @@
       // Market honeymoon bounce if clear majority >= 275, else slight caution
       const margin = (payload && payload.govSeats ? payload.govSeats : 260) - 250;
       const mult = margin >= 25 ? 1.018 : margin >= 10 ? 1.006 : 0.992;
-      w.economy.setIndex = TH26.round1(TH26.clamp(w.economy.setIndex * mult, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
+      const prevSet = w.economy.setIndex;
+      w.economy.setIndex = TH26.round1(TH26.clamp(prevSet * mult, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
+      syncSetChange(w, prevSet);
       // Calm down election fake news storm & resync House Speaker / Opposition Leader
       w.society.media.fakeNewsHeat = TH26.round1(TH26.clamp((w.society.media.fakeNewsHeat || 30) * 0.72, 10, 90));
       if (TH26.syncLeadershipAndProvenance) TH26.syncLeadershipAndProvenance(w);
@@ -174,7 +187,11 @@
           nudgeGrp('middle', -2.5);
           nudgeGrp('tycoon', -2.0);
           nudgeSector('BANK', 'scandalPenalty', 0.012);
-          if (w.economy) w.economy.setIndex = TH26.round1(TH26.clamp(w.economy.setIndex * 0.992, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
+          if (w.economy) {
+            const prevSet = w.economy.setIndex;
+            w.economy.setIndex = TH26.round1(TH26.clamp(prevSet * 0.992, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
+            syncSetChange(w, prevSet);
+          }
           if (w.society && w.society.media) w.society.media.fakeNewsHeat = TH26.round1(TH26.clamp((w.society.media.fakeNewsHeat || 25) + 5, 5, 95));
           if (w.society) w.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(w.society.unrest, 18) + 2.5, 0, 100));
         } else if (prev === 'GOV_SUBORDINATE' && value === 'INDEPENDENT') {
@@ -461,7 +478,7 @@
         age: rng.int(50, 65),
         alive: true,
         roleType: 'WATCHDOG',
-        roleTitle: `ประธาน ${ag.name}`,
+        roleTitle: (TH26.WATCHDOG_CHIEF_TITLES && TH26.WATCHDOG_CHIEF_TITLES[ag.id]) || `ประธาน ${ag.name}`,
         partyId: null,
         provinceId: 'BKK',
         mind: TH26.Mind.createMind(rng, 'WATCHDOG'),
@@ -631,6 +648,19 @@
       bus
     };
 
+    // R2-16: Initialize Day-0 baseGppShare & normalize 77 provincial GPP to National GDP (0 RNG)
+    if (world.provinces.length > 0 && world.economy) {
+      let gppSum0 = 0;
+      for (let pi = 0; pi < world.provinces.length; pi++) gppSum0 += (world.provinces[pi].gppB || 0);
+      const targetDay0GppB = (world.economy.gdpTrillionThb || 18.5) * 1000;
+      if (gppSum0 > 0) {
+        for (let pi = 0; pi < world.provinces.length; pi++) {
+          world.provinces[pi].baseGppShare = world.provinces[pi].gppB / gppSum0;
+          world.provinces[pi].gppB = TH26.round1(Math.max(5, targetDay0GppB * world.provinces[pi].baseGppShare));
+        }
+      }
+    }
+
     // NEW-15: Sync initial overallApproval with weighted average of 8 citizen groups on Day 0
     if (world.society && Array.isArray(world.society.groups) && world.society.groups.length) {
       let wSum = 0;
@@ -759,7 +789,7 @@
 
     // 4. CALENDAR-YEAR ANNUAL HOUSEKEEPING (R1-17: year boundary, including leap years)
     if (prevDt.year !== curDt.year && TH26.pruneInactiveNpcs) {
-      TH26.pruneInactiveNpcs(world, false);
+      TH26.pruneInactiveNpcs(world, true);
     }
 
     world.rngState = rng.state >>> 0;
@@ -782,10 +812,8 @@
     return JSON.stringify(clone);
   }
 
-  // FIX P1 #6: Strict Schema Validation & Sanitization on Save Load (Zero XSS!)
-  function sanitizeStr(s, maxLen = 200) {
-    return String(s == null ? '' : s).replace(/[<>]/g, '').slice(0, maxLen);
-  }
+  // FIX P1 #6 + R1-21: Strict Schema Validation & Sanitization on Save Load (reuses TH26.sanitizeStr)
+  const sanitizeStr = TH26.sanitizeStr;
 
   function deserializeWorld(jsonStr) {
     if (typeof jsonStr !== 'string' || jsonStr.length === 0 || jsonStr.length > 25 * 1024 * 1024) {
@@ -858,7 +886,7 @@
       if (ch.category != null) ch.category = sanitizeStr(ch.category, 40);
       if (ch.tier != null) ch.tier = sanitizeStr(ch.tier, 24);
       ch.title = sanitizeStr(ch.title, 200);
-      ch.detail = sanitizeStr(ch.detail, 400);
+      ch.detail = sanitizeStr(ch.detail, 600);
       ch.causeTh = sanitizeStr(ch.causeTh, 200);
       if (typeof ch.actorId === 'string' && ch.actorId) ch.actorId = TH26.safeId(ch.actorId);
     }
@@ -1420,7 +1448,7 @@
           h.dateTh = sanitizeStr(h.dateTh, 40);
           h.winnerName = sanitizeStr(h.winnerName, 80);
           h.winnerSeats = Math.round(sNum(h.winnerSeats, 0, 0, 500));
-          h.coalitionStr = sanitizeStr(h.coalitionStr, 200);
+          h.coalitionStr = sanitizeStr(h.coalitionStr, 600);
         });
       }
     }
@@ -1471,6 +1499,7 @@
     if (w.society) {
       w.society.overallApproval = sPct(w.society.overallApproval, 50);
       w.society.unrest = sPct(w.society.unrest, 18);
+      if (w.society.lastTycoonWarnTick != null) w.society.lastTycoonWarnTick = Math.round(sNum(w.society.lastTycoonWarnTick, -999, -10000, 1e7));
       if (Array.isArray(w.society.groups)) {
         w.society.groups = cleanObjArr(w.society.groups);
         w.society.groups.forEach((g) => {
@@ -1655,6 +1684,7 @@
     if (w.clusters) {
       w.clusters.eecIndex = sPct(w.clusters.eecIndex, 60);
       w.clusters.ftRateBaht = sNum(w.clusters.ftRateBaht, 4.18, 1, 20);
+      w.clusters.structuralFtOffset = sNum(w.clusters.structuralFtOffset, 0, -1.5, 1.5);
       w.clusters.energyFundDebtB = sNum(w.clusters.energyFundDebtB, 100, -500, 2000);
       w.clusters.softPowerIndex = sPct(w.clusters.softPowerIndex, 60);
       w.clusters.agingWorkforceStrain = sPct(w.clusters.agingWorkforceStrain, 25);

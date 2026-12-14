@@ -22,7 +22,7 @@
   // [id, thName, region, lat, lon, seats, popK, gppB, econType, basin, isSpecial]
   // Exact 77 provinces, exact sum of seats = 400
   const PROVINCE_RAW = [
-    // --- CENTRAL (22 provinces, 122 seats) ---
+    // --- CENTRAL GEOGRAPHY & UPPER CENTRAL CORRIDOR (CENTRAL 15 prov / 93 seats; upper central entries classified as NORTH) ---
     ['BKK', 'กรุงเทพมหานคร', 'CENTRAL', 13.756, 100.502, 33, 5500, 5800, 'finance_hub', 'CHAOPHRAYA', true],
     ['NBI', 'นนทบุรี', 'CENTRAL', 13.862, 100.514, 8, 1300, 420, 'metro_service', 'CHAOPHRAYA', false],
     ['PTE', 'ปทุมธานี', 'CENTRAL', 14.021, 100.525, 8, 1210, 460, 'industry_edu', 'CHAOPHRAYA', false],
@@ -46,7 +46,7 @@
     ['UTI', 'อุทัยธานี', 'NORTH', 15.383, 100.024, 2, 322, 35, 'agri_forest', 'SAKAEKRANG', false],
     ['NYK', 'นครนายก', 'CENTRAL', 14.207, 101.213, 2, 260, 33, 'agri_tourism', 'BANGPAKONG', false],
 
-    // --- NORTH (9 provinces, 37 seats) ---
+    // --- UPPER NORTH (totals in NORTH region across blocks: 17 provinces, 70 seats) ---
     ['CMI', 'เชียงใหม่', 'NORTH', 18.788, 98.985, 10, 1790, 275, 'tourism_tech', 'PING', false],
     ['CRI', 'เชียงราย', 'NORTH', 19.910, 99.841, 7, 1300, 128, 'border_tourism', 'KOK_MEKONG', false],
     ['LPG', 'ลำปาง', 'NORTH', 18.289, 99.491, 4, 720, 82, 'energy_ceramic', 'WANG', false],
@@ -88,14 +88,14 @@
     ['SKW', 'สระแก้ว', 'EAST', 13.824, 102.065, 3, 562, 52, 'border_agri', 'BANGPAKONG', false],
     ['TRT', 'ตราด', 'EAST', 12.243, 102.517, 1, 228, 48, 'island_fruit', 'EAST_COAST', false],
 
-    // --- WEST (5 provinces, 19 seats) ---
+    // --- WEST (4 WEST-region provinces, 16 seats + TAK [NORTH]) ---
     ['KRI', 'กาญจนบุรี', 'WEST', 14.022, 99.533, 5, 895, 122, 'agri_tourism', 'MAEKLONG', false],
     ['RBR', 'ราชบุรี', 'WEST', 13.528, 99.813, 5, 868, 210, 'energy_agri', 'MAEKLONG', false],
     ['TAK', 'ตาก', 'NORTH', 16.884, 99.126, 3, 684, 65, 'border_sez', 'PING', false],
     ['PBI', 'เพชรบุรี', 'WEST', 13.112, 99.939, 3, 482, 82, 'tourism_agri', 'PHETCHABURI', false],
     ['PKN', 'ประจวบคีรีขันธ์', 'WEST', 11.812, 99.797, 3, 553, 105, 'tourism_steel', 'WEST_COAST', false],
 
-    // --- SOUTH (14 provinces, 60 seats) ---
+    // --- SOUTH (14 provinces, 59 seats) ---
     ['NRT', 'นครศรีธรรมราช', 'SOUTH', 8.431, 99.963, 9, 1545, 195, 'agri_port', 'SOUTH_EAST', false],
     ['SKA', 'สงขลา', 'SOUTH', 7.190, 100.595, 9, 1432, 265, 'south_hub_border', 'SONGKHLA', false],
     ['SNI', 'สุราษฎร์ธานี', 'SOUTH', 9.138, 99.322, 7, 1075, 225, 'tourism_palm', 'TAPI', false],

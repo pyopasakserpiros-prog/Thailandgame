@@ -25,11 +25,11 @@
 
   function initDeepInstitutions(rng, npcs, npcById, usedNames) {
     // 1. Army Chief (ผบ.ทบ. — under MOD) & Police Chief (ผบ.ตร. — directly under PMO!)
-    const armyChiefNm = TH26.genThaiName(rng, null, usedNames);
+    const armyChiefNm = TH26.genThaiName(rng, null, usedNames, 0);
     const armyChief = {
       id: 'NPC_MIL_ARMY_CHIEF',
       name: armyChiefNm.name,
-      gender: 'M',
+      gender: armyChiefNm.gender,
       age: rng.int(55, 59),
       alive: true,
       roleType: 'SECURITY',
@@ -42,11 +42,11 @@
     npcs.push(armyChief);
     npcById[armyChief.id] = armyChief;
 
-    const policeChiefNm = TH26.genThaiName(rng, null, usedNames);
+    const policeChiefNm = TH26.genThaiName(rng, null, usedNames, 0.15);
     const policeChief = {
       id: 'NPC_POL_CHIEF',
       name: policeChiefNm.name,
-      gender: rng.chance(0.15) ? 'F' : 'M',
+      gender: policeChiefNm.gender,
       age: rng.int(55, 59),
       alive: true,
       roleType: 'SECURITY',
@@ -61,12 +61,12 @@
 
     // 2. 4 Regional Army Area Commanders (แม่ทัพภาค 1-4)
     const armyAreas = ARMY_AREAS_TEMPLATE.map((a) => {
-      const nm = TH26.genThaiName(rng, null, usedNames);
+      const nm = TH26.genThaiName(rng, null, usedNames, 0);
       const id = 'NPC_CMD_' + a.id;
       const npc = {
         id,
         name: nm.name,
-        gender: 'M',
+        gender: nm.gender,
         age: rng.int(53, 58),
         alive: true,
         roleType: 'SECURITY',
@@ -144,10 +144,10 @@
         polChief.retired = true;
         setFormerTitle(polChief, 'อดีต ผบ.ตร.');
       }
-      const nm = TH26.genThaiName(rng, null, usedNames);
+      const nm = TH26.genThaiName(rng, null, usedNames, 0.15);
       const newPol = {
         id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_POL') : ('NPC_POL_' + dt.year + '_' + world.tick),
-        name: nm.name, gender: rng.chance(0.15) ? 'F' : 'M', age: rng.int(55, 58),
+        name: nm.name, gender: nm.gender, age: rng.int(55, 58),
         alive: true, roleType: 'SECURITY', roleTitle: 'ผู้บัญชาการตำรวจแห่งชาติ (ผบ.ตร. — ขึ้นตรงสำนักนายกฯ)',
         partyId: null, provinceId: 'BKK',
         mind: TH26.Mind.createMind(rng, rng.pick(['BUREAUCRAT', 'WATCHDOG'])),
@@ -167,10 +167,10 @@
         armyChief.retired = true;
         setFormerTitle(armyChief, 'อดีต ผบ.ทบ.');
       }
-      const nm = TH26.genThaiName(rng, null, usedNames);
+      const nm = TH26.genThaiName(rng, null, usedNames, 0);
       const newArmy = {
         id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_ARMY') : ('NPC_ARMY_' + dt.year + '_' + world.tick),
-        name: nm.name, gender: 'M', age: rng.int(56, 58),
+        name: nm.name, gender: nm.gender, age: rng.int(56, 58),
         alive: true, roleType: 'SECURITY', roleTitle: 'ผู้บัญชาการทหารบก (ผบ.ทบ.)',
         partyId: null, provinceId: 'BKK',
         mind: TH26.Mind.createMind(rng, rng.pick(['BUREAUCRAT', 'TECHNOCRAT', 'WATCHDOG'])),
@@ -192,10 +192,10 @@
         cmd.retired = true;
         setFormerTitle(cmd, `อดีตแม่ทัพ${a.name}`);
       }
-      const nm = TH26.genThaiName(rng, null, usedNames);
+      const nm = TH26.genThaiName(rng, null, usedNames, 0);
       const rep = {
         id: TH26.nextNpcId ? TH26.nextNpcId(world, `NPC_CMD_${a.id}`) : `NPC_CMD_${a.id}_${dt.year}_${world.tick}`,
-        name: nm.name, gender: 'M', age: rng.int(54, 58),
+        name: nm.name, gender: nm.gender, age: rng.int(54, 58),
         alive: true, roleType: 'SECURITY', roleTitle: `แม่ทัพ${a.name}`,
         partyId: null, provinceId: (cmd && cmd.provinceId) || areaFallbackProvince(a.id),
         mind: TH26.Mind.createMind(rng, rng.pick(['BUREAUCRAT', 'TECHNOCRAT', 'BAAN_YAI'])),
@@ -227,6 +227,8 @@
       15, 90
     );
     sec.greyCapitalIndex = TH26.round1(TH26.clamp(sec.greyCapitalIndex * 0.86 + greyTarget * 0.14 + rng.float(-2.0, 2.5), 12, 94));
+    const polTarget = TH26.clamp(48 + (world.corruption.transparencyIndex - 50) * 0.45 - (sec.greyCapitalIndex - 45) * 0.25, 24, 82);
+    sec.policeTrust = TH26.round1(TH26.clamp(sec.policeTrust * 0.94 + polTarget * 0.06, 20, 92));
 
     if (Array.isArray(sec.armyAreas)) {
       for (let i = 0; i < sec.armyAreas.length; i++) {
@@ -269,9 +271,10 @@
     const modNpc = modCab ? world.npcById[modCab.ministerId] : pm;
     const polChief = world.npcById[sec.policeChiefId];
     const usedNames = new Set(world.npcs.map((n) => n.name));
+    const isTermExpired = (npc) => !!(npc && npc.appointment && npc.appointment.termEndTick > 0 && world.tick >= npc.appointment.termEndTick);
 
-    // Police Chief Retirement (mandatory civil/police/military retirement at age 60!)
-    if (isNpcUnhealthy(polChief) || polChief.age >= 60) {
+    // Police Chief Retirement (mandatory civil/police/military retirement at age 60 or term expiry!)
+    if (isNpcUnhealthy(polChief) || polChief.age >= 60 || isTermExpired(polChief)) {
       // Evaluate PM's Human Core decision FIRST so new chief's preset & selectionStyle match!
       const dec = TH26.Mind.evaluateOptions(world, pm, 'POLICE_RESHUFFLE', [
         { id: 'MERIT', label: 'เสนอแต่งตั้ง ผบ.ตร. ตามอาวุโสและผลงานสอบสวน', baseScore: 44, values: { justice: 1.2, order: 1.0 }, risk: 15 },
@@ -282,10 +285,10 @@
         polChief.retired = true;
         setFormerTitle(polChief, 'อดีต ผบ.ตร. (เกษียณอายุราชการ)');
       }
-      const nm = TH26.genThaiName(rng, null, usedNames);
+      const nm = TH26.genThaiName(rng, null, usedNames, 0.15);
       const newPol = {
         id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_POL') : ('NPC_POL_' + dt.year + '_' + world.tick),
-        name: nm.name, gender: rng.chance(0.15) ? 'F' : 'M', age: rng.int(55, 58),
+        name: nm.name, gender: nm.gender, age: rng.int(55, 58),
         alive: true, roleType: 'SECURITY', roleTitle: 'ผู้บัญชาการตำรวจแห่งชาติ (ผบ.ตร. — ขึ้นตรงสำนักนายกฯ)',
         partyId: null, provinceId: 'BKK',
         mind: TH26.Mind.createMind(rng, isPolMerit ? rng.pick(['BUREAUCRAT', 'WATCHDOG']) : rng.pick(['BAAN_YAI', 'BUREAUCRAT'])),
@@ -309,22 +312,22 @@
       }
     }
 
-    // Army Chief & Regional Commanders Retirement at age 60
+    // Army Chief & Regional Commanders Retirement at age 60 or term expiry
     const armyChief = world.npcById[sec.armyChiefId];
-    if (isNpcUnhealthy(armyChief) || armyChief.age >= 60) {
+    if (isNpcUnhealthy(armyChief) || armyChief.age >= 60 || isTermExpired(armyChief)) {
       const dec = TH26.Mind.evaluateOptions(world, modNpc, 'MILITARY_RESHUFFLE', [
         { id: 'CONSENSUS', label: 'เห็นชอบโผสภากลาโหมตามสายบังคับบัญชาอย่างลงตัว', baseScore: 46, values: { order: 1.3 }, risk: 12 },
-        { id: 'CLASH', label: 'พยายามปรับเปลี่ยนชื่อในโผกลาโหมให้สอดคล้องนโยบายรัฐบาล', baseScore: 28, values: { ideology: 1.0, autonomy: 0.9 }, drives: { power: 1.1 }, risk: 52 }
+        { id: 'CLASH', label: 'พยายามปรับเปลี่ยนชื่อในโผกลาโหมให้สอดคล้องนโยบายรัฐบาล', baseScore: 34, values: { ideology: 1.0, autonomy: 1.0 }, drives: { power: 1.1 }, reform: 0.9, boldness: 0.9, risk: 36 }
       ], rng);
       const isConsensus = dec.chosen.id === 'CONSENSUS';
       if (armyChief) {
         armyChief.retired = true;
         setFormerTitle(armyChief, 'อดีต ผบ.ทบ. (เกษียณอายุราชการ)');
       }
-      const nm = TH26.genThaiName(rng, null, usedNames);
+      const nm = TH26.genThaiName(rng, null, usedNames, 0);
       const newArmy = {
         id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_ARMY') : ('NPC_ARMY_' + dt.year + '_' + world.tick),
-        name: nm.name, gender: 'M', age: rng.int(56, 58),
+        name: nm.name, gender: nm.gender, age: rng.int(56, 58),
         alive: true, roleType: 'SECURITY', roleTitle: 'ผู้บัญชาการทหารบก (ผบ.ทบ.)',
         partyId: null, provinceId: 'BKK',
         mind: TH26.Mind.createMind(rng, isConsensus ? rng.pick(['BUREAUCRAT', 'TECHNOCRAT', 'WATCHDOG']) : rng.pick(['BUREAUCRAT', 'REFORMER', 'TECHNOCRAT'])),
@@ -354,15 +357,15 @@
         const a = sec.armyAreas[i];
         if (!a) continue;
         const cmd = world.npcById[a.commanderId];
-        if (isNpcUnhealthy(cmd) || cmd.age >= 60) {
+        if (isNpcUnhealthy(cmd) || cmd.age >= 60 || isTermExpired(cmd)) {
           if (cmd) {
             cmd.retired = true;
             setFormerTitle(cmd, `อดีตแม่ทัพ${a.name} (เกษียณ)`);
           }
-          const nm = TH26.genThaiName(rng, null, usedNames);
+          const nm = TH26.genThaiName(rng, null, usedNames, 0);
           const rep = {
             id: TH26.nextNpcId ? TH26.nextNpcId(world, `NPC_CMD_${a.id}`) : `NPC_CMD_${a.id}_${dt.year}_${world.tick}`,
-            name: nm.name, gender: 'M', age: rng.int(54, 58),
+            name: nm.name, gender: nm.gender, age: rng.int(54, 58),
             alive: true, roleType: 'SECURITY', roleTitle: `แม่ทัพ${a.name}`,
             partyId: null, provinceId: (cmd && cmd.provinceId) || areaFallbackProvince(a.id),
             mind: TH26.Mind.createMind(rng, rng.pick(['BUREAUCRAT', 'TECHNOCRAT', 'BAAN_YAI'])),

@@ -9,6 +9,7 @@
   const TH26 = (root.TH26 = root.TH26 || {});
 
   const CREDIT_RATINGS = ['AAA', 'AA+', 'AA', 'AA-', 'A+', 'A', 'A-', 'BBB+', 'BBB', 'BBB-', 'BB+'];
+  const RATING_SPREADS = [-0.62, -0.54, -0.45, -0.35, -0.24, -0.15, -0.07, 0.00, 0.36, 0.82, 1.65];
 
   const POLICY_REGIME_SPECS = {
     vatRatePct: {
@@ -80,6 +81,7 @@
   function defaultPolicyRegimes() {
     return {
       vatRatePct: 7,
+      vatShockMonthsLeft: 0,
       carbonPricing: 'NONE',
       tradeTariffMode: 'BALANCED',
       gridAccessMode: 'SINGLE_BUYER',
@@ -133,6 +135,8 @@
     Object.keys(POLICY_REGIME_SPECS).forEach((k) => {
       if (!POLICY_REGIME_SPECS[k].options.includes(pr[k])) pr[k] = def[k];
     });
+    if (typeof pr.vatShockMonthsLeft !== 'number' || !Number.isFinite(pr.vatShockMonthsLeft) || pr.vatShockMonthsLeft < 0) pr.vatShockMonthsLeft = 0;
+    else if (pr.vatShockMonthsLeft > 24) pr.vatShockMonthsLeft = 24;
     if (typeof pr.lastShiftTick !== 'number' || !Number.isFinite(pr.lastShiftTick)) pr.lastShiftTick = -999;
     else if (pr.lastShiftTick > maxTick) pr.lastShiftTick = maxTick;
     if (!pr.lastShiftByKey || typeof pr.lastShiftByKey !== 'object' || Array.isArray(pr.lastShiftByKey)) {
@@ -156,11 +160,11 @@
     if (pr.vatRatePct === 8) {
       taxReliefMonthly -= 0.045;
       growthOffset -= 0.08;
-      inflationOffset += 0.25;
+      if ((pr.vatShockMonthsLeft || 0) > 0) inflationOffset += 0.25;
     } else if (pr.vatRatePct === 10) {
       taxReliefMonthly -= 0.095;
       growthOffset -= 0.18;
-      inflationOffset += 0.55;
+      if ((pr.vatShockMonthsLeft || 0) > 0) inflationOffset += 0.55;
     }
 
     if (pr.carbonPricing === 'VOLUNTARY') {
@@ -225,11 +229,12 @@
       inflationOffset += 0.45;
     }
 
-    // Credit rating FDI feedback (BBB+ is index 7)
+    // Credit rating + foreign bond demand FDI feedback (BBB+ is index 7)
     const rIdx = CREDIT_RATINGS.indexOf(sv.creditRating);
     if (rIdx >= 0) {
       fdiOffset += (7 - rIdx) * 1.4;
     }
+    fdiOffset += (TH26.finiteNum(sv.foreignHoldingPct, 16.5) - 16.5) * 0.12;
 
     return {
       taxReliefMonthly: TH26.round4 ? TH26.round4(taxReliefMonthly) : Number(taxReliefMonthly.toFixed(4)),
@@ -252,6 +257,10 @@
     const prev = pr[key];
     pr[key] = value;
     pr.lastShiftTick = world.tick;
+    if (key === 'vatRatePct') {
+      if (value > prev) pr.vatShockMonthsLeft = 12;
+      else if (value <= 7) pr.vatShockMonthsLeft = 0;
+    }
 
     const actor = (actorId && world.npcById[actorId]) || (world.parliament && world.npcById[world.parliament.pmNpcId]) || null;
     pr.lastShiftByKey = pr.lastShiftByKey || {};
@@ -284,12 +293,53 @@
     const { sovereign: sv, policyRegimes: pr } = ensureSovereignState(world);
     const eco = world.economy;
     if (!eco) return;
+    if ((pr.vatShockMonthsLeft || 0) > 0) pr.vatShockMonthsLeft--;
 
-    // 1. Compute 10-Year Thai Sovereign Bond Yield
-    const rIdx = Math.max(0, CREDIT_RATINGS.indexOf(sv.creditRating));
-    const ratingSpread = (rIdx - 7) * 0.34; // BBB+ (7) = 0, A- (6) = -0.34, BBB (8) = +0.34, BB+ (10) = +1.02
-    const debtSpread = Math.max(0, eco.publicDebtPct - 62) * 0.055;
     const stability = (world.parliament && typeof world.parliament.govStability === 'number') ? world.parliament.govStability : 55;
+    let ratingChangeEvent = null;
+
+    // 1. Quarterly Sovereign Credit Rating Assessment FIRST (so Yield & Upgrade/Downgrade Chronicle reflect updated rating!)
+    if ((world.tick - (sv.lastRatingTick || 0)) >= 90) {
+      sv.lastRatingTick = world.tick;
+      const dev = eco.development || { infra: 55, industry: 55, education: 55, health: 60, climate: 50, fiscal: 60 };
+      const structAvg = (dev.infra + dev.industry + dev.education + dev.fiscal) / 4;
+      const transp = world.corruption ? world.corruption.transparencyIndex : 50;
+
+      // Fundamental sovereign score centered around BBB+ (score ~55)
+      const score = 56
+        + (66 - eco.publicDebtPct) * 0.85
+        + (eco.gdpGrowthPct - 2.3) * 3.8
+        + (structAvg - 56) * 0.38
+        + (transp - 50) * 0.25
+        + (stability - 55) * 0.14
+        + (pr.botMandate === 'GOV_SUBORDINATE' ? -7.5 : pr.botMandate === 'GROWTH_DUAL' ? -2.0 : 1.5)
+        + ((world.constitution && world.constitution.constitutionalDebtCeilingPct <= 65) ? 4.0 : 0);
+
+      const desiredIdx = Math.round(TH26.clamp(7 - (score - 55) / 8.5, 0, CREDIT_RATINGS.length - 1));
+      const curIdx = CREDIT_RATINGS.indexOf(sv.creditRating);
+
+      // Move max 1 notch per quarter with hysteresis to avoid flip-flop
+      if (desiredIdx < curIdx && score > (55 + (7 - curIdx + 1) * 8.5 + 2.5)) {
+        const nextR = CREDIT_RATINGS[curIdx - 1];
+        sv.creditRating = nextR;
+        sv.outlook = 'STABLE';
+        ratingChangeEvent = { type: 'UPGRADE', rating: nextR };
+      } else if (desiredIdx > curIdx && score < (55 + (7 - curIdx - 1) * 8.5 - 2.5)) {
+        const nextR = CREDIT_RATINGS[curIdx + 1];
+        sv.creditRating = nextR;
+        sv.outlook = 'NEGATIVE';
+        ratingChangeEvent = { type: 'DOWNGRADE', rating: nextR };
+      } else {
+        sv.outlook = desiredIdx < curIdx ? 'POSITIVE' : desiredIdx > curIdx ? 'NEGATIVE' : 'STABLE';
+      }
+    }
+
+    // 2. Compute 10-Year Thai Sovereign Bond Yield (with updated credit rating, inflation & auction tail)
+    const rIdx = Math.max(0, CREDIT_RATINGS.indexOf(sv.creditRating));
+    const ratingSpread = RATING_SPREADS[rIdx] !== undefined ? RATING_SPREADS[rIdx] : (rIdx - 7) * 0.34;
+    const debtSpread = Math.max(0, eco.publicDebtPct - 62) * 0.055;
+    const infSpread = Math.max(0, TH26.finiteNum(eco.inflationPct, 1.8) - 2.0) * 0.14;
+    const btcTailSpread = sv.bidToCover < 1.50 ? (1.50 - sv.bidToCover) * 0.45 : 0;
     const decreeActiveOrRecent = !!(world.defense && (world.defense.emergencyDecreeDaysLeft > 0 || (world.tick - TH26.finiteNum(world.defense.lastEmergencyDecreeTick, -999)) <= 30));
     const polRisk = (stability < 45 ? (45 - stability) * 0.025 : 0) + (world.society.activeProtests ? world.society.activeProtests.length * 0.08 : 0) + (decreeActiveOrRecent ? 0.18 : 0);
     const botCredSpread = pr.botMandate === 'GOV_SUBORDINATE' ? 0.55 : pr.botMandate === 'GROWTH_DUAL' ? 0.16 : -0.05;
@@ -307,7 +357,7 @@
     );
 
     const targetYield = TH26.clamp(
-      eco.policyRatePct + 0.92 + ratingSpread + debtSpread + polRisk + botCredSpread + brakeDiscount + globalRiskSpread,
+      eco.policyRatePct + 0.92 + ratingSpread + debtSpread + infSpread + btcTailSpread + polRisk + botCredSpread + brakeDiscount + globalRiskSpread,
       1.15, 7.85
     );
     sv.bondYield10YPct = TH26.round2(TH26.clamp(sv.bondYield10YPct * 0.65 + targetYield * 0.35 + rng.float(-0.08, 0.08), 1.10, 8.20));
@@ -324,65 +374,30 @@
     sv.yieldHistory.push({ tick: world.tick, val: sv.bondYield10YPct });
     if (sv.yieldHistory.length > 60) sv.yieldHistory.shift();
 
-    // 2. Quarterly Sovereign Credit Rating Assessment (every 90 days)
-    if ((world.tick - (sv.lastRatingTick || 0)) >= 90) {
-      sv.lastRatingTick = world.tick;
-      const dev = eco.development || { infra: 55, industry: 55, education: 55, health: 60, climate: 50, fiscal: 60 };
-      const structAvg = (dev.infra + dev.industry + dev.education + dev.fiscal) / 4;
-      const transp = world.corruption ? world.corruption.transparencyIndex : 50;
-
-      // Fundamental sovereign score centered around BBB+ (score ~55)
-      let score = 56
-        + (66 - eco.publicDebtPct) * 0.85
-        + (eco.gdpGrowthPct - 2.3) * 3.8
-        + (structAvg - 56) * 0.38
-        + (transp - 50) * 0.25
-        + (stability - 55) * 0.14
-        + (pr.botMandate === 'GOV_SUBORDINATE' ? -7.5 : pr.botMandate === 'GROWTH_DUAL' ? -2.0 : 1.5)
-        + ((world.constitution && world.constitution.constitutionalDebtCeilingPct <= 65) ? 4.0 : 0);
-
-      let desiredIdx = Math.round(TH26.clamp(7 - (score - 55) / 8.5, 2, CREDIT_RATINGS.length - 1));
-      const curIdx = CREDIT_RATINGS.indexOf(sv.creditRating);
-
-      // Move max 1 notch per quarter with hysteresis to avoid flip-flop
-      if (desiredIdx < curIdx && score > (55 + (7 - curIdx + 1) * 8.5 + 2.5)) {
-        const nextR = CREDIT_RATINGS[curIdx - 1];
-        sv.creditRating = nextR;
-        sv.outlook = 'STABLE';
-        sv.history.unshift({
-          dateTh: TH26.tickToDateObj(world.tick).th,
-          rating: nextR,
-          change: 'UPGRADE',
-          yieldPct: sv.bondYield10YPct,
-          debtPct: eco.publicDebtPct
-        });
-        if (sv.history.length > 20) sv.history.length = 20;
+    if (ratingChangeEvent) {
+      const nextR = ratingChangeEvent.rating;
+      sv.history.unshift({
+        dateTh: TH26.tickToDateObj(world.tick).th,
+        rating: nextR,
+        change: ratingChangeEvent.type,
+        yieldPct: sv.bondYield10YPct,
+        debtPct: eco.publicDebtPct
+      });
+      if (sv.history.length > 20) sv.history.length = 20;
+      if (ratingChangeEvent.type === 'UPGRADE') {
         TH26.addChronicle(
           world, 'ECONOMY',
           `ข่าวดีตลาดเงินโลก! สถาบันจัดอันดับปรับเพิ่มเครดิตไทยเป็น "${nextR}"`,
-          `วินัยการคลังและพื้นฐานเศรษฐกิจดันเรตติ้งไทยขึ้นสู่ ${nextR} ช่วยลดต้นทุนบอนด์ 10 ปีลงเหลือ ${sv.bondYield10YPct}%`,
+          `วินัยการคลังและพื้นฐานเศรษฐกิจดันเรตติ้งไทยขึ้นสู่ ${nextR} กดบอนด์ยีลด์ 10 ปีล่าสุดอยู่ที่ ${sv.bondYield10YPct}%`,
           null, 'headline', `หนี้สาธารณะ ${eco.publicDebtPct}% GDP`
         );
-      } else if (desiredIdx > curIdx && score < (55 + (7 - curIdx - 1) * 8.5 - 2.5)) {
-        const nextR = CREDIT_RATINGS[curIdx + 1];
-        sv.creditRating = nextR;
-        sv.outlook = 'NEGATIVE';
-        sv.history.unshift({
-          dateTh: TH26.tickToDateObj(world.tick).th,
-          rating: nextR,
-          change: 'DOWNGRADE',
-          yieldPct: sv.bondYield10YPct,
-          debtPct: eco.publicDebtPct
-        });
-        if (sv.history.length > 20) sv.history.length = 20;
+      } else {
         TH26.addChronicle(
           world, 'ECONOMY',
           `เตือนภัยเศรษฐกิจ! สถาบันจัดอันดับหั่นเครดิตไทยลงเหลือ "${nextR}"`,
-          `แรงกดดันหนี้สาธารณะ (${eco.publicDebtPct}%) และความเสี่ยงเชิงนโยบายฉุดเรตติ้งไทยลงสู่ ${nextR} ดันบอนด์ยีลด์ 10 ปีพุ่ง`,
+          `แรงกดดันหนี้สาธารณะ (${eco.publicDebtPct}%) และความเสี่ยงเชิงนโยบายฉุดเรตติ้งไทยลงสู่ ${nextR} ดันบอนด์ยีลด์ 10 ปีล่าสุดแตะ ${sv.bondYield10YPct}%`,
           null, 'headline', `Bid-to-Cover ประมูลพันธบัตร ${sv.bidToCover}x`
         );
-      } else {
-        sv.outlook = desiredIdx < curIdx ? 'POSITIVE' : desiredIdx > curIdx ? 'NEGATIVE' : 'STABLE';
       }
     }
 

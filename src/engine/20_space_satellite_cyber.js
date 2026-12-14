@@ -214,7 +214,7 @@
         }
         TH26.addChronicle(
           world, 'ECONOMY',
-          `ประวัติศาสตร์ไทย! เปิดใช้งาน "ท่าอวกาศยานภาคใต้ (TH_SPACEPORT_SOUTH)" อย่างเป็นทางการ`,
+          `ประวัติศาสตร์ไทย! เปิดใช้งาน "ท่าอวกาศยานไทยภาคใต้" อย่างเป็นทางการ`,
           `โครงการท่าอวกาศยานไทย (ใช้งบสะสม ${sc.spaceportSpentB} พันล.) พร้อมปล่อยดาวเทียมเชิงพาณิชย์ สร้างรายได้อวกาศ ${sc.spaceRevenueB} พันล้าน/ปี และดึงดูด FDI เทคโนโลยีขั้นสูง`,
           null, 'headline', 'เปิดประตูสู่อุตสาหกรรมอวกาศอาเซียน'
         );
@@ -238,7 +238,7 @@
         if (dec.chosen.id === 'LAUNCH') launchReconSatellite(world, rng, pm ? pm.id : null);
       } else if (sc.spaceportStatus === 'NOT_STARTED' && world.tick >= 720 && world.economy && world.economy.publicDebtPct < 74 && rng.chance(0.07)) {
         const dec = TH26.Mind.evaluateOptions(world, pm, 'SPACE_PROGRAM', [
-          { id: 'BUILD', label: 'เดินหน้าโครงการท่าอวกาศยานภาคใต้ (TH_SPACEPORT_SOUTH)', baseScore: 48, values: { glory: 0.9, prosperity: 0.9 }, risk: 24 },
+          { id: 'BUILD', label: 'เดินหน้าโครงการท่าอวกาศยานไทยภาคใต้', baseScore: 48, values: { glory: 0.9, prosperity: 0.9 }, risk: 24 },
           { id: 'DEFER', label: 'ชะลอโครงการอวกาศขนาดใหญ่ไว้ก่อน', baseScore: 46, values: { order: 0.8 }, risk: 10 }
         ], rng);
         if (dec.chosen.id === 'BUILD') startOrAdvanceSpaceport(world, rng, pm ? pm.id : null);
@@ -292,6 +292,12 @@
         }
         if (mdesCab) mdesCab.performance = TH26.round1(TH26.clamp((mdesCab.performance || 55) + 2.5, 10, 95));
         sc.cyberLog.unshift({ dateTh: TH26.tickToDateObj(world.tick).th, title: inc.title, outcome: 'สกัดกั้นสำเร็จ (+เกราะไซเบอร์)' });
+        TH26.addChronicle(
+          world, 'SECURITY',
+          `สกมช. สกัดภัยไซเบอร์สำเร็จ! ${inc.title}`,
+          `${mdesNpc ? mdesNpc.name : 'กระทรวงดีอี'} เสริมไฟร์วอลล์สกัดเหตุทันท่วงที (${dec.reasonTh}) เกราะไซเบอร์อยู่ที่ ${sc.cyberShield}/100`,
+          mdesNpc ? mdesNpc.id : null, 'minor', 'การป้องกันภัยคุกคามไซเบอร์เชิงรุก'
+        );
       } else {
         sc.cyberShield = TH26.round1(TH26.clamp(sc.cyberShield - 3.2, 20, 96));
         const shieldDamp = TH26.clamp(1.25 - sc.cyberShield / 140, 0.55, 1.15);

@@ -89,6 +89,7 @@
       pattayaMayorName: patMayor.name,
       softPowerIndex: TH26.round1(rng.float(52, 68)),
       ftRateBaht: 4.18, // Real Thailand electricity tariff anchor (THB/unit)
+      structuralFtOffset: 0,
       energyFundDebtB: TH26.round1(rng.float(85, 115)), // กองทุนน้ำมัน/ไฟฟ้า (พันล้านบาท)
       agingWorkforceStrain: TH26.round1(rng.float(34, 46)), // Rises gradually each year!
       sugarcaneBurningBanned: false,
@@ -126,30 +127,35 @@
     );
     cl.eecIndex = TH26.round1(cl.eecIndex * 0.82 + eecTarget * 0.18 + rng.float(-1.2, 1.2));
 
-    // 2. 4 Regional Crops (directly hit by regional flood/drought — NOT flat national average!)
+    // 2. 4 Regional Crops (directly hit by regional flood/drought — R2-17 includes FRUIT_EAST + Farm Revenue Index!)
     const southFloodAvg = avgProp(world, CLUSTER_PROVINCES.RUBBER_PALM, 'floodSeverity');
     const isanDroughtAvg = avgProp(world, CLUSTER_PROVINCES.SUGARCANE_BELT, 'droughtSeverity');
     const chaoFloodAvg = avgProp(world, ['AYA', 'NSN', 'CNT', 'ATG', 'SPB'], 'floodSeverity');
+    const fruitFloodAvg = avgProp(world, CLUSTER_PROVINCES.FRUIT_EAST, 'floodSeverity');
+    const fruitDroughtAvg = avgProp(world, CLUSTER_PROVINCES.FRUIT_EAST, 'droughtSeverity');
 
     cl.crops.rice.health = Math.round(TH26.clamp(cl.crops.rice.health * 0.8 + (68 - chaoFloodAvg * 0.5 - isanDroughtAvg * 0.4) * 0.2 + rng.float(-2, 2), 20, 95));
     cl.crops.rubberPalm.health = Math.round(TH26.clamp(cl.crops.rubberPalm.health * 0.8 + (66 - southFloodAvg * 0.55 + (ext.exportDemandIndex - 100) * 0.3) * 0.2 + rng.float(-2, 2), 20, 95));
     cl.crops.sugarcane.health = Math.round(TH26.clamp(cl.crops.sugarcane.health * 0.8 + (65 - isanDroughtAvg * 0.5) * 0.2 + rng.float(-2, 2), 20, 95));
-    cl.crops.fruit.health = Math.round(TH26.clamp(cl.crops.fruit.health * 0.8 + (70 + (ext.exportDemandIndex - 100) * 0.45) * 0.2 + rng.float(-2, 2), 25, 96));
+    cl.crops.fruit.health = Math.round(TH26.clamp(cl.crops.fruit.health * 0.8 + (70 - fruitFloodAvg * 0.40 - fruitDroughtAvg * 0.35 + (ext.exportDemandIndex - 100) * 0.45) * 0.2 + rng.float(-2, 2), 22, 96));
 
-    // Dynamic crop priceIdx (scarcity + export demand) -> wired to Farmer approval & Food Inflation
+    // Dynamic crop priceIdx (scarcity + export demand) -> Farm Revenue Index (yield*price) drives Farmer approval & Food Inflation
     const expBoost = (ext.exportDemandIndex - 100) * 0.35;
     let avgCropPrice = 0;
+    let revDeltaSum = 0;
     const cropKeys = ['rice', 'rubberPalm', 'sugarcane', 'fruit'];
     for (let ci = 0; ci < cropKeys.length; ci++) {
       const cr = cl.crops[cropKeys[ci]];
       const targetPx = TH26.clamp(102 + (65 - cr.health) * 0.85 + expBoost * 1.2, 62, 165);
       cr.priceIdx = TH26.round1(cr.priceIdx * 0.78 + targetPx * 0.22 + rng.float(-2.8, 2.8));
       avgCropPrice += cr.priceIdx;
+      revDeltaSum += ((cr.health / 65) * (cr.priceIdx / 100)) - 1;
     }
     avgCropPrice /= cropKeys.length;
+    const avgRevDelta = revDeltaSum / cropKeys.length;
     const farmerG = world.society && world.society.groups ? world.society.groups.find((g) => g.id === 'farmer') : null;
     if (farmerG) {
-      const cropMoodDelta = TH26.clamp((avgCropPrice - 100) * 0.045, -1.8, 1.8);
+      const cropMoodDelta = TH26.clamp(avgRevDelta * 4.5, -1.8, 1.8);
       farmerG.approval = TH26.round1(TH26.clamp(farmerG.approval + cropMoodDelta, 10, 95));
     }
     const foodInfDelta = TH26.clamp((avgCropPrice - 104) * 0.004, -0.10, 0.14);
@@ -240,6 +246,16 @@
         soeSectorOffset = gridMode === 'FULL_DEREGULATED' ? -8.5 : gridMode === 'TPA_PILOT' ? -3.5 : 0;
       } else if (s.id === 'SOE_AERO') {
         soeSectorOffset = (tourHubAvg - 100) * 0.30;
+      } else if (s.id === 'SOE_OIL') {
+        soeSectorOffset = (TH26.finiteNum(ext.oilPriceUsd, 76) - 76) * 0.42;
+      } else if (s.id === 'SOE_BANK') {
+        soeSectorOffset = (TH26.finiteNum(eco.policyRatePct, 1.75) - 1.75) * 4.2 - Math.max(0, 52 - TH26.finiteNum(eco.smeHealth, 55)) * 0.18;
+      } else if (s.id === 'SOE_RAIL') {
+        soeSectorOffset = (TH26.finiteNum(eco.development && eco.development.infra, 55) - 55) * 0.24;
+      } else if (s.id === 'SOE_WATER') {
+        const climDev = TH26.finiteNum(eco.development && eco.development.climate, 50);
+        const drIdx = world.climate ? TH26.finiteNum(world.climate.droughtIndex, 0) : 0;
+        soeSectorOffset = (climDev - 50) * 0.16 - drIdx * 0.12;
       }
       s.profitB = TH26.round1(TH26.clamp(s.profitB * 0.88 + (SOE_TEMPLATE[i].baseProfitB + macroFactor + soeSectorOffset) * 0.12 + rng.float(-1.5, 1.5), -35, 120));
       totalSoeProfitB += s.profitB;

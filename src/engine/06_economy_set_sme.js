@@ -142,6 +142,7 @@
       if (c.sensitivity === 'export') secMult += (ext.exportDemandIndex - 100) * 0.004;
       if (c.sensitivity === 'rate') secMult += (eco.policyRatePct - 2.0) * 0.025;
       if (c.sensitivity === 'tech') secMult += (dev.industry - 55) * 0.004 + (ext.fdiIndex - 100) * 0.003;
+      secMult += (TH26.finiteNum(c.profitMarginPct, 12.5) - 12.5) * 0.004;
 
       const targetPrice = TH26.clamp((c.fairPrice || c.openPrice) * macroValMult * secMult, TH26.LIMITS.TARGET_PRICE_MIN, TH26.LIMITS.TARGET_PRICE_MAX);
       // Mean-revert 1.8% per day toward fundamental fair value + event impulses + realistic daily volatility
@@ -312,7 +313,7 @@
         TH26.addChronicle(world, 'ECONOMY', `เตือนภัยเพดานหนี้ ${debtCeiling}%! รัฐบาลสั่งรัดเข็มขัดการคลัง (หนี้แตะ ${eco.publicDebtPct}%)`, `${pm ? pm.name : 'นายกฯ'} ตัดสินใจคุมรายจ่ายตาม${debtCeiling <= 65 ? 'เพดานหนี้ระดับรัฐธรรมนูญ' : 'พ.ร.บ.วินัยการเงินการคลัง'} (${dec.reasonTh}) กดดันจีดีพีและความนิยมระยะสั้น`, pm ? pm.id : null, 'major', `หนี้สาธารณะชนเพดาน ${debtCeiling}% ของ GDP`);
       } else {
         world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability - 5, 8, 96));
-        TH26.addChronicle(world, 'ECONOMY', `ศึกเพดานหนี้ 70%! รัฐบาลเดินหน้าขยายกรอบก่อหนี้ (ปัจจุบัน ${eco.publicDebtPct}%)`, `${pm ? pm.name : 'นายกฯ'} เลือกขยายกรอบวินัยการคลัง (${dec.reasonTh}) กดดันตลาดพันธบัตรและเรียกเสียงวิจารณ์จากฝ่ายค้าน`, pm ? pm.id : null, 'headline', 'หนี้สาธารณะทะลุเพดานกฎหมาย 70% ของ GDP');
+        TH26.addChronicle(world, 'ECONOMY', `ศึกเพดานหนี้ ${debtCeiling}%! รัฐบาลเดินหน้าขยายกรอบก่อหนี้ (ปัจจุบัน ${eco.publicDebtPct}%)`, `${pm ? pm.name : 'นายกฯ'} เลือกขยายกรอบวินัยการคลัง (${dec.reasonTh}) กดดันตลาดพันธบัตรและเรียกเสียงวิจารณ์จากฝ่ายค้าน`, pm ? pm.id : null, 'headline', `หนี้สาธารณะทะลุเพดานกฎหมาย ${debtCeiling}% ของ GDP`);
       }
     }
 
@@ -334,7 +335,8 @@
 
     // Fallback BoT/MPC review ONLY if Pillars module (13_pillars_judiciary_bot.js) is not loaded.
     // Otherwise 13_pillars_judiciary_bot.js is the single authoritative MPC engine (zero dual-loop conflict!).
-    if (!world.pillars && world.tick % 60 === 0) {
+    const dtEco = TH26.tickToDateObj(world.tick);
+    if (!world.pillars && dtEco.month % 2 === 0) {
       let rateDelta = 0;
       if (eco.inflationPct > 2.8 && eco.policyRatePct < 4.75) rateDelta = 0.25;
       else if ((eco.gdpGrowthPct < 2.2 || eco.inflationPct < 1.1) && eco.policyRatePct > 0.75) rateDelta = -0.25;

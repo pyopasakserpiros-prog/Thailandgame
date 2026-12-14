@@ -24,7 +24,8 @@ function check(name, cond, detail) {
 
 console.log('=== THAILAND 2026 INVARIANT CHECKS ===');
 
-const engineFiles = fs.readdirSync(ENGINE_DIR).filter((f) => f.endsWith('.js')).sort();
+const engineFiles = fs.readdirSync(ENGINE_DIR).filter((f) => f.endsWith('.js'))
+  .sort((a, b) => (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0) || a.localeCompare(b));
 const allSrcFiles = engineFiles.map((f) => path.join(ENGINE_DIR, f)).concat([path.join(ROOT, 'src', 'ui.js')]);
 
 // 1. Zero Math.random() across src/* and index.html

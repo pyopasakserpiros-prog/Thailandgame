@@ -41,6 +41,7 @@
     },
     {
       id: 'SOFT_POWER_FUND',
+      oneTime: true,
       title: 'พ.ร.บ. กองทุนส่งเสริม Soft Power อาหาร ภาพยนตร์ และเศรษฐกิจสร้างสรรค์',
       ministry: 'MCUL',
       costB: 55,
@@ -217,7 +218,31 @@
 
     const secWd = world.corruption.watchdogs.find((w) => w.id === 'SEC');
     corp.scandalPenalty += 0.032;
-    world.society.media.socialViralTemp = Math.min(96, (world.society.media.socialViralTemp || 50) + 14);
+    world.society.media.socialViralTemp = Math.min(91, (world.society.media.socialViralTemp || 50) + 12);
+    const ceo = corp.ceoId ? world.npcById[corp.ceoId] : null;
+    if (ceo && ceo.alive && ceo.mind) {
+      TH26.Mind.injectAffect(ceo, { stress: 14, mood: -18 });
+      TH26.Mind.addMemory(world, ceo, 'SCANDAL', `กระแสสังคม #แบน${corp.ticker} กดดัน ก.ล.ต. ตรวจสอบธรรมาภิบาลบริษัท`, 72, secWd ? secWd.chiefId : null, false);
+    }
+    if (!exposedCase && ceo && ceo.alive && TH26.pushAuditTrailCapped && rng.chance(0.45)) {
+      TH26.pushAuditTrailCapped(world, {
+        id: 'TRL_BAN_' + world.tick + '_' + rng.int(10, 99),
+        tick: world.tick,
+        dateTh: TH26.tickToDateObj(world.tick).th,
+        scope: 'CORP',
+        ministryId: 'MOF',
+        ministryShort: `บจ. ${corp.ticker}`,
+        ministerId: ceo.id,
+        ministerName: ceo.name,
+        partyId: null,
+        corpId: corp.id,
+        corpTicker: corp.ticker,
+        projectTitle: `กระแส #แบน${corp.ticker} ตรวจสอบธรรมาภิบาลและสัญญาของ ${corp.name}`,
+        amountM: rng.int(65, 280),
+        evidenceStrength: rng.int(44, 78),
+        exposed: false
+      });
+    }
     TH26.addChronicle(
       world, 'ECONOMY',
       `#แบน${corp.ticker} ขึ้นเทรนด์อันดับ 1! ก.ล.ต. เข้าตรวจสอบธรรมาภิบาล ${corp.name}`,

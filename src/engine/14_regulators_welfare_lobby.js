@@ -62,10 +62,12 @@
         roleTitle: r.roleTitle,
         partyId: null,
         provinceId: 'BKK',
+        civilGrade: TH26.CIVIL_SERVICE_GRADES ? Object.assign({ key: 'INDEPENDENT' }, TH26.CIVIL_SERVICE_GRADES.INDEPENDENT) : null,
         appointment: TH26.makeAppMeta(r.appointedBy, r.processTh, r.termYears, 0),
         mind: TH26.Mind.createMind(rng, rng.pick(['TECHNOCRAT', 'WATCHDOG', 'BUREAUCRAT'])),
         humanThought: `กำกับดูแล${r.focus}ให้เป็นธรรมและโปร่งใส`
       };
+      if (TH26.assignNetworkTag) TH26.assignNetworkTag(npc, rng);
       npcs.push(npc);
       npcById[npc.id] = npc;
       return {
@@ -120,6 +122,7 @@
       roleTitle: 'เลขาธิการ สปสช. (กองทุนบัตรทอง 30 บาท)',
       partyId: null,
       provinceId: 'BKK',
+      civilGrade: TH26.CIVIL_SERVICE_GRADES ? Object.assign({ key: 'S2_C10' }, TH26.CIVIL_SERVICE_GRADES.S2_C10) : null,
       appointment: TH26.makeAppMeta(
         'บอร์ด สปสช. (รมว.สาธารณสุขเป็นประธาน) คัดเลือก',
         'คัดเลือกโดยคณะกรรมการหลักประกันสุขภาพแห่งชาติ (วาระ 4 ปี)',
@@ -128,6 +131,7 @@
       mind: TH26.Mind.createMind(rng, rng.pick(['TECHNOCRAT', 'REFORMER', 'BUREAUCRAT'])),
       humanThought: 'ดูแลงบเหมาจ่ายรายหัวบัตรทอง 30 บาทและสภาพคล่องโรงพยาบาลรัฐทั่วประเทศ'
     };
+    if (TH26.assignNetworkTag) TH26.assignNetworkTag(nhsoNpc, rng);
     npcs.push(nhsoNpc);
     npcById[nhsoNpc.id] = nhsoNpc;
 
@@ -142,6 +146,7 @@
       roleTitle: 'เลขาธิการสำนักงานประกันสังคม (สปส.)',
       partyId: null,
       provinceId: 'BKK',
+      civilGrade: TH26.CIVIL_SERVICE_GRADES ? Object.assign({ key: 'S2_C10' }, TH26.CIVIL_SERVICE_GRADES.S2_C10) : null,
       appointment: TH26.makeAppMeta(
         'รมว.แรงงานเสนอ ครม. + ทำงานร่วมบอร์ด 3 ฝ่าย (รัฐ-นายจ้าง-ผู้ประกันตนเลือกตั้ง)',
         'หัวหน้าส่วนราชการสังกัด ก.แรงงาน บริหารกองทุนภายใต้บอร์ดประกันสังคมที่มาจากการเลือกตั้งผู้ประกันตน',
@@ -150,6 +155,7 @@
       mind: TH26.Mind.createMind(rng, rng.pick(['BUREAUCRAT', 'TECHNOCRAT', 'WATCHDOG'])),
       humanThought: 'บริหารกองทุนประกันสังคม 2.5 ล้านล้านบาทให้มั่นคงรับสังคมสูงวัย'
     };
+    if (TH26.assignNetworkTag) TH26.assignNetworkTag(ssoNpc, rng);
     npcs.push(ssoNpc);
     npcById[ssoNpc.id] = ssoNpc;
 
@@ -176,7 +182,7 @@
     if (!Array.isArray(rw.recentMergerRulings)) rw.recentMergerRulings = [];
     const tcct = rw.regulators.find((r) => r && r.id === 'TCCT');
     const nbtc = rw.regulators.find((r) => r && r.id === 'NBTC');
-    const reg = rng.chance(0.55) ? tcct : nbtc;
+    const reg = rng.chance(0.82) ? tcct : nbtc;
     const chief = reg ? world.npcById[reg.chiefId] : null;
     if (!chief || !chief.mind) return;
 
@@ -224,13 +230,12 @@
     const rw = world.regulatorsState;
     if (!rw || !rw.welfare) return;
     rw.welfare.lastNhsoCrunchTick = world.tick;
-    // BUG-05 & Trap #4: Genuine net liquidity drop (-14 crunch + 6 emergency central budget relief = net -8%)
-    rw.welfare.nhsoHospitalLiquidity = TH26.round1(Math.max(30, rw.welfare.nhsoHospitalLiquidity - 14));
+    // R3-18: Strictly guaranteed net -8% drop even below 36% (zero sign inversion!)
+    rw.welfare.nhsoHospitalLiquidity = TH26.round1(TH26.clamp(rw.welfare.nhsoHospitalLiquidity - 8, 22, 72));
     const eldG = world.society.groups.find((g) => g.id === 'elderly');
     const labG = world.society.groups.find((g) => g.id === 'labor');
     if (eldG) eldG.approval = TH26.round1(TH26.clamp(eldG.approval - 4, 10, 95));
     if (labG) labG.approval = TH26.round1(TH26.clamp(labG.approval - 3, 10, 95));
-    rw.welfare.nhsoHospitalLiquidity = TH26.round1(Math.min(72, rw.welfare.nhsoHospitalLiquidity + 6));
     TH26.addPublicDebtDelta(world, 0.22);
     TH26.addChronicle(
       world, 'SOCIETY',
@@ -257,11 +262,21 @@
         triggerNhsoHospitalCrunch(world);
       }
 
-      // 2. Update SSO Pension Fund (2.5T+ THB) with 4-decimal precision (fixes round2 quantization freeze!)
-      const setFactor = (eco.setIndex - 1350) * 0.0016;
-      rw.welfare.ssoReturnPct = TH26.round2(TH26.clamp(3.0 + setFactor + rng.float(-0.7, 0.8), -1.5, 8.0));
+      // 2. R3-18: Update SSO Pension Fund (2.5T+ THB) mixing Sovereign 10Y Bond Yield (65%) + SET Equity Return (35%)
+      const bondY = (world.sovereign && Number.isFinite(world.sovereign.bondYield10YPct)) ? world.sovereign.bondYield10YPct : 2.6;
+      const eqRet = 3.2 + (eco.setIndex - 1350) * 0.0018;
+      rw.welfare.ssoReturnPct = TH26.round2(TH26.clamp(bondY * 0.65 + eqRet * 0.35 + rng.float(-0.5, 0.6), -1.0, 8.0));
       const ssoMonthlyFactor = 1 + 0.0012 + (rw.welfare.ssoReturnPct / 1200) - Math.max(0, aging - 38) * 0.00016;
       rw.welfare.ssoFundTrillionThb = Math.round(TH26.clamp(rw.welfare.ssoFundTrillionThb * ssoMonthlyFactor, 1.6, 6.5) * 10000) / 10000;
+      if (rw.welfare.ssoFundTrillionThb < 1.95 && (world.tick - (rw.welfare.lastSsoWarnTick || -999)) >= 720) {
+        rw.welfare.lastSsoWarnTick = world.tick;
+        TH26.addChronicle(
+          world, 'ECONOMY',
+          `เตือนภัยกองทุนประกันสังคม! สินทรัพย์ สปส. ลดลงเหลือ ${rw.welfare.ssoFundTrillionThb.toFixed(2)} ล้านล้าน`,
+          `เลขาธิการ สปส. ${rw.welfare.ssoChiefName} เตือนแรงกดดันสังคมสูงวัยกระทบเสถียรภาพกองทุนระยะยาว`,
+          rw.welfare.ssoChiefId, 'major', 'ผู้สูงอายุรับบำนาญเพิ่มเร็วกว่าเงินสมทบและผลตอบแทนการลงทุน'
+        );
+      }
     }
 
     // 3. Occasional Merger Antitrust Review (กขค. / กสทช.)
@@ -269,10 +284,16 @@
       runMergerAntitrustReview(world, rng);
     }
 
-    // 4. JSCCIB (กกร. 3 สถาบันเอกชน) Lobby Pressure when Ft high or SME weak
+    // 4. JSCCIB (กกร. 3 สถาบันเอกชน) Lobby Pressure when Ft high or SME weak -> real SME/stability/BOT feedback
     if (Array.isArray(rw.lobbies) && rw.lobbies.length && (eco.smeHealth < 48 || (cl && cl.ftRateBaht > 4.45)) && rng.chance(0.22)) {
       const lby = rng.pick(rw.lobbies.slice(0, 3));
       if (lby) {
+        const smeG = world.society && world.society.groups && world.society.groups.find((g) => g.id === 'sme');
+        if (smeG) smeG.approval = TH26.round1(TH26.clamp(smeG.approval - 1.2, 10, 95));
+        if (world.parliament) world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability - 0.8, 8, 96));
+        if (world.pillars && world.pillars.bot) {
+          world.pillars.bot.mofTension = TH26.round1(TH26.clamp(world.pillars.bot.mofTension + 1.5, 5, 95));
+        }
         TH26.addChronicle(
           world, 'ECONOMY',
           `กกร. ออกแถลงการณ์ร่วม! ${lby.name} จี้รัฐบาลตรึงค่าไฟ Ft และออกมาตรการอุ้ม SME ด่วน`,
@@ -282,11 +303,17 @@
       }
     }
 
-    // 5. NHRC (กสม.) statement if Emergency Decree active/recent, active protests, or severe PM2.5
+    // 5. NHRC (กสม.) statement if Emergency Decree active/recent, active protests, or severe PM2.5 -> real media/stability feedback
     const decreeRecent = !!(world.defense && (world.defense.emergencyDecreeDaysLeft > 0 || (world.tick - TH26.finiteNum(world.defense.lastEmergencyDecreeTick, -999)) <= 35));
     if (Array.isArray(rw.regulators) && (decreeRecent || world.society.activeProtests.length > 0 || world.climate.peakPm25 > 115) && rng.chance(decreeRecent ? 0.55 : 0.24)) {
       const nhrc = rw.regulators.find((r) => r && r.id === 'NHRC');
       if (nhrc) {
+        if (world.society && world.society.media) {
+          world.society.media.mediaTrust = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.media.mediaTrust, 62) + 0.8, 22, 86));
+        }
+        if ((decreeRecent || world.society.activeProtests.length > 0) && world.parliament) {
+          world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability - 1.0, 8, 96));
+        }
         const reasonTag = decreeRecent ? 'การบังคับใช้ พ.ร.ก. ฉุกเฉิน 14 วัน' : (world.society.activeProtests.length > 0 ? 'การชุมนุมโดยสงบ' : 'สิทธิอากาศสะอาด PM2.5');
         TH26.addChronicle(
           world, 'SOCIETY',

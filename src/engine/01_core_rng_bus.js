@@ -6,7 +6,7 @@
   'use strict';
 
   const TH26 = (root.TH26 = root.TH26 || {});
-  TH26.VERSION = '1.0.4';
+  TH26.VERSION = '1.1.0';
   TH26.LIMITS = {
     SET_MIN: 650,
     SET_MAX: 5200,
@@ -23,7 +23,17 @@
     JPN_KOR: 'ญี่ปุ่น-เกาหลีใต้',
     EU: 'สหภาพยุโรป',
     ME: 'ตะวันออกกลาง',
-    ASEAN: 'อาเซียน'
+    ASEAN: 'อาเซียน',
+    RUS: 'รัสเซีย'
+  };
+  TH26.WATCHDOG_CHIEF_TITLES = {
+    ECT: 'ประธาน กกต.',
+    NACC: 'ประธาน ป.ป.ช.',
+    SAO: 'ผู้ว่าการ สตง.',
+    CC: 'ประธานศาลรัฐธรรมนูญ',
+    OMB: 'ประธานผู้ตรวจการแผ่นดิน',
+    SEC: 'เลขาธิการ ก.ล.ต.',
+    AMLO: 'เลขาธิการ ปปง.'
   };
   TH26.SENATE_MODE_LABELS_TH = {
     OCCUPATIONAL_20_GROUPS: 'ระบบเลือกกันเอง 20 กลุ่มอาชีพ',
@@ -80,7 +90,7 @@
 
   function safeColor(c, fallback = '#f59e0b') {
     const str = String(c || '').trim();
-    return /^#[0-9a-fA-F]{3,8}$/.test(str) ? str : fallback;
+    return /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(str) ? str : fallback;
   }
 
   function safeId(id) {

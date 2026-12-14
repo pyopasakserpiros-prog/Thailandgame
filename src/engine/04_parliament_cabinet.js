@@ -456,7 +456,7 @@
         ministryName: m.name,
         short: m.short,
         grade: m.grade,
-        partyId: chosenParty.id,
+        partyId: (minister && minister.partyId) ? minister.partyId : chosenParty.id,
         ministerId: minister ? minister.id : world.parliament.pmNpcId,
         ministerName: minister ? minister.name : 'รักษาการ',
         isPM: false,
@@ -483,21 +483,22 @@
       if (lowTrustWd) {
         const oldChief = world.npcById[lowTrustWd.chiefId];
         if (oldChief && !oldChief.retired) {
+          const wdRoleTitle = (TH26.WATCHDOG_CHIEF_TITLES && TH26.WATCHDOG_CHIEF_TITLES[lowTrustWd.id]) || `ประธาน${lowTrustWd.name}`;
           oldChief.retired = true;
-          oldChief.roleTitle = `อดีตประธาน${lowTrustWd.name} (ถูกสภาถอดถอน)`;
+          oldChief.roleTitle = `อดีต${wdRoleTitle} (ถูกสภาถอดถอน)`;
           const usedN = new Set(world.npcs.map((n) => n.name));
           const nm = TH26.genThaiName(rng, null, usedN);
           const newChief = {
             id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_WD_IMP') : ('NPC_WD_IMP_' + world.tick),
             name: nm.name, gender: nm.gender, age: rng.int(50, 62),
-            alive: true, roleType: 'WATCHDOG', roleTitle: `ประธาน${lowTrustWd.name}`,
+            alive: true, roleType: 'WATCHDOG', roleTitle: wdRoleTitle,
             partyId: null, provinceId: 'BKK',
             mind: TH26.Mind.createMind(rng, 'WATCHDOG'),
-            humanThought: `เข้ารับตำแหน่งประธาน${lowTrustWd.name}เพื่อฟื้นฟูความเชื่อมั่น`
+            humanThought: `เข้ารับตำแหน่ง${wdRoleTitle}เพื่อฟื้นฟูความเชื่อมั่น`
           };
           if (TH26.CIVIL_SERVICE_GRADES) newChief.civilGrade = Object.assign({ key: 'INDEPENDENT' }, TH26.CIVIL_SERVICE_GRADES.INDEPENDENT);
           if (TH26.assignNetworkTag) TH26.assignNetworkTag(newChief, rng);
-          if (TH26.makeAppMeta) newChief.appointment = TH26.makeAppMeta(lowTrustWd.appointedBy || 'รัฐสภาลงมติสรรหาแทนผู้ถูกถอดถอน', 'แต่งตั้งแทนประธานเดิมที่ถูกสภาถอดถอนตามกลไก Check the Watchdogs', 7, world.tick);
+          if (TH26.makeAppMeta) newChief.appointment = TH26.makeAppMeta(lowTrustWd.appointedBy || 'รัฐสภาลงมติสรรหาแทนผู้ถูกถอดถอน', 'แต่งตั้งแทนผู้ดำรงตำแหน่งเดิมที่ถูกสภาถอดถอนตามกลไก Check the Watchdogs', 7, world.tick);
           world.npcs.push(newChief);
           world.npcById[newChief.id] = newChief;
           lowTrustWd.chiefId = newChief.id;
@@ -505,7 +506,7 @@
           lowTrustWd.trust = 55;
           TH26.addChronicle(
             world, 'PARLIAMENT',
-            `รัฐสภาลงมติ 2 ใน 3 ถอดถอนประธาน${lowTrustWd.name}! แต่งตั้ง ${newChief.name} แทน`,
+            `รัฐสภาลงมติ 2 ใน 3 ถอดถอน${wdRoleTitle}! แต่งตั้ง ${newChief.name} แทน`,
             `สภาใช้กลไกถอดถอนองค์กรอิสระตามรัฐธรรมนูญฉบับแก้ไขหลังความเชื่อมั่นตกต่ำกว่าเกณฑ์`,
             newChief.id, 'headline', 'กลไก Check the Watchdogs'
           );
@@ -734,9 +735,10 @@
       if (TH26.FactionsPromises) TH26.FactionsPromises.onBillResolved(world, bill, true, false, rng);
       const tier = bill.isMoneyBill ? 'headline' : 'minor';
       const senCap = (world.constitution && typeof world.constitution.senateSeats === 'number') ? world.constitution.senateSeats : 200;
+      const senNote = senCap > 0 ? `, สว. ${senateYes}/${senCap}` : '';
       TH26.addChronicle(
         world, 'PARLIAMENT',
-        `สภาผ่าน "${bill.title}" (สส. ${yesVotes}-${noVotes}, สว. ${senateYes}/${senCap})`,
+        `สภาผ่าน "${bill.title}" (สส. ${yesVotes}-${noVotes}${senNote})`,
         `${statusTh} โดย ${pm ? pm.name : 'นายกรัฐมนตรี'} (${decisionReason}) วงเงิน ${bill.costB} พันล้านบาท`,
         pm ? pm.id : null, tier,
         `เสียงข้างมากในสภา ${yesVotes} เสียง ผ่านวาระ${bill.isMoneyBill ? 'งบประมาณแผ่นดิน' : 'กฎหมายหลัก'}`
@@ -747,7 +749,7 @@
       TH26.addChronicle(
         world, 'PARLIAMENT',
         `"${bill.title}" ไม่ผ่านสภา (${statusTh})`,
-        `คะแนน สส. ${yesVotes}-${noVotes}${housePassed ? ` สว. เห็นชอบ ${senateYes}/${senCap} เสียง` : ''} สะท้อนรอยร้าวในสภา`,
+        `คะแนน สส. ${yesVotes}-${noVotes}${housePassed && senCap > 0 ? ` สว. เห็นชอบ ${senateYes}/${senCap} เสียง` : ''} สะท้อนรอยร้าวในสภา`,
         pm ? pm.id : null, tier,
         !housePassed ? 'เสียงพรรคร่วมแตกแถวหรือไม่เพียงพอ' : 'วุฒิสภาชะลอและสภา สส. เสียงไม่พอลงมติยืนยัน'
       );
