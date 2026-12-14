@@ -27,7 +27,11 @@
         cyberShield: 58,
         infoWarfareMult: 1.04,
         cyberLog: [],
-        lastCyberTick: -999
+        lastCyberTick: -999,
+        spaceportInitiatorPmId: null,
+        spaceportOpenedPmId: null,
+        spaceportInitiatedTick: -1,
+        spaceportOpenedTick: -1
       };
     }
     const sc = world.spaceCyber;
@@ -45,6 +49,10 @@
     if (!Array.isArray(sc.cyberLog)) sc.cyberLog = [];
     else if (sc.cyberLog.some((x) => !x || typeof x !== 'object')) sc.cyberLog = sc.cyberLog.filter((x) => x && typeof x === 'object');
     if (typeof sc.lastCyberTick !== 'number' || !Number.isFinite(sc.lastCyberTick)) sc.lastCyberTick = -999;
+    if (sc.spaceportInitiatorPmId === undefined) sc.spaceportInitiatorPmId = null;
+    if (sc.spaceportOpenedPmId === undefined) sc.spaceportOpenedPmId = null;
+    if (typeof sc.spaceportInitiatedTick !== 'number' || !Number.isFinite(sc.spaceportInitiatedTick)) sc.spaceportInitiatedTick = -1;
+    if (typeof sc.spaceportOpenedTick !== 'number' || !Number.isFinite(sc.spaceportOpenedTick)) sc.spaceportOpenedTick = -1;
 
     if (!Array.isArray(world.pmHallOfFame)) world.pmHallOfFame = [];
     else if (world.pmHallOfFame.some((x) => !x || typeof x !== 'object')) world.pmHallOfFame = world.pmHallOfFame.filter((x) => x && typeof x === 'object');
@@ -88,6 +96,8 @@
     if (sc.spaceportStatus === 'NOT_STARTED') {
       sc.spaceportStatus = 'PLANNING';
       sc.spaceportProgressPct = 10;
+      sc.spaceportInitiatorPmId = (world.parliament && world.parliament.pmNpcId) || (actor ? actor.id : null);
+      sc.spaceportInitiatedTick = world.tick;
       TH26.addChronicle(
         world, 'ECONOMY',
         `อนุมัติศึกษาโครงการ "ท่าอวกาศยานไทยภาคใต้" (TH_SPACEPORT_SOUTH)`,
@@ -102,15 +112,25 @@
   function recordPmTerm(world, pmNpc, party, daysServed) {
     ensureSpaceCyberState(world);
     if (!pmNpc || daysServed < 15) return;
-    // Pick dynamic Thai epithet based on actual simulation state
+    // R3-09: Stint-scoped dynamic Thai epithets
     let epithet = 'นายกฯ รักษาสมดุลบ้านเมือง';
-    const mpDone = (world.megaprojects && Array.isArray(world.megaprojects.completed)) ? world.megaprojects.completed.length : 0;
     const sc = world.spaceCyber;
-    if (sc && sc.spaceportStatus === 'OPERATIONAL') epithet = 'นายกฯ ยุคอวกาศและท่าอวกาศยาน';
-    else if (mpDone >= 2) epithet = 'นายกฯ นักพัฒนาเมกะโปรเจกต์';
+    const stintStart = (world.parliament && typeof world.parliament.pmStintStartTick === 'number') ? world.parliament.pmStintStartTick : 0;
+    const mpDone = (world.megaprojects && Array.isArray(world.megaprojects.completed)) ? world.megaprojects.completed.length : 0;
+    const mpStart = (world.parliament && typeof world.parliament.pmStintMpStart === 'number') ? world.parliament.pmStintMpStart : 0;
+    const mpDoneInStint = Math.max(0, mpDone - mpStart);
+    const didSpaceport = !!(sc && (
+      (sc.spaceportOpenedPmId === pmNpc.id && sc.spaceportOpenedTick >= stintStart) ||
+      (sc.spaceportInitiatorPmId === pmNpc.id && sc.spaceportInitiatedTick >= stintStart)
+    ));
+    const facedM151 = !!(world.parliament && (world.parliament.activeNoConfidence || world.parliament.pmStintNoConfidence));
+    if (didSpaceport) epithet = 'นายกฯ ยุคอวกาศและท่าอวกาศยาน';
+    else if (pmNpc.disqualified) epithet = 'นายกฯ พ้นเก้าอี้ด้วยคำวินิจฉัยศาล';
+    else if (facedM151) epithet = 'นายกฯ ยุคฝ่าศึกซักฟอกเดือด';
+    else if (mpDoneInStint >= 1) epithet = 'นายกฯ นักพัฒนาเมกะโปรเจกต์';
     else if (world.sovereign && ['A-', 'A', 'A+', 'AA-', 'AA', 'AA+', 'AAA'].includes(world.sovereign.creditRating)) epithet = 'นายกฯ พยุงเครดิตเรตติ้งทองคำ';
     else if (world.economy && world.economy.publicDebtPct >= 75) epithet = 'นายกฯ ฝ่ามรสุมหนี้สาธารณะ';
-    else if (world.parliament && world.parliament.activeNoConfidence) epithet = 'นายกฯ ยุคฝ่าศึกซักฟอกเดือด';
+    else if (daysServed >= 1460) epithet = 'นายกฯ อยู่ครบวาระมั่นคง';
 
     world.pmHallOfFame.unshift({
       npcId: pmNpc.id,
@@ -135,6 +155,8 @@
       if (sc.spaceportProgressPct >= 100 && sc.spaceportStatus !== 'OPERATIONAL') {
         sc.spaceportStatus = 'OPERATIONAL';
         sc.spaceRevenueB = 24.5;
+        sc.spaceportOpenedPmId = (world.parliament && world.parliament.pmNpcId) || null;
+        sc.spaceportOpenedTick = world.tick;
         if (world.external) {
           world.external.structuralFdiOffset = TH26.round2(TH26.clamp((world.external.structuralFdiOffset || 0) + 5.0, -15, 45));
         }

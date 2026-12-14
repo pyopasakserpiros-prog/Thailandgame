@@ -6,7 +6,7 @@
   'use strict';
 
   const TH26 = (root.TH26 = root.TH26 || {});
-  TH26.VERSION = '1.0.1';
+  TH26.VERSION = '1.0.2';
   TH26.LIMITS = {
     SET_MIN: 650,
     SET_MAX: 5200,

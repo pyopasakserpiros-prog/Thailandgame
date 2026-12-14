@@ -36,6 +36,9 @@
 
   function pickLivePartyMp(world, partyId, excludeIds) {
     const excl = excludeIds || new Set();
+    const sittingIds = new Set(
+      (world.constituencies || []).filter((s) => s && s.partyId === partyId).map((s) => s.mpId)
+    );
     const mps = world.npcs.filter((n) =>
       n && n.alive && !n.retired && !n.disqualified &&
       n.partyId === partyId &&
@@ -43,12 +46,18 @@
       !excl.has(n.id)
     );
     if (mps.length) {
-      mps.sort((a, b) => ((b.mind && b.mind.traits && b.mind.traits.ambition) || 50) - ((a.mind && a.mind.traits && a.mind.traits.ambition) || 50));
+      mps.sort((a, b) => {
+        const sa = sittingIds.has(a.id) ? 1 : 0;
+        const sb = sittingIds.has(b.id) ? 1 : 0;
+        if (sa !== sb) return sb - sa;
+        return ((b.mind && b.mind.traits && b.mind.traits.ambition) || 50) - ((a.mind && a.mind.traits && a.mind.traits.ambition) || 50);
+      });
       return mps[0];
     }
     const party = world.parties.find((p) => p.id === partyId);
-    if (party && party.leaderId && world.npcById[party.leaderId] && world.npcById[party.leaderId].alive) {
-      return world.npcById[party.leaderId];
+    const pLdr = party && party.leaderId ? world.npcById[party.leaderId] : null;
+    if (pLdr && pLdr.alive && !pLdr.retired && !pLdr.disqualified && pLdr.partyId === partyId) {
+      return pLdr;
     }
     return null;
   }
@@ -64,7 +73,7 @@
       }
       if (!Array.isArray(p.factions) || p.factions.length < 2) {
         const count = p.totalSeats >= 120 ? 4 : p.totalSeats >= 75 ? 3 : 2;
-        const usedLeaders = new Set([p.leaderId]);
+        const usedLeaders = new Set([p.leaderId, world.parliament && world.parliament.pmNpcId].filter(Boolean));
         const factions = [];
         let remSeats = p.totalSeats;
         for (let k = 0; k < count; k++) {
@@ -81,7 +90,7 @@
             leaderId: ldr ? ldr.id : p.leaderId,
             leaderName: ldr ? ldr.name : 'แกนนำมุ้ง',
             seatCount,
-            quotaMinisters: p.inGovernment ? Math.max(1, Math.round(seatCount / 22)) : 0,
+            quotaMinisters: p.inGovernment ? Math.max(1, Math.round((seatCount / 16) * arch.quotaHunger)) : 0,
             actualMinisters: 0,
             satisfaction: TH26.round1(arch.loyaltyBase + (rng ? rng.float(-8, 12) : 0)),
             loyalty: TH26.round1(arch.loyaltyBase + (rng ? rng.float(-6, 10) : 0)),
@@ -93,7 +102,7 @@
         p.factions = factions;
       } else {
         // Rebalance seat counts proportionally & replace any dead/retired/disqualified/defected faction leader!
-        const usedLeaders = new Set();
+        const usedLeaders = new Set([p.leaderId, world.parliament && world.parliament.pmNpcId].filter(Boolean));
         const prevSum = p.factions.reduce((s, f) => s + Math.max(1, f.seatCount || 1), 0) || 1;
         let rem = p.totalSeats;
         for (let k = 0; k < p.factions.length; k++) {
@@ -137,7 +146,9 @@
       let remCab = totalCab;
       for (let k = 0; k < p.factions.length; k++) {
         const f = p.factions[k];
-        f.quotaMinisters = p.inGovernment ? Math.max(1, Math.round((f.seatCount || 10) / 22)) : 0;
+        const archObj = FACTION_ARCHETYPES.find((a) => a.key === f.archetype);
+        const hunger = archObj ? archObj.quotaHunger : 1.0;
+        f.quotaMinisters = p.inGovernment ? Math.max(1, Math.round(((f.seatCount || 10) / 16) * hunger)) : 0;
         if (!p.inGovernment || totalCab === 0) {
           f.actualMinisters = 0;
         } else {
@@ -352,11 +363,43 @@
     };
   }
 
-  // Trigger a Faction Revolt evaluation (autonomous monthly OR God-Sandbox trigger)
+  function pickDefectionDestination(world, party, ldr, rivals, rng) {
+    const ldrId6 = (ldr && ldr.mind && ldr.mind.ideology6) || party.ideology6 || {};
+    const keys = (TH26.Mind && TH26.Mind.IDEOLOGY_KEYS) || ['econ', 'social', 'national', 'authority', 'welfare', 'decentral'];
+    let best = rivals[0];
+    let bestScore = -1e9;
+    for (let i = 0; i < rivals.length; i++) {
+      const rp = rivals[i];
+      const rpId6 = rp.ideology6 || {};
+      let dist = 0;
+      for (let k = 0; k < keys.length; k++) {
+        const ak = keys[k];
+        dist += Math.abs((ldrId6[ak] || 0) - (rpId6[ak] || 0));
+      }
+      const ideoCloseness = 100 - (dist / (keys.length * 2));
+      const fundsScore = Math.min(30, (rp.fundsM || 0) * 0.12);
+      const govBonus = rp.inGovernment ? 14 : 0;
+      let relBonus = 0;
+      if (ldr && ldr.mind && Array.isArray(ldr.mind.relations) && rp.leaderId) {
+        const rel = ldr.mind.relations.find((r) => r && r.targetId === rp.leaderId);
+        if (rel) relBonus = (rel.trust + rel.warmth - rel.grudge * 1.4) * 0.15;
+      }
+      const sc = ideoCloseness * 0.55 + fundsScore + govBonus + relBonus + (rng ? rng.float(-8, 8) : 0);
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = rp;
+      }
+    }
+    return best;
+  }
+
+  // Trigger a Faction Revolt evaluation (autonomous monthly OR God-Sandbox trigger) — R1-11
   function evaluateFactionRevolt(world, party, faction, rng, forceMassDefect) {
     if (!world || !party || !faction) return null;
     const ldr = world.npcById[faction.leaderId] || world.npcById[party.leaderId];
     const partyLdr = world.npcById[party.leaderId];
+    const quotaGap = Math.max(0, (faction.quotaMinisters || 0) - (faction.actualMinisters || 0));
+    const grievances = faction.grievanceCount || 0;
 
     let chosenId = 'NEGOTIATE_QUOTA';
     let reasonTh = 'ต่อรองโควตาภายในพรรค';
@@ -369,7 +412,7 @@
         {
           id: 'NEGOTIATE_QUOTA',
           label: `ยื่นคำขาดต่อรองโควตารัฐมนตรีภายใน${party.name}`,
-          baseScore: 46 + faction.loyalty * 0.25,
+          baseScore: 44 + faction.loyalty * 0.20 - grievances * 7 - quotaGap * 4,
           values: { order: 0.8, prosperity: 0.7 },
           drives: { power: 0.85 },
           targetId: partyLdr ? partyLdr.id : null,
@@ -379,23 +422,23 @@
         {
           id: 'THREATEN_COBRA',
           label: 'ปล่อยข่าวกดดันสื่อ ขู่โหวตสวนเป็นงูเห่าในศึก ม.151',
-          baseScore: 38 + (50 - faction.satisfaction) * 0.55,
+          baseScore: 38 + Math.max(0, 50 - faction.satisfaction) * 0.50 + quotaGap * 4,
           values: { autonomy: 0.85, glory: 0.6 },
           drives: { power: 0.95, honor: 0.6 },
           targetId: partyLdr ? partyLdr.id : null,
           relationSign: -1,
-          risk: 28
+          risk: 26
         },
         {
           id: 'MASS_DEFECT',
           label: 'แตกหัก! พา ส.ส. ยกมุ้งย้ายสังกัดพรรคอื่น',
-          baseScore: 22 + Math.max(0, 42 - faction.loyalty) * 0.85 + (faction.grievanceCount || 0) * 8,
+          baseScore: 28 + Math.max(0, 48 - faction.loyalty) * 0.75 + grievances * 10 + quotaGap * 5 + (faction.cobraReady ? 8 : 0),
           values: { autonomy: 1.0, glory: 0.7 },
           drives: { power: 1.0, vengeance: 0.85 },
           targetId: partyLdr ? partyLdr.id : null,
           relationSign: -1,
           boldness: 1.15,
-          risk: 44
+          risk: 36
         }
       ], rng);
       chosenId = dec.chosen.id;
@@ -405,8 +448,15 @@
     faction.lastDemandTick = world.tick;
 
     if (chosenId === 'NEGOTIATE_QUOTA') {
-      faction.satisfaction = TH26.round1(TH26.clamp(faction.satisfaction + 12, 10, 95));
+      const relief = quotaGap > 0 ? 4 : 7;
+      faction.satisfaction = TH26.round1(TH26.clamp(faction.satisfaction + relief, 10, 95));
       faction.cobraReady = false;
+      if (quotaGap > 0 || !party.inGovernment) {
+        faction.grievanceCount = grievances + 1;
+      }
+      if (partyLdr && ldr && partyLdr.id !== ldr.id && grievances >= 1) {
+        TH26.Mind.updateRelation(ldr, partyLdr.id, partyLdr.name, { trust: -4, grudge: 4 });
+      }
       TH26.addChronicle(
         world, 'POLITICS',
         `${faction.name} (${party.name}) ยื่นข้อเสนอต่อรองโควตางบและเก้าอี้รัฐมนตรี`,
@@ -418,8 +468,14 @@
 
     if (chosenId === 'THREATEN_COBRA') {
       faction.cobraReady = true;
-      faction.grievanceCount = (faction.grievanceCount || 0) + 1;
-      world.society.media.viralHeat = TH26.round1(TH26.clamp((world.society.media.viralHeat || 40) + 6, 5, 100));
+      faction.grievanceCount = grievances + 1;
+      faction.loyalty = TH26.round1(TH26.clamp((faction.loyalty || 50) - 5, 10, 96));
+      if (partyLdr && ldr && partyLdr.id !== ldr.id) {
+        TH26.Mind.updateRelation(ldr, partyLdr.id, partyLdr.name, { trust: -8, grudge: 8 });
+      }
+      if (world.society && world.society.media) {
+        world.society.media.viralHeat = TH26.round1(TH26.clamp((world.society.media.viralHeat || 40) + 6, 5, 100));
+      }
       TH26.addChronicle(
         world, 'POLITICS',
         `คลื่นใต้น้ำ${party.name}! ${faction.name} ขู่โหวตสวนศึกสภาหลังพลาดโควตา ครม.`,
@@ -429,48 +485,143 @@
       return { action: 'THREATEN_COBRA', movedSeats: 0 };
     }
 
-    // MASS_DEFECT: Move 3-8 constituency MPs cleanly to a rival active party (preserving exact 400+100=500 MPs!)
+    // MASS_DEFECT: Move faction leader + 3-8 constituency MPs cleanly (preserving exact 400+100=500 MPs!)
     const rivals = world.parties.filter((rp) => rp.active && rp.id !== party.id);
     if (!rivals.length) return { action: 'NONE', movedSeats: 0 };
-    const destParty = rivals.sort((a, b) => (b.fundsM || 0) - (a.fundsM || 0))[0];
-    const partyConstSeats = world.constituencies.filter((s) => s.partyId === party.id && s.mpId !== party.leaderId && s.mpId !== world.parliament.pmNpcId);
-    const moveCount = Math.min(partyConstSeats.length > 6 ? rng.int(3, 8) : Math.max(0, partyConstSeats.length - 1), Math.max(1, faction.seatCount));
+    const destParty = pickDefectionDestination(world, party, ldr, rivals, rng);
+
+    const curCabIds = new Set((world.parliament.cabinet || []).map((c) => c && c.ministerId).filter(Boolean));
+    const allMovableSeats = world.constituencies.filter((s) => {
+      if (s.partyId !== party.id || s.mpId === party.leaderId || s.mpId === world.parliament.pmNpcId) return false;
+      const n = world.npcById[s.mpId];
+      return !!(n && n.alive && !n.retired && !n.disqualified);
+    });
+
+    const canMoveLeader = !!(ldr && ldr.alive && !ldr.retired && !ldr.disqualified &&
+      ldr.partyId === party.id && ldr.id !== party.leaderId && ldr.id !== world.parliament.pmNpcId &&
+      (ldr.roleType === 'MP' || ldr.roleType === 'LEADER' || ldr.roleType === 'CLAN_HEAD'));
+
+    const leaderSeat = canMoveLeader ? allMovableSeats.find((s) => s.mpId === ldr.id) : null;
+    const followerSeats = allMovableSeats
+      .filter((s) => !leaderSeat || s.id !== leaderSeat.id)
+      .sort((a, b) => {
+        const aCab = curCabIds.has(a.mpId) ? 1 : 0;
+        const bCab = curCabIds.has(b.mpId) ? 1 : 0;
+        if (aCab !== bCab) return aCab - bCab;
+        const aSameProv = (ldr && ldr.provinceId && a.provinceId === ldr.provinceId) ? 0 : 1;
+        const bSameProv = (ldr && ldr.provinceId && b.provinceId === ldr.provinceId) ? 0 : 1;
+        return aSameProv - bSameProv;
+      });
+    const orderedSeats = leaderSeat ? [leaderSeat].concat(followerSeats) : followerSeats;
+    const moveCount = Math.min(
+      orderedSeats.length > 6 ? rng.int(3, 8) : Math.max(0, orderedSeats.length - 1),
+      Math.max(3, faction.seatCount || 3)
+    );
+    if (moveCount <= 0) return { action: 'NONE', movedSeats: 0 };
+
+    const defectorLdr = canMoveLeader ? ldr : (orderedSeats[0] ? world.npcById[orderedSeats[0].mpId] : null);
+    const defectorName = defectorLdr ? defectorLdr.name : faction.leaderName;
+    const defectorId = defectorLdr ? defectorLdr.id : faction.leaderId;
 
     let moved = 0;
-    for (let i = 0; i < moveCount && i < partyConstSeats.length; i++) {
-      const seat = partyConstSeats[i];
+    let cabinetMinisterMoved = false;
+    for (let i = 0; i < moveCount && i < orderedSeats.length; i++) {
+      const seat = orderedSeats[i];
       seat.partyId = destParty.id;
       const mpNpc = world.npcById[seat.mpId];
       if (mpNpc) {
         mpNpc.partyId = destParty.id;
-        mpNpc.humanThought = `ย้ายพรรคยกมุ้งตาม ${faction.leaderName} สู่${destParty.name}`;
+        mpNpc.humanThought = (defectorLdr && mpNpc.id === defectorLdr.id)
+          ? `นำ${faction.name} ยกมุ้งย้ายจาก${party.name}สู่${destParty.name}`
+          : `ย้ายพรรคยกมุ้งตาม ${defectorName} สู่${destParty.name}`;
+        if (curCabIds.has(mpNpc.id)) cabinetMinisterMoved = true;
       }
       moved++;
     }
+    if (canMoveLeader && !leaderSeat) {
+      ldr.partyId = destParty.id;
+      ldr.humanThought = `นำ${faction.name} ยกมุ้งย้ายจาก${party.name}สู่${destParty.name}`;
+      if (curCabIds.has(ldr.id)) cabinetMinisterMoved = true;
+    }
 
     if (moved > 0) {
-      if (TH26.recountSeats) TH26.recountSeats(world);
-      faction.grievanceCount = 0;
-      faction.cobraReady = false;
-      faction.satisfaction = 58;
-      faction.loyalty = 55;
-      if (partyLdr && ldr && partyLdr.id !== ldr.id) {
-        TH26.Mind.updateRelation(partyLdr, ldr.id, ldr.name, { trust: -35, grudge: 35, warmth: -25 });
-        TH26.Mind.addMemory(world, partyLdr, 'BETRAYAL', `ถูก ${ldr.name} (${faction.name}) พา ส.ส. ยกมุ้ง ${moved} คนย้ายซบ${destParty.name}`, 85, ldr.id, false);
+      if (Array.isArray(party.factions)) {
+        const fIdx = party.factions.indexOf(faction);
+        if (fIdx >= 0) party.factions.splice(fIdx, 1);
       }
-      world.parliament.govStability = TH26.round1(TH26.clamp((world.parliament.govStability || 55) - 6.5, 8, 100));
+
+      if (TH26.recountSeats) TH26.recountSeats(world);
+
+      if (partyLdr && defectorLdr && partyLdr.id !== defectorLdr.id) {
+        TH26.Mind.updateRelation(partyLdr, defectorLdr.id, defectorLdr.name, { trust: -35, grudge: 35, warmth: -25 });
+        TH26.Mind.updateRelation(defectorLdr, partyLdr.id, partyLdr.name, { trust: -30, grudge: 25, warmth: -20 });
+        TH26.Mind.addMemory(world, partyLdr, 'BETRAYAL', `ถูก ${defectorLdr.name} (${faction.name}) พา ส.ส. ยกมุ้ง ${moved} คนย้ายซบ${destParty.name}`, 85, defectorLdr.id, false);
+      }
+
+      if (world.parliament && Array.isArray(world.parliament.floorCrossings)) {
+        world.parliament.floorCrossings.unshift({
+          tick: world.tick,
+          dateTh: TH26.tickToDateObj(world.tick).th,
+          mpId: defectorId,
+          mpName: `${defectorName} (ยกมุ้ง ${moved} เขต)`,
+          provinceName: 'ยกมุ้ง',
+          districtNo: 'ยกมุ้ง',
+          fromParty: party.name,
+          toParty: destParty.name
+        });
+        if (world.parliament.floorCrossings.length > 25) world.parliament.floorCrossings.length = 25;
+      }
+
+      if (party.inGovernment && !destParty.inGovernment) {
+        world.parliament.govStability = TH26.round1(TH26.clamp((world.parliament.govStability || 55) - 5.0, 8, 100));
+      } else if (party.inGovernment && destParty.inGovernment) {
+        world.parliament.govStability = TH26.round1(TH26.clamp((world.parliament.govStability || 55) - 2.5, 8, 100));
+      } else if (!party.inGovernment && destParty.inGovernment) {
+        world.parliament.govStability = TH26.round1(TH26.clamp((world.parliament.govStability || 55) + 2.0, 8, 100));
+      }
+
       TH26.addChronicle(
         world, 'POLITICS',
         `แผ่นดินไหวพรรค! ${faction.name} พา ส.ส. ยกมุ้ง ${moved} คนย้ายจาก${party.name}ซบ${destParty.name}`,
-        `${faction.leaderName} ประกาศแตกหัก (${reasonTh}) ขน ส.ส. เขต ${moved} ที่นั่งย้ายขั้วสะเทือนสมดุลเสียงในสภาทันที`,
-        faction.leaderId, 'headline', `ย้ายพรรคยกมุ้ง ${moved} ที่นั่ง`
+        `${defectorName} ประกาศแตกหัก (${reasonTh}) ขน ส.ส. เขต ${moved} ที่นั่งย้ายขั้วสะเทือนสมดุลเสียงในสภาทันที`,
+        defectorId, 'headline', `ย้ายพรรคยกมุ้ง ${moved} ที่นั่ง`
       );
-      if (TH26.allocateCabinet && party.inGovernment !== destParty.inGovernment) {
+
+      if (TH26.allocateCabinet && (cabinetMinisterMoved || party.inGovernment !== destParty.inGovernment)) {
         TH26.allocateCabinet(world, rng);
+      } else if (TH26.syncSpeakersOnly) {
+        TH26.syncSpeakersOnly(world);
       }
+
       ensurePartyFactions(world, rng);
+      if (destParty.totalSeats >= 35 && Array.isArray(destParty.factions) && defectorLdr && defectorLdr.partyId === destParty.id && defectorLdr.id !== destParty.leaderId) {
+        const alreadyLeads = destParty.factions.some((f) => f && f.leaderId === defectorLdr.id);
+        if (!alreadyLeads) {
+          if (destParty.factions.length < 5) {
+            destParty.factions.push({
+              id: `FAC_${destParty.id}_DEF_${world.tick}`,
+              name: faction.name,
+              archetype: faction.archetype || 'BAAN_YAI',
+              leaderId: defectorLdr.id,
+              leaderName: defectorLdr.name,
+              seatCount: moved,
+              quotaMinisters: 0,
+              actualMinisters: 0,
+              satisfaction: 66,
+              loyalty: 62,
+              cobraReady: false,
+              grievanceCount: 0,
+              lastDemandTick: world.tick
+            });
+          } else {
+            const targetFac = destParty.factions.find((f) => f.archetype === faction.archetype) || destParty.factions[destParty.factions.length - 1];
+            if (targetFac) targetFac.seatCount = (targetFac.seatCount || 0) + moved;
+          }
+          ensurePartyFactions(world, rng);
+        }
+      }
     }
-    return { action: 'MASS_DEFECT', movedSeats: moved, destPartyName: destParty.name };
+    return { action: 'MASS_DEFECT', movedSeats: moved, destPartyId: destParty.id, destPartyName: destParty.name, leaderId: defectorId };
   }
 
   // Monthly Cadence: Faction satisfaction/revolts, Cross-Ideology MOU backlash, and Expired Promise 1.6x penalty
@@ -533,12 +684,12 @@
         const f = p.factions[k];
         const quotaGap = Math.max(0, (f.quotaMinisters || 0) - (f.actualMinisters || 0));
         const delta = p.inGovernment
-          ? (quotaGap > 0 ? -3.2 * quotaGap : 1.4) + (world.society.overallApproval - 50) * 0.04
-          : (world.society.overallApproval < 48 ? 0.8 : -0.9);
+          ? (quotaGap > 0 ? -3.4 * quotaGap : 1.2) + (world.society.overallApproval - 52) * 0.05
+          : (world.society.overallApproval < 48 ? 0.4 : -1.15);
         f.satisfaction = TH26.round1(TH26.clamp(f.satisfaction + delta + rng.gaussian(0, 1.8), 10, 96));
-        f.loyalty = TH26.round1(TH26.clamp(f.loyalty + (f.satisfaction < 42 ? -1.8 : 0.6), 10, 96));
+        f.loyalty = TH26.round1(TH26.clamp(f.loyalty + (f.satisfaction < 44 ? -2.2 : 0.5), 10, 96));
 
-        if ((f.satisfaction < 40 || f.loyalty < 38) && (world.tick - (f.lastDemandTick || -999)) >= 180 && rng.chance(0.28)) {
+        if ((f.satisfaction < 42 || f.loyalty < 40) && (world.tick - (f.lastDemandTick || -999)) >= 150 && rng.chance(0.32)) {
           evaluateFactionRevolt(world, p, f, rng, false);
           break; // At most 1 revolt per party per month
         }

@@ -264,12 +264,19 @@
       const sp = world.pillars.speakers;
       if (sp) { if (sp.houseSpeakerId) protectedIds.add(sp.houseSpeakerId); protectedIds.add(sp.senateSpeakerId); if (sp.oppLeaderId) protectedIds.add(sp.oppLeaderId); }
       for (let i = 0; i < (world.pillars.bureaucrats || []).length; i++) protectedIds.add(world.pillars.bureaucrats[i].npcId);
-      // v0.5.2: Protect sidelined inspectors under age 60 in inspectorPool
+      // v0.5.2 + R3-07: Protect & prune sidelined inspectors under age 60 in inspectorPool
       if (Array.isArray(world.pillars.inspectorPool)) {
+        const sittingGovIds = new Set((world.provinces || []).map((pr) => pr && pr.governorId).filter(Boolean));
+        const cleanPool = [];
         for (let i = 0; i < world.pillars.inspectorPool.length; i++) {
-          const insp = world.npcById[world.pillars.inspectorPool[i]];
-          if (insp && insp.alive && !insp.retired && insp.age < 60) protectedIds.add(insp.id);
+          const id = world.pillars.inspectorPool[i];
+          const insp = world.npcById[id];
+          if (insp && insp.alive && !insp.retired && !insp.disqualified && insp.age < 60 && !sittingGovIds.has(id) && !cleanPool.includes(id)) {
+            cleanPool.push(id);
+            protectedIds.add(insp.id);
+          }
         }
+        world.pillars.inspectorPool = cleanPool.slice(0, 8);
       }
     }
     if (world.regulatorsState) {

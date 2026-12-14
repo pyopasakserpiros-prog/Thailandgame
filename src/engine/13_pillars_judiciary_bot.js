@@ -455,6 +455,152 @@
     }
   }
 
+  // Clean canonical titles for regulators & lobbies (R3-08: prevents double 'อดีต' inheritance)
+  const REG_TITLES = {
+    NBTC: 'ประธาน กสทช.',
+    ERC: 'ประธาน กกพ.',
+    TCCT: 'ประธาน กขค.',
+    NHRC: 'ประธาน กสม.'
+  };
+  const LOBBY_TITLES = {
+    TCC_CHAMBER: 'ประธานสภาหอการค้าไทย',
+    FTI: 'ประธาน ส.อ.ท.',
+    TBA: 'ประธานสมาคมธนาคารไทย',
+    CONSUMER_COUNCIL: 'ประธานสภาองค์กรของผู้บริโภค'
+  };
+
+  function isUnhealthyNpc(npc) {
+    return !npc || !npc.alive || npc.retired || npc.disqualified;
+  }
+
+  function markFormerTitle(npc, cleanTitle) {
+    if (!npc) return;
+    const curT = String(npc.roleTitle || '');
+    if (!curT.includes('อดีต')) {
+      npc.roleTitle = 'อดีต' + cleanTitle;
+    }
+  }
+
+  // R3-07: Prune inspectorPool (drop sitting governors, duplicates, dead/retired/DQ, age >= 60, cap at 8)
+  function cleanInspectorPool(world) {
+    const pil = world && world.pillars;
+    if (!pil || !Array.isArray(pil.inspectorPool)) return;
+    const sittingGovIds = new Set((world.provinces || []).map((p) => p && p.governorId).filter(Boolean));
+    const seen = new Set();
+    pil.inspectorPool = pil.inspectorPool.filter((id) => {
+      if (!id || seen.has(id) || sittingGovIds.has(id)) return false;
+      const n = world.npcById[id];
+      if (!n || !n.alive || n.retired || n.disqualified || n.age >= 60) return false;
+      seen.add(id);
+      return true;
+    }).slice(0, 8);
+  }
+
+  // R3-08: Monthly self-heal for dead/retired/DQ/missing institutional holders (0 RNG calls when all healthy!)
+  function healPillarSlots(world, rng) {
+    const pil = world && world.pillars;
+    if (!pil) return;
+    let usedNames = null;
+    const getUsedNames = () => {
+      if (!usedNames) usedNames = new Set(world.npcs.map((n) => n.name));
+      return usedNames;
+    };
+    const pm = world.npcById[world.parliament.pmNpcId];
+
+    const healSlot = (holderObj, idField, nameField, roleType, cleanTitle, gradeKey, presetPool, appointedBy, termYears, ageMin, ageMax, provinceId) => {
+      if (!holderObj) return;
+      const cur = world.npcById[holderObj[idField]];
+      if (!isUnhealthyNpc(cur)) return;
+      if (cur) {
+        cur.retired = true;
+        markFormerTitle(cur, cleanTitle);
+      }
+      const rep = createInstitutionNpc(rng, world.npcs, world.npcById, getUsedNames(), {
+        id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_HL_' + idField.toUpperCase()) : ('NPC_HL_' + idField + '_' + world.tick),
+        roleType,
+        roleTitle: cleanTitle,
+        provinceId: provinceId || 'BKK',
+        ageMin: ageMin || 50,
+        ageMax: ageMax || 57,
+        preset: rng.pick(presetPool || ['TECHNOCRAT', 'BUREAUCRAT']),
+        appointedBy: (cur && cur.appointment && cur.appointment.appointedBy) || holderObj.appointedBy || appointedBy || 'แต่งตั้งทดแทนตำแหน่งว่าง',
+        processTh: 'แต่งตั้งทดแทนตำแหน่งว่างตามกฎหมายและวาระ',
+        termYears: (cur && cur.appointment && cur.appointment.termYears) || termYears || 4,
+        startTick: world.tick,
+        thought: `สานต่อภารกิจในตำแหน่ง${cleanTitle}`
+      });
+      rep.civilGrade = Object.assign({ key: gradeKey }, CIVIL_SERVICE_GRADES[gradeKey] || CIVIL_SERVICE_GRADES.S2_C11);
+      if (pm && rep.appointment) {
+        rep.appointment.appointerNpcId = pm.id;
+        rep.appointment.appointerNpcName = pm.name;
+      }
+      holderObj[idField] = rep.id;
+      holderObj[nameField] = rep.name;
+    };
+
+    if (pil.bot) {
+      healSlot(pil.bot, 'govId', 'govName', 'BOT_REG', 'ผู้ว่าการธนาคารแห่งประเทศไทย (ธปท.)', 'INDEPENDENT', ['TECHNOCRAT', 'WATCHDOG'], 'คณะกรรมการสรรหา (รมว.คลังตั้ง) + ครม. เห็นชอบ', 5, 48, 57);
+      healSlot(pil.bot, 'chairId', 'chairName', 'BOT_REG', 'ประธานกรรมการ ธปท. (บอร์ดแบงก์ชาติ)', 'INDEPENDENT', ['TECHNOCRAT', 'BUREAUCRAT'], 'คณะกรรมการคัดเลือก + รมว.คลังเสนอ ครม.', 3, 54, 62);
+    }
+    if (pil.judiciary) {
+      healSlot(pil.judiciary, 'supremePresId', 'supremePresName', 'JUDICIARY', 'ประธานศาลฎีกา', 'JUDICIAL', ['WATCHDOG', 'TECHNOCRAT'], 'ก.ต. (คณะกรรมการตุลาการศาลยุติธรรม)', 2, 57, 63);
+      healSlot(pil.judiciary, 'adminPresId', 'adminPresName', 'JUDICIARY', 'ประธานศาลปกครองสูงสุด', 'JUDICIAL', ['WATCHDOG', 'TECHNOCRAT'], 'ก.ศป. เสนอชื่อ + วุฒิสภา (สว.) เห็นชอบ', 4, 57, 63);
+      healSlot(pil.judiciary, 'agId', 'agName', 'JUDICIARY', 'อัยการสูงสุด (อสส.)', 'JUDICIAL', ['WATCHDOG', 'BUREAUCRAT', 'TECHNOCRAT'], 'ก.อ. เสนอชื่อ + วุฒิสภาเห็นชอบ', 2, 55, 62);
+      healSlot(pil.judiciary, 'dsiId', 'dsiName', 'JUDICIARY', 'อธิบดีกรมสอบสวนคดีพิเศษ (DSI)', 'S2_C10', ['WATCHDOG', 'BUREAUCRAT'], 'รมว.ยุติธรรม เสนอชื่อ + ครม. อนุมัติ', 4, 50, 57);
+    }
+    if (pil.brass) {
+      healSlot(pil.brass, 'cdfId', 'cdfName', 'SECURITY', 'ผู้บัญชาการทหารสูงสุด (ผบ.สส.)', 'MILITARY', ['BUREAUCRAT', 'TECHNOCRAT'], 'สภากลาโหม (รมว.กลาโหม + ผบ.เหล่าทัพ)', 2, 55, 58);
+      healSlot(pil.brass, 'navyId', 'navyName', 'SECURITY', 'ผู้บัญชาการทหารเรือ (ผบ.ทร.)', 'MILITARY', ['BUREAUCRAT', 'TECHNOCRAT'], 'สภากลาโหม (รมว.กลาโหม + ผบ.เหล่าทัพ)', 2, 55, 58);
+      healSlot(pil.brass, 'airId', 'airName', 'SECURITY', 'ผู้บัญชาการทหารอากาศ (ผบ.ทอ.)', 'MILITARY', ['TECHNOCRAT', 'BUREAUCRAT'], 'สภากลาโหม (รมว.กลาโหม + ผบ.เหล่าทัพ)', 2, 55, 58);
+      healSlot(pil.brass, 'nscId', 'nscName', 'SECURITY', 'เลขาธิการสภาความมั่นคงแห่งชาติ (สมช.)', 'S2_C11', ['TECHNOCRAT', 'BUREAUCRAT'], 'นายกรัฐมนตรีเสนอชื่อ + ครม. อนุมัติ', 3, 52, 58);
+    }
+    if (Array.isArray(pil.bureaucrats)) {
+      for (let i = 0; i < pil.bureaucrats.length; i++) {
+        const b = pil.bureaucrats[i];
+        if (!b) continue;
+        healSlot(b, 'npcId', 'name', 'BUREAUCRAT', b.title, 'S2_C11', ['BUREAUCRAT', 'TECHNOCRAT', 'WATCHDOG'], b.appointedBy, 4, 53, 58);
+      }
+    }
+    if (pil.speakers && (world.parliament.senateSeats || 0) > 0) {
+      healSlot(pil.speakers, 'senateSpeakerId', 'senateSpeakerName', 'SPEAKER', 'ประธานวุฒิสภา', 'POLITICAL', ['BUREAUCRAT', 'BAAN_YAI', 'TECHNOCRAT'], 'ที่ประชุมวุฒิสภาลงมติเลือก', 5, 54, 65);
+    }
+    const watchdogs = (world.corruption && world.corruption.watchdogs) || [];
+    for (let i = 0; i < watchdogs.length; i++) {
+      const wd = watchdogs[i];
+      if (!wd) continue;
+      healSlot(wd, 'chiefId', 'chiefName', 'WATCHDOG', `ประธาน/เลขาธิการ ${wd.name}`, 'INDEPENDENT', ['WATCHDOG', 'TECHNOCRAT'], wd.appointedBy || 'คณะกรรมการสรรหา + วุฒิสภาเห็นชอบ', 7, 52, 62);
+    }
+    if (world.regulatorsState) {
+      const rw = world.regulatorsState;
+      for (let i = 0; i < (rw.regulators || []).length; i++) {
+        const rg = rw.regulators[i];
+        if (!rg) continue;
+        healSlot(rg, 'chiefId', 'chiefName', 'BOT_REG', REG_TITLES[rg.id] || `ประธาน ${rg.name}`, 'INDEPENDENT', ['TECHNOCRAT', 'WATCHDOG', 'BUREAUCRAT'], rg.appointedBy, 6, 50, 60);
+      }
+      for (let i = 0; i < (rw.lobbies || []).length; i++) {
+        const lb = rw.lobbies[i];
+        if (!lb) continue;
+        const lPreset = lb.id === 'CONSUMER_COUNCIL' ? ['REFORMER', 'TECHNOCRAT'] : ['TYCOON', 'TECHNOCRAT'];
+        healSlot(lb, 'chiefId', 'chiefName', 'TYCOON', LOBBY_TITLES[lb.id] || `ประธาน ${lb.name}`, 'POLITICAL', lPreset, lb.appointedBy || 'สมาชิกภาคเอกชนเลือกตั้ง', 2, 48, 60);
+      }
+      if (rw.welfare) {
+        healSlot(rw.welfare, 'nhsoChiefId', 'nhsoChiefName', 'BUREAUCRAT', 'เลขาธิการ สปสช. (กองทุนบัตรทอง 30 บาท)', 'S2_C10', ['TECHNOCRAT', 'BUREAUCRAT'], 'บอร์ด สปสช. สรรหา + รมว.สธ. เสนอ ครม.', 4, 50, 57);
+        healSlot(rw.welfare, 'ssoChiefId', 'ssoChiefName', 'BUREAUCRAT', 'เลขาธิการสำนักงานประกันสังคม (สปส.)', 'S2_C10', ['TECHNOCRAT', 'BUREAUCRAT'], 'ปลัด ก.แรงงาน เสนอ รมว.แรงงาน + ครม.', 4, 50, 57);
+      }
+    }
+    for (let i = 0; i < (world.provinces || []).length; i++) {
+      const pr = world.provinces[i];
+      if (!pr) continue;
+      const g = world.npcById[pr.governorId];
+      if (!isUnhealthyNpc(g)) continue;
+      if (pr.isSpecial) {
+        healSlot(pr, 'governorId', 'governorName', 'GOVERNOR', `ผู้ว่าราชการ${pr.name} (เลือกตั้ง)`, 'POLITICAL', ['REFORMER', 'TECHNOCRAT', 'BAAN_YAI'], 'ประชาชนชาวกรุงเทพมหานครเลือกตั้งโดยตรง', 4, 45, 60, pr.id);
+      } else {
+        healSlot(pr, 'governorId', 'governorName', 'GOVERNOR', `ผู้ว่าราชการจังหวัด${pr.name} (มท.)`, 'S2_C10', ['BUREAUCRAT', 'TECHNOCRAT', 'WATCHDOG'], 'ปลัด มท. เสนอ รมว.มหาดไทย นำเข้า ครม. อนุมัติ', 4, 50, 56, pr.id);
+      }
+    }
+  }
+
   // Bi-Monthly MPC (กนง.) Rate Decision & BOT vs MOF Clash! (Single Authoritative MPC Engine)
   function runBotMpcDecision(world, rng, forceClash) {
     const pil = world.pillars;
@@ -505,8 +651,8 @@
 
     if (dec.chosen.id === 'HIKE_RATE' && eco.policyRatePct < 4.75) {
       eco.policyRatePct = TH26.round2(Math.min(4.75, eco.policyRatePct + 0.25));
-      pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension + 10, 5, 95));
-      pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore + 2.5, 30, 96));
+      pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension + 8, 5, 95));
+      pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore + 2.0, 25, 96));
       if (mofNpc) TH26.Mind.updateRelation(botGov, mofNpc.id, mofNpc.name, { warmth: -6, trust: -5, grudge: 6 });
       TH26.addChronicle(
         world, 'ECONOMY',
@@ -518,6 +664,9 @@
       eco.policyRatePct = TH26.round2(Math.max(0.75, eco.policyRatePct - 0.25));
       eco.smeHealth = TH26.round1(TH26.clamp(eco.smeHealth + 2.2, 15, 95));
       pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension - 8, 5, 95));
+      if (wantCut) {
+        pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore - 2.0, 25, 96));
+      }
       if (mofNpc) TH26.Mind.updateRelation(botGov, mofNpc.id, mofNpc.name, { warmth: 6, trust: 4, grudge: -4 });
       TH26.addChronicle(
         world, 'ECONOMY',
@@ -525,10 +674,10 @@
         `ผู้ว่าฯ ธปท. ${botGov.name} มองเศรษฐกิจต้องการแรงหนุน (${dec.reasonTh}) ช่วยลดต้นทุน SME และผ่อนคลายแรงตึงเครียดกับกระทรวงการคลัง`,
         botGov.id, 'minor', `GDP โต ${eco.gdpGrowthPct}% และสุขภาพ SME อยู่ที่ ${eco.smeHealth}`
       );
-    } else if (wantCut || forceClash) {
+    } else if ((wantCut && eco.policyRatePct > 0.75 && !inflationHot) || forceClash) {
       // Classic Thailand BOT vs MOF Clash (HOLD against political pressure)!
-      pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension + 12, 5, 95));
-      pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore + 2, 30, 96));
+      pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension + 9, 5, 95));
+      pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore + 1.5, 25, 96));
       if (mofNpc) TH26.Mind.updateRelation(botGov, mofNpc.id, mofNpc.name, { warmth: -10, trust: -8, grudge: 10 });
       eco.setIndex = TH26.round1(TH26.clamp(eco.setIndex * 0.992, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
       TH26.addChronicle(
@@ -537,6 +686,9 @@
         `กนง. ห่วงเสถียรภาพการเงินระยะยาว (${dec.reasonTh}) ขณะที่ฝ่ายการเมืองต้องการให้ลดดอกเบี้ยกระตุ้นกำลังซื้อ`,
         botGov.id, 'major', `ความเห็นต่างระหว่างรัฐบาล (เร่งโต) กับ ธปท. (คุมเสถียรภาพ/หนี้ครัวเรือน)`
       );
+    } else {
+      // R3-05: Peaceful HOLD when macro conditions are balanced or rate is already at floor -> cools MOF tension
+      pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension - 4, 5, 95));
     }
   }
 
@@ -557,7 +709,7 @@
     ], rng);
 
     if (dec.chosen.id === 'FAVOR_PUBLIC') {
-      pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust + 3, 25, 95));
+      pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust + 2.5, 25, 95));
       if (corp) corp.scandalPenalty += 0.018;
       pil.judiciary.recentRulings.unshift({ dateTh: dt.th, court: 'ศาลปกครองสูงสุด', summary: `เพิกถอนสัญญาสัมปทานไม่โปร่งใสเกี่ยวข้องกับ ${corp ? corp.name : 'เอกชน'}` });
       TH26.addChronicle(
@@ -568,6 +720,7 @@
       );
     } else {
       TH26.addPublicDebtDelta(world, 0.6);
+      pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust - 1.5, 25, 95));
       pil.judiciary.recentRulings.unshift({ dateTh: dt.th, court: 'ศาลปกครองสูงสุด', summary: `ชี้ขาดรัฐผิดสัญญา ต้องชดเชยค่าเสียหายให้ ${corp ? corp.name : 'คู่สัญญา'}` });
       TH26.addChronicle(
         world, 'ECONOMY',
@@ -585,8 +738,30 @@
     if (!pil) return;
     const dt = TH26.tickToDateObj(world.tick);
 
-    // 0. Keep House Speaker & Opposition Leader fresh (zero stale/dead/opp-party speakers)
+    // 0. Keep House Speaker & Opposition Leader fresh, heal unhealthy slots, prune inspectorPool
     syncSpeakersOnly(world);
+    healPillarSlots(world, rng);
+    cleanInspectorPool(world);
+
+    // 0.5. R3-05: Context-driven monthly mean reversion (0 RNG calls) so BOT tension/independence & judicialTrust stay dynamic
+    if (pil.bot && world.economy) {
+      const eco = world.economy;
+      const botGov = world.npcById[pil.bot.govId];
+      const tensionTarget = TH26.clamp(
+        24 + (eco.gdpGrowthPct < 2.2 ? 12 : 0) + (eco.policyRatePct > 3.0 ? 8 : 0) + (eco.smeHealth < 48 ? 8 : 0),
+        12, 72
+      );
+      pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension * 0.93 + tensionTarget * 0.07, 5, 95));
+      const govInt = (botGov && botGov.mind && botGov.mind.traits) ? (botGov.mind.traits.integrity || 60) : 60;
+      const indTarget = TH26.clamp(64 + (govInt - 55) * 0.45, 42, 86);
+      pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore * 0.96 + indTarget * 0.04, 25, 96));
+    }
+    if (pil.judiciary) {
+      const tIdx = world.corruption ? TH26.finiteNum(world.corruption.transparencyIndex, 50) : 50;
+      const greyIdx = world.security ? TH26.finiteNum(world.security.greyCapitalIndex, 45) : 45;
+      const judTarget = TH26.clamp(54 + (tIdx - 48) * 0.45 - Math.max(0, greyIdx - 48) * 0.25, 32, 84);
+      pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust * 0.95 + judTarget * 0.05, 25, 95));
+    }
 
     // 1. Calendar Bi-monthly MPC decision (6 scheduled meetings/year: Feb, Apr, Jun, Aug, Oct, Dec)
     const curMonthIdx = dt.year * 12 + dt.month;
@@ -606,38 +781,207 @@
       runAdminCourtRuling(world, rng);
     }
 
-    // 3. DSI Special Economic Crime Raid or AG Prosecution Decision
-    if (pil.judiciary && rng.chance(0.16)) {
+    // 3. R3-06: DSI Special Economic Crime Raid or AG Prosecution Decision (wired to REAL trails, cases & corporations!)
+    if (pil.judiciary && rng.chance(0.18)) {
       const dsi = world.npcById[pil.judiciary.dsiId];
       const ag = world.npcById[pil.judiciary.agId];
       const actor = rng.chance(0.55) ? dsi : ag;
-      if (actor && actor.mind) {
+      if (actor && actor.alive && !actor.retired && !actor.disqualified && actor.mind) {
         const isDsi = actor.id === pil.judiciary.dsiId;
-        const dec = TH26.Mind.evaluateOptions(world, actor, isDsi ? 'DSI_SPECIAL_CASE' : 'AG_PROSECUTION', [
-          { id: 'PROSECUTE', label: 'เดินหน้าสั่งฟ้อง/อายัดทรัพย์คดีพิเศษเด็ดขาด', baseScore: 44, values: { justice: 1.5, order: 0.9 }, drives: { honor: 0.9 }, risk: 26 },
-          { id: 'STALL', label: 'สั่งสอบเพิ่มเติม/ชะลอสำนวนคดี', baseScore: 28, values: { kin: 1.0 }, drives: { security: 1.0, wealth: 0.8 }, risk: 38, corrupt: 64 }
-        ], rng);
-        if (dec.chosen.id === 'PROSECUTE') {
-          pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust + 2.5, 25, 95));
-          if (world.security) world.security.greyCapitalIndex = TH26.round1(TH26.clamp(world.security.greyCapitalIndex - 3.5, 12, 94));
-          pil.judiciary.recentRulings.unshift({ dateTh: dt.th, court: isDsi ? 'DSI' : 'อัยการสูงสุด', summary: `${actor.name} ลุยฟ้อง/ยึดทรัพย์เครือข่ายทุจริตและแชร์ลูกโซ่` });
-          TH26.addChronicle(
-            world, 'SCANDAL',
-            `${isDsi ? 'DSI บุกทลาย' : 'อัยการสูงสุดสั่งฟ้องเด็ดขาด'} เครือข่ายแชร์ลูกโซ่และฮั้วประมูลมูลค่าหลายพันล้าน!`,
-            `${actor.name} เดินหน้าดำเนินคดีไม่ไว้หน้าผู้มีอิทธิพล (${dec.reasonTh}) ลดอิทธิพลทุนเทาและเพิ่มความเชื่อมั่นกระบวนการยุติธรรม`,
-            actor.id, 'major', 'การสืบสวนคดีพิเศษและสั่งฟ้องตามกระบวนการยุติธรรม'
-          );
-        } else {
-          pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust - 4, 25, 95));
-          TH26.Mind.injectAffect(actor, { integrityScar: 5 });
-          TH26.addChronicle(
-            world, 'SCANDAL',
-            `สังคมตั้งคำถาม! ${isDsi ? 'DSI' : 'สำนักงานอัยการสูงสุด'} ชะลอสำนวนคดีใหญ่ผู้มีอิทธิพล`,
-            `เกิดกระแสวิจารณ์กระบวนการยุติธรรม (${dec.reasonTh}) กดดันความเชื่อมั่นศาลและอัยการเหลือ ${pil.judiciary.judicialTrust}/100`,
-            actor.id, 'minor', 'ความล่าช้าในการสั่งฟ้องคดีที่มีผู้มีอิทธิพลเกี่ยวข้อง'
-          );
+        const unexposedTrails = (world.corruption && Array.isArray(world.corruption.auditTrails))
+          ? world.corruption.auditTrails.filter((t) => t && !t.exposed)
+          : [];
+        const openCases = (world.corruption && Array.isArray(world.corruption.activeCases))
+          ? world.corruption.activeCases.filter((c) => c && (c.progress || 0) < 90)
+          : [];
+        const liveCorps = (world.economy && Array.isArray(world.economy.corporations))
+          ? world.economy.corporations.filter((c) => {
+            const ceo = c && world.npcById[c.ceoId];
+            return c && ceo && ceo.alive && !ceo.disqualified;
+          })
+          : [];
+
+        let mode = null;
+        let targetTrail = null;
+        let targetCase = null;
+        let targetCorp = null;
+        if (!isDsi && openCases.length > 0) {
+          mode = 'CASE';
+          targetCase = rng.pick(openCases);
+        } else if (unexposedTrails.length > 0 && ((world.corruption && world.corruption.activeCases.length) || 0) < 6) {
+          mode = 'TRAIL';
+          targetTrail = rng.pick(unexposedTrails);
+        } else if (openCases.length > 0) {
+          mode = 'CASE';
+          targetCase = rng.pick(openCases);
+        } else if (liveCorps.length > 0) {
+          mode = 'CORP';
+          targetCorp = rng.pick(liveCorps);
         }
-        if (pil.judiciary.recentRulings.length > 16) pil.judiciary.recentRulings.length = 16;
+
+        if (mode) {
+          const evStr = mode === 'TRAIL'
+            ? TH26.finiteNum(targetTrail.evidenceStrength, 60)
+            : mode === 'CASE'
+              ? TH26.finiteNum(targetCase.evidenceStrength, 60)
+              : 54;
+          const suspectId = mode === 'TRAIL'
+            ? targetTrail.ministerId
+            : mode === 'CASE'
+              ? targetCase.ministerId
+              : (targetCorp ? targetCorp.ceoId : null);
+          const targetLabel = mode === 'TRAIL'
+            ? `${targetTrail.projectTitle || 'คดีจัดซื้อรัฐ'} (${targetTrail.ministerName || 'ผู้เกี่ยวข้อง'})`
+            : mode === 'CASE'
+              ? `${targetCase.projectTitle || 'สำนวนคดีทุจริต'} (${targetCase.ministerName || 'ผู้ถูกกล่าวหา'})`
+              : `${targetCorp.name} (${targetCorp.ticker})`;
+
+          // R3-05: Dynamic corrupt weight (36 when evidence < 72, 56 when airtight) so STALL is organically reachable!
+          const dec = TH26.Mind.evaluateOptions(world, actor, isDsi ? 'DSI_SPECIAL_CASE' : 'AG_PROSECUTION', [
+            {
+              id: 'PROSECUTE',
+              label: `เดินหน้าสั่งฟ้อง/อายัดทรัพย์คดีพิเศษ: ${targetLabel}`,
+              baseScore: 42 + (evStr - 55) * 0.25,
+              values: { justice: 1.4, order: 0.9 },
+              drives: { honor: 0.9 },
+              risk: 26
+            },
+            {
+              id: 'STALL',
+              label: `สั่งสอบเพิ่มเติม/ชะลอสำนวนคดี: ${targetLabel}`,
+              baseScore: 30 + (evStr < 60 ? 12 : 0),
+              values: { kin: 0.9, order: 0.4 },
+              drives: { security: 1.1, wealth: 0.6 },
+              targetId: suspectId,
+              relationSign: 1,
+              risk: 34,
+              corrupt: evStr >= 72 ? 56 : 36
+            }
+          ], rng);
+
+          if (dec.chosen.id === 'PROSECUTE') {
+            pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust + 2.2, 25, 95));
+            if (world.security) world.security.greyCapitalIndex = TH26.round1(TH26.clamp(world.security.greyCapitalIndex - 3.0, 12, 94));
+            if (mode === 'TRAIL') {
+              targetTrail.exposed = true;
+              const ti = world.corruption.auditTrails.indexOf(targetTrail);
+              if (ti >= 0) world.corruption.auditTrails.splice(ti, 1);
+              const cab = (world.parliament.cabinet || []).find((c) => c.ministryId === targetTrail.ministryId && c.ministerId === targetTrail.ministerId);
+              if (cab && targetTrail.scope === 'MINISTRY') cab.scandalHeat = TH26.clamp(cab.scandalHeat + 35, 0, 100);
+              const caseObj = {
+                id: 'CASE_PILL_' + world.tick + '_' + rng.int(10, 99),
+                openedTick: world.tick,
+                dateTh: dt.th,
+                agencyId: targetTrail.scope === 'CORP' ? 'SEC' : (isDsi ? 'NACC' : 'AMLO'),
+                agencyName: isDsi ? 'DSI / ป.ป.ช.' : 'อัยการสูงสุด / ปปง.',
+                scope: targetTrail.scope || 'MINISTRY',
+                ministerId: targetTrail.ministerId,
+                ministerName: targetTrail.ministerName,
+                ministryShort: targetTrail.ministryShort,
+                partyId: targetTrail.partyId,
+                corpId: targetTrail.corpId,
+                corpTicker: targetTrail.corpTicker,
+                projectTitle: targetTrail.projectTitle,
+                amountM: targetTrail.amountM,
+                evidenceStrength: Math.min(95, Math.round(evStr + 12)),
+                progress: 40
+              };
+              world.corruption.activeCases.unshift(caseObj);
+              if (targetTrail.corpId) {
+                const corp = world.economy.corporations.find((c) => c.id === targetTrail.corpId);
+                if (corp) corp.scandalPenalty += 0.024;
+              }
+              if (world.bus) world.bus.emit('SCANDAL_EXPOSED', world, { caseObj, trail: targetTrail }, rng);
+            } else if (mode === 'CASE') {
+              targetCase.progress = Math.min(98, Math.round((targetCase.progress || 25) + 35));
+              targetCase.evidenceStrength = Math.min(96, Math.round(evStr + 10));
+              if (targetCase.corpId) {
+                const corp = world.economy.corporations.find((c) => c.id === targetCase.corpId);
+                if (corp) corp.scandalPenalty += 0.015;
+              }
+              const cab = (world.parliament.cabinet || []).find((c) => c.ministerId === targetCase.ministerId);
+              if (cab) cab.scandalHeat = TH26.clamp(cab.scandalHeat + 15, 0, 100);
+            } else if (mode === 'CORP' && targetCorp) {
+              const amountM = rng.int(120, 620);
+              targetCorp.scandalPenalty += 0.025;
+              const ceo = world.npcById[targetCorp.ceoId];
+              const corpTrail = {
+                id: 'TRL_CORP_' + world.tick + '_' + rng.int(10, 99),
+                tick: world.tick,
+                dateTh: dt.th,
+                scope: 'CORP',
+                ministryId: 'MOF',
+                ministryShort: `บจ. ${targetCorp.ticker}`,
+                ministerId: ceo ? ceo.id : null,
+                ministerName: ceo ? ceo.name : targetCorp.ceoName,
+                partyId: null,
+                corpId: targetCorp.id,
+                corpTicker: targetCorp.ticker,
+                projectTitle: `ตรวจพบธุรกรรมปั่นหุ้น/ตกแต่งบัญชี ${targetCorp.name} (${targetCorp.ticker})`,
+                amountM,
+                evidenceStrength: Math.round(TH26.clamp(58 + rng.int(0, 26), 50, 92)),
+                exposed: false
+              };
+              if (world.corruption.activeCases.length < 6) {
+                corpTrail.exposed = true;
+                const caseObj = {
+                  id: 'CASE_CORP_' + world.tick + '_' + rng.int(10, 99),
+                  openedTick: world.tick,
+                  dateTh: dt.th,
+                  agencyId: isDsi ? 'SEC' : 'AMLO',
+                  agencyName: isDsi ? 'DSI / ก.ล.ต.' : 'อัยการสูงสุด / ปปง.',
+                  scope: 'CORP',
+                  ministerId: corpTrail.ministerId,
+                  ministerName: corpTrail.ministerName,
+                  ministryShort: corpTrail.ministryShort,
+                  partyId: null,
+                  corpId: targetCorp.id,
+                  corpTicker: targetCorp.ticker,
+                  projectTitle: corpTrail.projectTitle,
+                  amountM,
+                  evidenceStrength: corpTrail.evidenceStrength,
+                  progress: 35
+                };
+                world.corruption.activeCases.unshift(caseObj);
+                if (world.bus) world.bus.emit('SCANDAL_EXPOSED', world, { caseObj, trail: corpTrail }, rng);
+              } else if (TH26.pushAuditTrailCapped) {
+                TH26.pushAuditTrailCapped(world, corpTrail);
+              }
+            }
+            pil.judiciary.recentRulings.unshift({
+              dateTh: dt.th,
+              court: isDsi ? 'DSI' : 'อัยการสูงสุด',
+              summary: `${actor.name} ลุยฟ้อง/เร่งสำนวนคดี ${targetLabel}`
+            });
+            TH26.addChronicle(
+              world, 'SCANDAL',
+              `${isDsi ? 'DSI บุกทลายคดีพิเศษ' : 'อัยการสูงสุดสั่งฟ้องเด็ดขาด'}: ${targetLabel}`,
+              `${actor.name} เดินหน้าดำเนินคดีตามหลักฐานจริง (${dec.reasonTh}) ลดอิทธิพลทุนเทาและยกระดับความเชื่อมั่นกระบวนการยุติธรรม`,
+              actor.id, 'major', 'การสืบสวนคดีพิเศษและสั่งฟ้องตามสำนวนจริง'
+            );
+          } else {
+            pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust - 3.8, 25, 95));
+            TH26.Mind.injectAffect(actor, { integrityScar: 4 });
+            if (mode === 'CASE' && targetCase) {
+              targetCase.progress = Math.max(10, Math.round((targetCase.progress || 25) - 22));
+              targetCase.evidenceStrength = Math.max(30, Math.round(evStr - 8));
+            } else if (mode === 'TRAIL' && targetTrail) {
+              targetTrail.evidenceStrength = Math.max(30, Math.round(evStr - 10));
+            }
+            pil.judiciary.recentRulings.unshift({
+              dateTh: dt.th,
+              court: isDsi ? 'DSI' : 'อัยการสูงสุด',
+              summary: `${actor.name} สั่งสอบเพิ่มเติม/ชะลอสำนวนคดี ${targetLabel}`
+            });
+            TH26.addChronicle(
+              world, 'SCANDAL',
+              `สังคมตั้งคำถาม! ${isDsi ? 'DSI' : 'สำนักงานอัยการสูงสุด'} ชะลอสำนวนคดี: ${targetLabel}`,
+              `เกิดกระแสวิจารณ์กระบวนการยุติธรรม (${dec.reasonTh}) กดดันความเชื่อมั่นศาลและอัยการเหลือ ${pil.judiciary.judicialTrust}/100`,
+              actor.id, 'minor', 'ความล่าช้าในการสั่งฟ้องคดีที่มีผู้มีอิทธิพลเกี่ยวข้อง'
+            );
+          }
+          if (pil.judiciary.recentRulings.length > 16) pil.judiciary.recentRulings.length = 16;
+        }
       }
     }
 
@@ -736,7 +1080,9 @@
     // A. INTERIOR MINISTRY (โผ มท. — รมว.มหาดไทย ใช้สมอง Human Core เลือกปลัด มท. ซี 11 จากผู้ว่าฯ ซี 10!)
     const psMoiObj = pil.bureaucrats.find((b) => b.key === 'psMoi');
     const curPsMoi = psMoiObj && world.npcById[psMoiObj.npcId];
-    if (psMoiObj && curPsMoi && (curPsMoi.age >= 60 || forceShowcase)) {
+    const psMoiUnhealthy = isUnhealthyNpc(curPsMoi);
+    const psMoiExpired = !!(curPsMoi && curPsMoi.appointment && curPsMoi.appointment.termEndTick > 0 && world.tick >= curPsMoi.appointment.termEndTick);
+    if (psMoiObj && (psMoiUnhealthy || curPsMoi.age >= 60 || psMoiExpired || forceShowcase)) {
       const govPool = world.provinces
         .filter((pr) => {
           if (pr.isSpecial) return false;
@@ -744,7 +1090,7 @@
           return g && g.alive && !g.retired && !g.disqualified && g.age < 59;
         })
         .map((pr) => ({ pr, npc: world.npcById[pr.governorId] }));
-      if (govPool.length >= 2) {
+      if (govPool.length >= 1) {
         const meritCand = govPool.slice().sort((a, b) =>
           (TH26.Mind.deriveFacets(b.npc).competence + (b.npc.mind.traits.integrity || 50)) -
           (TH26.Mind.deriveFacets(a.npc).competence + (a.npc.mind.traits.integrity || 50))
@@ -763,8 +1109,10 @@
         const chosen = res.isMerit ? meritCand : loyalCand;
         const snubbed = res.isMerit ? null : meritCand;
 
-        curPsMoi.retired = true;
-        curPsMoi.roleTitle = 'อดีตปลัดกระทรวงมหาดไทย';
+        if (curPsMoi) {
+          curPsMoi.retired = true;
+          markFormerTitle(curPsMoi, 'ปลัดกระทรวงมหาดไทย');
+        }
         chosen.npc.roleType = 'BUREAUCRAT';
         chosen.npc.roleTitle = 'ปลัดกระทรวงมหาดไทย';
         chosen.npc.provinceId = 'BKK';
@@ -820,14 +1168,31 @@
             moiMin ? moiMin.id : chosen.npc.id, 'major', 'ฝ่ายการเมืองแทรกแซงโผแต่งตั้งข้าราชการประจำระดับสูง (S2/ซี 11)'
           );
         }
+      } else {
+        // Fallback when no governor < 59 exists in pool: promote directly
+        if (curPsMoi) {
+          curPsMoi.retired = true;
+          markFormerTitle(curPsMoi, 'ปลัดกระทรวงมหาดไทย');
+        }
+        const repPs = createInstitutionNpc(rng, world.npcs, world.npcById, usedNames, {
+          id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_PSMOI') : ('NPC_PSMOI_' + world.tick),
+          roleType: 'BUREAUCRAT', roleTitle: 'ปลัดกระทรวงมหาดไทย',
+          ageMin: 52, ageMax: 57, preset: rng.pick(['BUREAUCRAT', 'TECHNOCRAT']),
+          appointedBy: 'รมว.มหาดไทย เสนอ ครม. อนุมัติ',
+          processTh: 'แต่งตั้งจากรองปลัด มท. ตามอาวุโสและวาระ', termYears: 4, startTick: world.tick,
+          thought: 'กำกับดูแลผู้ว่าราชการจังหวัด 76 จังหวัดทั่วประเทศ'
+        });
+        repPs.civilGrade = Object.assign({ key: 'S2_C11' }, CIVIL_SERVICE_GRADES.S2_C11);
+        psMoiObj.npcId = repPs.id;
+        psMoiObj.name = repPs.name;
       }
     }
 
-    // B. ANNUAL GOVERNOR (S2/C10) RETIREMENTS -> NEW-13: Only invoke Human Core when >= 1 governor retires!
+    // B. ANNUAL GOVERNOR (S2/C10) RETIREMENTS -> NEW-13: Only invoke Human Core when >= 1 governor retires or is unhealthy!
     const retiringGovProvs = world.provinces.filter((pr) => {
       if (pr.isSpecial) return false;
       const g = world.npcById[pr.governorId];
-      return g && g.alive && !g.retired && g.age >= 60;
+      return isUnhealthyNpc(g) || g.age >= 60;
     });
     let govPromoted = 0;
     let govRes = null;
@@ -841,9 +1206,11 @@
     for (let i = 0; i < retiringGovProvs.length; i++) {
       const pr = retiringGovProvs[i];
       const g = world.npcById[pr.governorId];
-      if (g && g.age >= 60) {
-        g.retired = true;
-        g.roleTitle = `อดีตผู้ว่าราชการจังหวัด${pr.name}`;
+      if (isUnhealthyNpc(g) || g.age >= 60) {
+        if (g) {
+          g.retired = true;
+          markFormerTitle(g, `ผู้ว่าราชการจังหวัด${pr.name}`);
+        }
         const rep = createInstitutionNpc(rng, world.npcs, world.npcById, usedNames, {
           id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_GOV_' + pr.id) : ('NPC_GOV_' + pr.id + '_' + world.tick),
           roleType: 'GOVERNOR',
@@ -876,18 +1243,21 @@
 
     // C. OTHER TOP BUREAUCRATS, BOT GOVERNOR, DSI & SENATE-CONFIRMED POSTS (all driven by real appointer's Human Core!)
     const replaceWithHumanCore = (holderObj, idField, nameField, maxAge, roleType, roleTitle, gradeKey, appointer, domain, forceThis) => {
+      if (!holderObj) return;
       const cur = world.npcById[holderObj[idField]];
-      if (!cur) return;
-      const expired = cur.appointment && cur.appointment.termEndTick > 0 && world.tick >= cur.appointment.termEndTick;
-      if (cur.age < maxAge && !expired && !forceThis) return;
+      const unhealthy = isUnhealthyNpc(cur);
+      const expired = !!(cur && cur.appointment && cur.appointment.termEndTick > 0 && world.tick >= cur.appointment.termEndTick);
+      if (!unhealthy && cur.age < maxAge && !expired && !forceThis) return;
 
       const r = decideAppointmentStyle(
         appointer, domain,
         `แต่งตั้ง${roleTitle}สายมืออาชีพ/อิสระตามระบบคุณธรรม`,
         `แต่งตั้ง${roleTitle}สายใกล้ชิดที่ตอบสนองนโยบายได้ง่าย`
       );
-      cur.retired = true;
-      cur.roleTitle = 'อดีต' + roleTitle;
+      if (cur) {
+        cur.retired = true;
+        markFormerTitle(cur, roleTitle);
+      }
       const rep = createInstitutionNpc(rng, world.npcs, world.npcById, usedNames, {
         id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_' + idField.toUpperCase()) : (idField + '_' + world.tick),
         roleType, roleTitle,
@@ -897,9 +1267,9 @@
           : (roleType === 'SECURITY')
             ? (r.isMerit ? rng.pick(['BUREAUCRAT', 'TECHNOCRAT', 'WATCHDOG']) : rng.pick(['BUREAUCRAT', 'BAAN_YAI']))
             : (r.isMerit ? rng.pick(['TECHNOCRAT', 'WATCHDOG']) : rng.pick(['BAAN_YAI', 'BUREAUCRAT', 'TYCOON'])),
-        appointedBy: cur.appointment ? cur.appointment.appointedBy : 'แต่งตั้งตามวาระ',
+        appointedBy: (cur && cur.appointment && cur.appointment.appointedBy) || holderObj.appointedBy || 'แต่งตั้งตามวาระ',
         processTh: `แต่งตั้งโดย ${appointer ? appointer.name : 'ผู้มีอำนาจ'} (${r.reasonTh})`,
-        termYears: cur.appointment ? cur.appointment.termYears : 4,
+        termYears: (cur && cur.appointment && cur.appointment.termYears) || 4,
         startTick: world.tick,
         thought: `สานต่องานในตำแหน่ง${roleTitle}`
       });
@@ -927,6 +1297,8 @@
           `${appointer ? appointer.name : 'ผู้มีอำนาจ'} เคาะรายชื่อ (${r.reasonTh}) ความเชื่อมั่นตุลาการ/อัยการอยู่ที่ ${pil.judiciary.judicialTrust}/100`,
           appointer ? appointer.id : rep.id, 'minor', `การแต่งตั้ง${roleTitle}ตามวาระโดยผู้มีอำนาจ`
         );
+      } else if (idField === 'chiefId' && typeof holderObj.trust === 'number') {
+        holderObj.trust = TH26.round1(TH26.clamp(holderObj.trust + (r.isMerit ? 6 : -8), 18, 92));
       }
     };
 
@@ -948,15 +1320,15 @@
       replaceWithHumanCore(b, 'npcId', 'name', 60, 'BUREAUCRAT', b.title, 'S2_C11', appointer, 'APPOINT_' + b.key.toUpperCase(), false);
     }
 
-    // D. UNIFIED TERM-ROTATION (v0.5.2): 7 Independent Watchdogs + Regulators + Lobbies + NHSO/SSO
+    // D. UNIFIED TERM-ROTATION (v0.5.2 + R3-08): 7 Independent Watchdogs + Regulators + Lobbies + NHSO/SSO
     let rotatedInst = 0;
     const watchdogs = (world.corruption && world.corruption.watchdogs) || [];
     for (let i = 0; i < watchdogs.length; i++) {
       const wd = watchdogs[i];
+      if (!wd) continue;
       const cur = world.npcById[wd.chiefId];
-      if (!cur) continue;
-      const expired = cur.appointment && cur.appointment.termEndTick > 0 && world.tick >= cur.appointment.termEndTick;
-      if (cur.age >= 70 || expired) {
+      const expired = !!(cur && cur.appointment && cur.appointment.termEndTick > 0 && world.tick >= cur.appointment.termEndTick);
+      if (isUnhealthyNpc(cur) || cur.age >= 70 || expired) {
         replaceWithHumanCore(wd, 'chiefId', 'chiefName', 70, 'WATCHDOG', `ประธาน/เลขาธิการ ${wd.name}`, 'INDEPENDENT', senSpk || pm, 'ROTATE_WD_' + wd.id, true);
         rotatedInst++;
       }
@@ -965,26 +1337,28 @@
       const rw = world.regulatorsState;
       for (let i = 0; i < (rw.regulators || []).length; i++) {
         const rg = rw.regulators[i];
+        if (!rg) continue;
         const cur = world.npcById[rg.chiefId];
-        if (!cur) continue;
-        const expired = cur.appointment && cur.appointment.termEndTick > 0 && world.tick >= cur.appointment.termEndTick;
-        if (cur.age >= 65 || expired) {
-          replaceWithHumanCore(rg, 'chiefId', 'chiefName', 65, 'BOT_REG', cur.roleTitle || `ประธาน ${rg.name}`, 'INDEPENDENT', senSpk || pm, 'ROTATE_REG_' + rg.id, true);
+        const expired = !!(cur && cur.appointment && cur.appointment.termEndTick > 0 && world.tick >= cur.appointment.termEndTick);
+        if (isUnhealthyNpc(cur) || cur.age >= 65 || expired) {
+          replaceWithHumanCore(rg, 'chiefId', 'chiefName', 65, 'BOT_REG', REG_TITLES[rg.id] || `ประธาน ${rg.name}`, 'INDEPENDENT', senSpk || pm, 'ROTATE_REG_' + rg.id, true);
           rotatedInst++;
         }
       }
       for (let i = 0; i < (rw.lobbies || []).length; i++) {
         const lb = rw.lobbies[i];
+        if (!lb) continue;
         const cur = world.npcById[lb.chiefId];
-        if (!cur) continue;
-        const expired = cur.appointment && cur.appointment.termEndTick > 0 && world.tick >= cur.appointment.termEndTick;
-        if (cur.age >= 68 || expired) {
-          cur.retired = true;
-          const oldTitle = cur.roleTitle || `ประธาน ${lb.name}`;
-          cur.roleTitle = 'อดีต' + oldTitle;
+        const expired = !!(cur && cur.appointment && cur.appointment.termEndTick > 0 && world.tick >= cur.appointment.termEndTick);
+        if (isUnhealthyNpc(cur) || cur.age >= 68 || expired) {
+          const cleanTitle = LOBBY_TITLES[lb.id] || `ประธาน ${lb.name}`;
+          if (cur) {
+            cur.retired = true;
+            markFormerTitle(cur, cleanTitle);
+          }
           const rep = createInstitutionNpc(rng, world.npcs, world.npcById, usedNames, {
             id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_LBY_' + lb.id) : ('NPC_LBY_' + lb.id + '_' + world.tick),
-            roleType: 'TYCOON', roleTitle: oldTitle,
+            roleType: 'TYCOON', roleTitle: cleanTitle,
             ageMin: 48, ageMax: 60,
             preset: lb.id === 'CONSUMER_COUNCIL' ? 'REFORMER' : rng.pick(['TYCOON', 'TECHNOCRAT']),
             appointedBy: lb.appointedBy || 'สมาชิกภาคเอกชนเลือกตั้ง',
@@ -999,13 +1373,13 @@
       }
       if (rw.welfare) {
         const nhsoCur = world.npcById[rw.welfare.nhsoChiefId];
-        if (nhsoCur && (nhsoCur.age >= 60 || (nhsoCur.appointment && world.tick >= nhsoCur.appointment.termEndTick))) {
-          replaceWithHumanCore(rw.welfare, 'nhsoChiefId', 'nhsoChiefName', 60, 'BUREAUCRAT', 'เลขาธิการ สปสช. (กองทุนบัตรทอง 30 บาท)', 'S2_C11', pm, 'ROTATE_NHSO', true);
+        if (isUnhealthyNpc(nhsoCur) || nhsoCur.age >= 60 || (nhsoCur.appointment && nhsoCur.appointment.termEndTick > 0 && world.tick >= nhsoCur.appointment.termEndTick)) {
+          replaceWithHumanCore(rw.welfare, 'nhsoChiefId', 'nhsoChiefName', 60, 'BUREAUCRAT', 'เลขาธิการ สปสช. (กองทุนบัตรทอง 30 บาท)', 'S2_C10', pm, 'ROTATE_NHSO', true);
           rotatedInst++;
         }
         const ssoCur = world.npcById[rw.welfare.ssoChiefId];
-        if (ssoCur && (ssoCur.age >= 60 || (ssoCur.appointment && world.tick >= ssoCur.appointment.termEndTick))) {
-          replaceWithHumanCore(rw.welfare, 'ssoChiefId', 'ssoChiefName', 60, 'BUREAUCRAT', 'เลขาธิการสำนักงานประกันสังคม (สปส.)', 'S2_C11', pm, 'ROTATE_SSO', true);
+        if (isUnhealthyNpc(ssoCur) || ssoCur.age >= 60 || (ssoCur.appointment && ssoCur.appointment.termEndTick > 0 && world.tick >= ssoCur.appointment.termEndTick)) {
+          replaceWithHumanCore(rw.welfare, 'ssoChiefId', 'ssoChiefName', 60, 'BUREAUCRAT', 'เลขาธิการสำนักงานประกันสังคม (สปส.)', 'S2_C10', pm, 'ROTATE_SSO', true);
           rotatedInst++;
         }
       }
@@ -1019,13 +1393,8 @@
       );
     }
 
-    // E. Maintain inspectorPool (drop retired/dead/age>=60, cap at 8)
-    if (Array.isArray(pil.inspectorPool)) {
-      pil.inspectorPool = pil.inspectorPool.filter((id) => {
-        const n = world.npcById[id];
-        return n && n.alive && !n.retired && n.age < 60;
-      }).slice(0, 8);
-    }
+    // E. R3-07: Maintain inspectorPool (drop sitting govs/duplicates/retired/dead/DQ/age>=60, cap at 8)
+    cleanInspectorPool(world);
   }
 
   TH26.CIVIL_SERVICE_GRADES = CIVIL_SERVICE_GRADES;
@@ -1206,11 +1575,16 @@
     }
 
     if (courtRevokes) {
-      // COURT REVOKES UNFAIR TRANSFER! Restore original Governor!
+      // COURT REVOKES UNFAIR TRANSFER! Restore original Governor & swap inspectorPool (R3-07)!
       pr.governorId = gov.id;
       pr.governorName = gov.name;
       gov.roleTitle = `ผู้ว่าราชการจังหวัด${pr.name} (มท.)`;
       replacement.roleTitle = 'ผู้ตรวจราชการกระทรวงมหาดไทย (คืนตำแหน่งเดิม)';
+      pil.inspectorPool = (pil.inspectorPool || []).filter((id) => id !== gov.id);
+      if (replacement.alive && !replacement.retired && !replacement.disqualified && replacement.age < 60 && !pil.inspectorPool.includes(replacement.id)) {
+        pil.inspectorPool.unshift(replacement.id);
+        if (pil.inspectorPool.length > 8) pil.inspectorPool.length = 8;
+      }
       pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust + 4, 25, 95));
       world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability - 5, 8, 96));
       pil.judiciary.recentRulings.unshift({
@@ -1225,7 +1599,10 @@
         isNeat ? 'คำสั่งย้ายถูกตรวจสอบพบเหตุผลไม่สอดคล้องข้อเท็จจริง' : 'คำสั่งย้ายฟ้าผ่าเข้ากรุไม่ชอบด้วยหลักเกณฑ์ พ.ร.บ. ระเบียบข้าราชการพลเรือน'
       );
     } else {
-      // Court upholds transfer (because it was legally neat under ก.พ. lateral transfer rules!)
+      // Court upholds transfer (R3-05: upholding a blatant purge costs judicial trust!)
+      if (!isNeat) {
+        pil.judiciary.judicialTrust = TH26.round1(TH26.clamp(pil.judiciary.judicialTrust - 2.5, 25, 95));
+      }
       pil.judiciary.recentRulings.unshift({
         dateTh: dt.th, court: 'ศาลปกครองสูงสุด',
         summary: `ยกฟ้องคดีย้าย ${gov.name} พ้นผู้ว่าฯ ${pr.name} — ชี้เป็นการย้ายในระดับ ซี 10 เท่าเดิมโดยชอบตามเกณฑ์ ก.พ.`

@@ -123,11 +123,33 @@
       TH26.addPublicDebtDelta(world, (arm.costB * 0.25 / gdpB) * 100);
     }
 
-    // Watchdog commission check if decider has low effective integrity
+    // R3-06: Watchdog commission check + real auditTrail creation for flagged arms procurement
     const effInt = decider && TH26.Mind ? TH26.Mind.deriveFacets(decider).effectiveIntegrity : 65;
-    const flagged = effInt < 45 && rng && rng.chance(0.35);
+    const flagChance = effInt < 45 ? 0.50 : effInt < 58 ? 0.24 : effInt < 68 ? 0.08 : 0;
+    const flagged = !!(rng && flagChance > 0 && rng.chance(flagChance));
     if (flagged && world.corruption) {
-      world.corruption.transparencyIndex = TH26.round1(TH26.clamp(world.corruption.transparencyIndex - 1.5, 15, 92));
+      world.corruption.transparencyIndex = TH26.round1(TH26.clamp(world.corruption.transparencyIndex - 1.5, 15, 88));
+      if (decider && TH26.pushAuditTrailCapped) {
+        const skimM = Math.max(40, Math.round(arm.costB * 1000 * rng.float(0.015, 0.045)));
+        const isModMin = !!(modNpc && decider.id === modNpc.id);
+        TH26.pushAuditTrailCapped(world, {
+          id: 'TRL_ARM_' + world.tick + '_' + rng.int(10, 99),
+          tick: world.tick,
+          dateTh: TH26.tickToDateObj(world.tick).th,
+          scope: isModMin ? 'MINISTRY' : 'SECURITY',
+          ministryId: 'MOD',
+          ministryShort: isModMin ? 'กลาโหม' : 'จัดซื้ออาวุธ (กห.)',
+          ministerId: decider.id,
+          ministerName: decider.name,
+          partyId: decider.partyId || null,
+          corpId: null,
+          corpTicker: null,
+          projectTitle: `สัญญาจัดหา${arm.name} (${arm.vendorBloc})`,
+          amountM: skimM,
+          evidenceStrength: Math.round(TH26.clamp(52 + (65 - effInt) * 0.45 + rng.int(0, 20), 42, 92)),
+          exposed: false
+        });
+      }
     }
 
     df.procurementLog.unshift({

@@ -154,6 +154,27 @@
     world.corruption.transparencyIndex = TH26.round1(TH26.clamp(
       world.corruption.transparencyIndex + (54 - world.corruption.transparencyIndex) * 0.008, 15, 88
     ));
+    // R3-04: Weekly organic trust drift across all 7 watchdogs (unlocks Check the Watchdogs)
+    if (Array.isArray(world.corruption.watchdogs)) {
+      const tIdx = world.corruption.transparencyIndex;
+      const fakeHeat = (world.society && world.society.media && world.society.media.fakeNewsHeat) || 25;
+      const activeList = world.corruption.activeCases || [];
+      for (let wi = 0; wi < world.corruption.watchdogs.length; wi++) {
+        const wd = world.corruption.watchdogs[wi];
+        if (!wd) continue;
+        const ch = world.npcById[wd.chiefId];
+        const effInt = (ch && ch.mind) ? TH26.Mind.deriveFacets(ch).effectiveIntegrity : 60;
+        const scar = (ch && ch.mind && ch.mind.affect) ? (ch.mind.affect.integrityScar || 0) : 0;
+        const staleCases = activeList.filter((c) => c && c.agencyId === wd.id && (world.tick - (c.openedTick || 0)) > 42).length;
+        const isLoyalist = !!(ch && ch.appointment && ch.appointment.selectionStyle && ch.appointment.selectionStyle.includes('สายตรง'));
+        const wdTrustTarget = TH26.clamp(
+          32 + effInt * 0.34 + (tIdx - 50) * 0.35 - scar * 0.6 - staleCases * 5 - (isLoyalist ? 10 : 0) - Math.max(0, fakeHeat - 45) * 0.18,
+          18, 86
+        );
+        const curT = TH26.finiteNum(wd.trust, 58);
+        wd.trust = TH26.round1(TH26.clamp(curT * 0.94 + wdTrustTarget * 0.06, 10, 95));
+      }
+    }
     const cabList = (world.parliament && world.parliament.cabinet) || [];
     for (let c = 0; c < cabList.length; c++) {
       if (cabList[c] && cabList[c].scandalHeat > 0) {
@@ -193,6 +214,8 @@
         let agency;
         if (trail.scope === 'SECURITY') {
           agency = rng.pick([INDEPENDENT_AGENCIES[1], INDEPENDENT_AGENCIES[6]]); // NACC / AMLO
+        } else if (trail.scope === 'CORP') {
+          agency = rng.pick([INDEPENDENT_AGENCIES[5], INDEPENDENT_AGENCIES[6]]); // SEC / AMLO
         } else if (trail.scope === 'LOCAL') {
           agency = rng.pick([INDEPENDENT_AGENCIES[1], INDEPENDENT_AGENCIES[2], INDEPENDENT_AGENCIES[4], INDEPENDENT_AGENCIES[6]]); // NACC / SAO / OMB / AMLO
         } else if (trail.corpId && rng.chance(0.45)) {
@@ -277,6 +300,16 @@
         ], rng);
 
         const guilty = dec.chosen.id === 'GUILTY';
+        if (wdObj) {
+          const curTr = TH26.finiteNum(wdObj.trust, 58);
+          let trDelta = 0;
+          if (guilty) {
+            trDelta = evStr >= 65 ? 2.5 : evStr >= 55 ? 1.0 : -5.5;
+          } else {
+            trDelta = evStr >= 75 ? -9.0 : evStr >= 65 ? -7.0 : evStr >= 55 ? -2.0 : 2.0;
+          }
+          wdObj.trust = TH26.round1(TH26.clamp(curTr + trDelta, 10, 95));
+        }
         cs.verdictTh = guilty ? 'ชี้มูลความผิด — พ้นตำแหน่งและตัดสิทธิ์' : 'ยกคำร้อง — หลักฐานไม่เพียงพอ';
         cs.closedDateTh = TH26.tickToDateObj(world.tick).th;
         cs.reasonTh = dec.reasonTh;
@@ -383,23 +416,55 @@
                 }
               }
             }
+            // R3-06: Replace disqualified Brass Chiefs & Corporate CEOs cleanly
+            if (world.pillars && world.pillars.brass) {
+              const br = world.pillars.brass;
+              const brassSlots = [
+                ['cdfId', 'cdfName', 'ผู้บัญชาการทหารสูงสุด (ผบ.ทสส.)', 'MILITARY'],
+                ['navyId', 'navyName', 'ผู้บัญชาการทหารเรือ (ผบ.ทร.)', 'MILITARY'],
+                ['airId', 'airName', 'ผู้บัญชาการทหารอากาศ (ผบ.ทอ.)', 'MILITARY'],
+                ['nscId', 'nscName', 'เลขาธิการสภาความมั่นคงแห่งชาติ (สมช.)', 'S2_C11']
+              ];
+              for (let bi = 0; bi < brassSlots.length; bi++) {
+                const [idF, nmF, bTitle, bGrade] = brassSlots[bi];
+                if (br[idF] === mNpc.id) {
+                  const rep = spawnCleanRep('NPC_BRASS_DQ', 54, 58, bGrade === 'MILITARY' ? 'SECURITY' : 'BUREAUCRAT', bTitle);
+                  if (TH26.CIVIL_SERVICE_GRADES) rep.civilGrade = Object.assign({ key: bGrade }, TH26.CIVIL_SERVICE_GRADES[bGrade]);
+                  if (TH26.makeAppMeta) rep.appointment = TH26.makeAppMeta('สภากลาโหม/ครม. แต่งตั้งแทนผู้ถูกตัดสิทธิ์', 'แต่งตั้งแทนตำแหน่งว่างจากคำวินิจฉัยองค์กรอิสระ', 2, world.tick);
+                  br[idF] = rep.id; br[nmF] = rep.name;
+                }
+              }
+            }
+            if (world.economy && Array.isArray(world.economy.corporations)) {
+              for (let ci = 0; ci < world.economy.corporations.length; ci++) {
+                const corp = world.economy.corporations[ci];
+                if (corp && corp.ceoId === mNpc.id) {
+                  const rep = spawnCleanRep('NPC_CEO_DQ', 44, 58, 'TYCOON', `ประธานเจ้าหน้าที่บริหาร ${corp.name}`);
+                  rep.partyId = null;
+                  rep.corpId = corp.id;
+                  corp.ceoId = rep.id; corp.ceoName = rep.name;
+                }
+              }
+            }
           }
           if (cs.ministerId === world.parliament.pmNpcId) {
             if (world.election && world.election.active) {
-              // Mid-election PM disqualification: appoint acting PM from lead party so disqualified NPC cannot command state!
-              const pmParty = world.parties.find((p) => p.id === world.parliament.pmPartyId && p.active);
-              const actingPm = pmParty && world.npcById[pmParty.leaderId];
+              // R3-09: Let allocateCabinet see prevPmId !== nextPmId so disqualified PM is recorded in pmHallOfFame!
+              TH26.allocateCabinet(world, rng);
+              const actingPm = world.npcById[world.parliament.pmNpcId];
               if (actingPm && actingPm.alive && !actingPm.disqualified) {
-                world.parliament.pmNpcId = actingPm.id;
                 actingPm.roleTitle = 'รักษาการนายกรัฐมนตรี';
               }
-              TH26.allocateCabinet(world, rng);
             } else {
               const con = world.constitution || (TH26.Constitution ? TH26.Constitution.createDefault() : { m151DissolvesHouse: false });
               if (!con.m151DissolvesHouse && TH26.electNewPmInSittingHouse) {
                 const ok = TH26.electNewPmInSittingHouse(world, rng, cs.ministerId, `${cs.agencyName}วินิจฉัยให้นายกรัฐมนตรีพ้นจากตำแหน่ง`);
-                if (!ok) TH26.startElectionCampaign(world, rng, `${cs.agencyName}วินิจฉัยให้นายกรัฐมนตรีพ้นจากตำแหน่ง!`);
+                if (!ok) {
+                  TH26.allocateCabinet(world, rng);
+                  TH26.startElectionCampaign(world, rng, `${cs.agencyName}วินิจฉัยให้นายกรัฐมนตรีพ้นจากตำแหน่ง!`);
+                }
               } else {
+                TH26.allocateCabinet(world, rng);
                 TH26.startElectionCampaign(world, rng, `${cs.agencyName}วินิจฉัยให้นายกรัฐมนตรีพ้นจากตำแหน่ง!`);
               }
             }

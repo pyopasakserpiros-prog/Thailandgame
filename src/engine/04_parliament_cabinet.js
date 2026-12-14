@@ -318,11 +318,21 @@
     const prevPmId = world.parliament.pmNpcId;
     const prevPmPartyId = world.parliament.pmPartyId;
     const nextPmId = pmNpc ? pmNpc.id : leadParty.leaderId;
-    if (prevPmId && nextPmId && prevPmId !== nextPmId && TH26.SpaceCyber && TH26.SpaceCyber.recordPmTerm) {
-      const prevPm = world.npcById[prevPmId];
-      const prevParty = world.parties.find((p) => p.id === prevPmPartyId) || null;
-      const daysServed = (world.parliament.pmTermsDays && world.parliament.pmTermsDays[prevPmId]) || 0;
-      TH26.SpaceCyber.recordPmTerm(world, prevPm, prevParty, daysServed);
+    if (prevPmId && nextPmId && prevPmId !== nextPmId) {
+      if (TH26.SpaceCyber && TH26.SpaceCyber.recordPmTerm) {
+        const prevPm = world.npcById[prevPmId];
+        const prevParty = world.parties.find((p) => p.id === prevPmPartyId) || null;
+        const prevLogged = (world.pmHallOfFame || []).filter((h) => h && h.npcId === prevPmId).reduce((s, h) => s + (h.daysServed || 0), 0);
+        const cumDays = (world.parliament.pmTermsDays && world.parliament.pmTermsDays[prevPmId]) || 0;
+        const stintDays = (typeof world.parliament.pmStintDays === 'number' && world.parliament.pmStintDays > 0)
+          ? world.parliament.pmStintDays
+          : Math.max(0, cumDays - prevLogged);
+        TH26.SpaceCyber.recordPmTerm(world, prevPm, prevParty, stintDays);
+      }
+      world.parliament.pmStintDays = 0;
+      world.parliament.pmStintStartTick = world.tick;
+      world.parliament.pmStintNoConfidence = false;
+      world.parliament.pmStintMpStart = (world.megaprojects && Array.isArray(world.megaprojects.completed)) ? world.megaprojects.completed.length : 0;
     }
     world.parliament.pmPartyId = leadParty.id;
     world.parliament.pmNpcId = nextPmId;
@@ -463,7 +473,7 @@
       world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability + 0.6, 8, 100));
     }
     if (conHook.parliamentCanImpeachWatchdog && world.corruption && Array.isArray(world.corruption.watchdogs) && rng.chance(0.03)) {
-      const lowTrustWd = world.corruption.watchdogs.find((w) => w && (w.trust || 60) < 38);
+      const lowTrustWd = world.corruption.watchdogs.find((w) => w && TH26.finiteNum(w.trust, 60) < 38);
       if (lowTrustWd) {
         const oldChief = world.npcById[lowTrustWd.chiefId];
         if (oldChief && !oldChief.retired) {
@@ -479,6 +489,9 @@
             mind: TH26.Mind.createMind(rng, 'WATCHDOG'),
             humanThought: `เข้ารับตำแหน่งประธาน${lowTrustWd.name}เพื่อฟื้นฟูความเชื่อมั่น`
           };
+          if (TH26.CIVIL_SERVICE_GRADES) newChief.civilGrade = Object.assign({ key: 'INDEPENDENT' }, TH26.CIVIL_SERVICE_GRADES.INDEPENDENT);
+          if (TH26.assignNetworkTag) TH26.assignNetworkTag(newChief, rng);
+          if (TH26.makeAppMeta) newChief.appointment = TH26.makeAppMeta(lowTrustWd.appointedBy || 'รัฐสภาลงมติสรรหาแทนผู้ถูกถอดถอน', 'แต่งตั้งแทนประธานเดิมที่ถูกสภาถอดถอนตามกลไก Check the Watchdogs', 7, world.tick);
           world.npcs.push(newChief);
           world.npcById[newChief.id] = newChief;
           lowTrustWd.chiefId = newChief.id;
@@ -872,6 +885,7 @@
 
   function resolveNoConfidenceVote(world, rng) {
     const nc = world.parliament.activeNoConfidence;
+    if (nc && nc.isPM) world.parliament.pmStintNoConfidence = true;
     world.parliament.activeNoConfidence = null;
     if (!nc) return;
 

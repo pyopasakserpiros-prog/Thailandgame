@@ -314,7 +314,7 @@
       };
       npcs.push(npc);
       npcById[npc.id] = npc;
-      return { id: ag.id, name: ag.name, focus: ag.focus, chiefId: id, chiefName: nm.name };
+      return { id: ag.id, name: ag.name, focus: ag.focus, chiefId: id, chiefName: nm.name, trust: TH26.round1(rng.float(52, 68)) };
     });
 
     // 4.5. Generate Deep Security Institutions & Living Economic Clusters (v0.3.0)
@@ -372,6 +372,10 @@
         })),
         pmPartyId: null,
         pmNpcId: null,
+        pmStintStartTick: 0,
+        pmStintDays: 0,
+        pmStintNoConfidence: false,
+        pmStintMpStart: 0,
         govStability: rng.int(56, 76),
         termStartTick: -rng.int(120, 720),
         lastM151Year: 2025,
@@ -545,6 +549,7 @@
     if (curPmId && !world.election.active) {
       world.parliament.pmTermsDays = world.parliament.pmTermsDays || Object.create(null);
       world.parliament.pmTermsDays[curPmId] = (world.parliament.pmTermsDays[curPmId] || 0) + 1;
+      world.parliament.pmStintDays = (world.parliament.pmStintDays || 0) + 1;
       const pmLimitY = (world.constitution && typeof world.constitution.pmTermLimitYears === 'number')
         ? world.constitution.pmTermLimitYears : 8;
       if (pmLimitY > 0 && world.parliament.pmTermsDays[curPmId] >= pmLimitY * 365) {
@@ -1049,6 +1054,10 @@
       if (w.spaceCyber.spaceRevenueB != null) w.spaceCyber.spaceRevenueB = sNum(w.spaceCyber.spaceRevenueB, 0, 0, 500);
       if (w.spaceCyber.infoWarfareMult != null) w.spaceCyber.infoWarfareMult = sNum(w.spaceCyber.infoWarfareMult, 1.04, 0.95, 1.38);
       if (w.spaceCyber.lastCyberTick != null) w.spaceCyber.lastCyberTick = Math.round(sNum(w.spaceCyber.lastCyberTick, -999, -10000, 1e7));
+      if (typeof w.spaceCyber.spaceportInitiatorPmId === 'string' && w.spaceCyber.spaceportInitiatorPmId) w.spaceCyber.spaceportInitiatorPmId = TH26.safeId(w.spaceCyber.spaceportInitiatorPmId);
+      if (typeof w.spaceCyber.spaceportOpenedPmId === 'string' && w.spaceCyber.spaceportOpenedPmId) w.spaceCyber.spaceportOpenedPmId = TH26.safeId(w.spaceCyber.spaceportOpenedPmId);
+      if (w.spaceCyber.spaceportInitiatedTick != null) w.spaceCyber.spaceportInitiatedTick = Math.round(sNum(w.spaceCyber.spaceportInitiatedTick, -1, -1, 1e7));
+      if (w.spaceCyber.spaceportOpenedTick != null) w.spaceCyber.spaceportOpenedTick = Math.round(sNum(w.spaceCyber.spaceportOpenedTick, -1, -1, 1e7));
       if (Array.isArray(w.spaceCyber.cyberLog)) {
         w.spaceCyber.cyberLog = cleanObjArr(w.spaceCyber.cyberLog);
         w.spaceCyber.cyberLog.forEach((cl) => {
@@ -1085,6 +1094,10 @@
       });
       w.parliament.pmTermsDays = cleanPmDays;
     }
+    if (w.parliament.pmStintStartTick != null) w.parliament.pmStintStartTick = Math.max(0, Math.round(sNum(w.parliament.pmStintStartTick, 0, 0, 1e7)));
+    if (w.parliament.pmStintDays != null) w.parliament.pmStintDays = Math.max(0, Math.round(sNum(w.parliament.pmStintDays, 0, 0, 1e6)));
+    if (w.parliament.pmStintNoConfidence != null) w.parliament.pmStintNoConfidence = Boolean(w.parliament.pmStintNoConfidence);
+    if (w.parliament.pmStintMpStart != null) w.parliament.pmStintMpStart = Math.max(0, Math.round(sNum(w.parliament.pmStintMpStart, 0, 0, 100)));
     if (Array.isArray(w.parliament.senateGroups)) {
       w.parliament.senateGroups.forEach((sg) => {
         if (!sg || typeof sg !== 'object') return;
@@ -1298,6 +1311,7 @@
           wd.focus = sanitizeStr(wd.focus, 160);
           wd.chiefId = TH26.safeId(wd.chiefId);
           wd.chiefName = sanitizeStr(wd.chiefName, 80);
+          if (wd.trust != null) wd.trust = TH26.round1(sPct(wd.trust, 58));
         });
       }
       if (Array.isArray(w.corruption.activeCases)) {
@@ -1455,6 +1469,9 @@
         ['houseSpeakerId', 'houseSpeakerPartyId', 'senateSpeakerId', 'oppLeaderId'].forEach((k) => { if (sp[k]) sp[k] = TH26.safeId(sp[k]); });
         ['houseSpeakerName', 'senateSpeakerName', 'oppLeaderName'].forEach((k) => { if (sp[k] != null) sp[k] = sanitizeStr(sp[k], 80); });
         sp.quorumCollapses = Math.max(0, Math.round(sNum(sp.quorumCollapses, 0, 0, 10000)));
+      }
+      if (Array.isArray(w.pillars.inspectorPool)) {
+        w.pillars.inspectorPool = w.pillars.inspectorPool.filter((id) => typeof id === 'string' && id).map((id) => TH26.safeId(id));
       }
     }
     if (w.regulatorsState && typeof w.regulatorsState === 'object') {

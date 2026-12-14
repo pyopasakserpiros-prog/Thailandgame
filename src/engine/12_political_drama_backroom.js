@@ -99,49 +99,110 @@
     }
   }
 
-  // Quarterly Coalition Dinner Talks (ดินเนอร์พรรคร่วมรัฐบาล!)
+  // Quarterly Coalition Dinner Talks (ดินเนอร์พรรคร่วมรัฐบาล!) — R1-05 Human Core & Symmetric Relations
   function runCoalitionDinnerTalks(world, rng) {
-    if (world.election.active) return;
+    if (!world || !world.parliament || (world.election && world.election.active)) return;
     const govParties = world.parties.filter((p) => p.active && p.inGovernment);
     if (govParties.length < 2) return;
     const pm = world.npcById[world.parliament.pmNpcId];
-    if (!pm || !pm.alive) return;
+    if (!pm || !pm.alive || pm.retired) return;
+
+    const cab = Array.isArray(world.parliament.cabinet) ? world.parliament.cabinet : [];
+    const overallApproval = (world.society && typeof world.society.overallApproval === 'number') ? world.society.overallApproval : 55;
+    const curStab = typeof world.parliament.govStability === 'number' ? world.parliament.govStability : 55;
+    const mouBacklash = !!(world.parliament.coalitionMou && world.parliament.coalitionMou.crossIdeology && world.parliament.coalitionMou.backlashMonthsLeft > 0);
+    const activeScandals = (world.corruption && Array.isArray(world.corruption.activeCases)) ? world.corruption.activeCases.length : 0;
 
     let frictionCount = 0;
     let lowestTrustPartner = null;
+    let lowestTrustVal = Infinity;
+    let lowestReasonTh = '';
+
     for (let i = 0; i < govParties.length; i++) {
       const p = govParties[i];
       if (p.id === world.parliament.pmPartyId) continue;
       const ldr = world.npcById[p.leaderId];
-      if (!ldr || !ldr.alive) continue;
-      const myMins = world.parliament.cabinet.filter((c) => c.partyId === p.id).length;
+      if (!ldr || !ldr.alive || ldr.retired || ldr.disqualified) continue;
+
+      const myMins = cab.filter((c) => c && c.partyId === p.id).length;
       const fairShare = Math.max(1, Math.round((p.totalSeats / Math.max(1, world.parliament.govSeats)) * 19));
-      const unhappy = myMins < fairShare - 1 || world.society.overallApproval < 45;
-      if (unhappy) {
+      const relToPm = (ldr.mind && Array.isArray(ldr.mind.relations))
+        ? ldr.mind.relations.find((r) => r && r.targetId === pm.id)
+        : null;
+      const curTrust = relToPm ? (relToPm.trust || 0) : 0;
+      const curGrudge = relToPm ? (relToPm.grudge || 0) : 0;
+
+      const underQuota = myMins < fairShare;
+      const lowApproval = overallApproval < 54;
+      const highGrudge = curGrudge >= 18;
+      const lowStab = curStab < 52;
+      const pressure = (underQuota ? 1 : 0) + (lowApproval ? 1 : 0) + (highGrudge ? 1 : 0) + (lowStab ? 1 : 0) + (mouBacklash ? 1 : 0) + (activeScandals >= 2 ? 1 : 0);
+
+      let tense = false;
+      let reasonTh = '';
+      if (pressure > 0) {
+        const dec = TH26.Mind.evaluateOptions(world, ldr, 'COALITION_LOYALTY', [
+          {
+            id: 'COOPERATE',
+            label: 'ประนีประนอมรักษาเอกภาพพรรคร่วมรัฐบาล',
+            baseScore: 46 + myMins * 1.5 - pressure * 4,
+            values: { order: 0.85, prosperity: 0.7 },
+            drives: { security: 0.7 },
+            targetId: pm.id,
+            relationSign: 1,
+            risk: 14
+          },
+          {
+            id: 'DEMAND_QUOTA',
+            label: 'ทวงโควตากระทรวงและกดดันนายกฯ กลางวงดินเนอร์',
+            baseScore: 34 + (underQuota ? 16 : 0) + (lowApproval ? 9 : 0) + (highGrudge ? 12 : 0) + (lowStab ? 7 : 0) + (mouBacklash ? 6 : 0) + (activeScandals >= 2 ? 6 : 0),
+            values: { autonomy: 0.9, glory: 0.7 },
+            drives: { power: 1.0, honor: 0.7 },
+            targetId: pm.id,
+            relationSign: -1,
+            boldness: 1.0,
+            risk: 26
+          }
+        ], rng);
+        tense = dec.chosen.id === 'DEMAND_QUOTA';
+        reasonTh = dec.reasonTh || '';
+      }
+
+      if (tense) {
         frictionCount++;
-        lowestTrustPartner = p;
-        TH26.Mind.updateRelation(ldr, pm.id, pm.name, { trust: -6, grudge: 5 });
+        TH26.Mind.updateRelation(ldr, pm.id, pm.name, { trust: -7, grudge: 6, warmth: -4 });
+        TH26.Mind.updateRelation(pm, ldr.id, ldr.name, { trust: -6, grudge: 5, warmth: -3 });
+        if (curTrust < lowestTrustVal) {
+          lowestTrustVal = curTrust;
+          lowestTrustPartner = p;
+          lowestReasonTh = reasonTh;
+        }
       } else {
-        TH26.Mind.updateRelation(ldr, pm.id, pm.name, { trust: 4, warmth: 3 });
+        TH26.Mind.updateRelation(ldr, pm.id, pm.name, { trust: 2, warmth: 1, grudge: curGrudge > 0 ? -2 : 0 });
+        TH26.Mind.updateRelation(pm, ldr.id, ldr.name, { trust: 2, warmth: 1, grudge: -1 });
       }
     }
 
     if (frictionCount > 0 && lowestTrustPartner) {
-      world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability - 4.5, 8, 96));
+      const stabDrop = Math.min(4.0, 2.2 + (frictionCount - 1) * 0.8);
+      world.parliament.govStability = TH26.round1(TH26.clamp(curStab - stabDrop, 8, 96));
       TH26.addChronicle(
         world, 'POLITICS',
         `ดินเนอร์พรรคร่วมรัฐบาลตึงเครียด! ${lowestTrustPartner.name} ส่งสัญญาณทวงโควตางบ-กระทรวง`,
-        `วงหารือพรรคร่วมเกิดรอยร้าวจากสัดส่วนเก้าอี้และกระแสสังคม ทำให้เสถียรภาพรัฐบาลอ่อนตัวลงเหลือ ${world.parliament.govStability}%`,
+        `วงหารือพรรคร่วมเกิดรอยร้าวจากสัดส่วนเก้าอี้และกระแสสังคม${lowestReasonTh ? ` (${lowestReasonTh})` : ''} ทำให้เสถียรภาพรัฐบาลอ่อนตัวลงเหลือ ${world.parliament.govStability}%`,
         lowestTrustPartner.leaderId, 'major', 'ความไม่ลงรอยเรื่องโควตากระทรวงและคะแนนนิยมรัฐบาล'
       );
-    } else if (rng.chance(0.35)) {
-      world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability + 2.5, 8, 96));
-      TH26.addChronicle(
-        world, 'POLITICS',
-        `ดินเนอร์พรรคร่วมรัฐบาลชื่นมื่น! ${govParties.length} พรรคจับมือยืนยันหนุน ${pm.name} ครบเทอม`,
-        `แกนนำพรรคร่วมโชว์ภาพเอกภาพ สยบข่าวลือปรับ ครม. และเรียกความเชื่อมั่นตลาดหุ้น`,
-        pm.id, 'minor', 'ความสัมพันธ์พรรคร่วมรัฐบาลอยู่ในเกณฑ์ดี'
-      );
+    } else {
+      const stabGain = curStab < 72 ? 1.6 : 0.8;
+      world.parliament.govStability = TH26.round1(TH26.clamp(curStab + stabGain, 8, 96));
+      if (rng.chance(0.35)) {
+        TH26.addChronicle(
+          world, 'POLITICS',
+          `ดินเนอร์พรรคร่วมรัฐบาลชื่นมื่น! ${govParties.length} พรรคจับมือยืนยันหนุน ${pm.name} ครบเทอม`,
+          `แกนนำพรรคร่วมโชว์ภาพเอกภาพ สยบข่าวลือปรับ ครม. และเรียกความเชื่อมั่นตลาดหุ้น`,
+          pm.id, 'minor', 'ความสัมพันธ์พรรคร่วมรัฐบาลอยู่ในเกณฑ์ดี'
+        );
+      }
     }
   }
 

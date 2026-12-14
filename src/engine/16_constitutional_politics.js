@@ -321,12 +321,19 @@
     const id6 = party.ideology6;
     let sum = 0;
     let cnt = 0;
-    const keys = ['econ', 'social', 'decentral', 'inst'];
+    const keys = ['econ', 'social', 'national', 'authority', 'welfare', 'decentral', 'inst'];
     for (let i = 0; i < keys.length; i++) {
       const k = keys[i];
       if (typeof axis[k] === 'number') {
-        // Both are roughly in [-100, 100]; dot product normalized
-        const pVal = typeof id6[k] === 'number' ? id6[k] : 0;
+        // R1-10: Map virtual 'inst' (+reform / -order) to canonical -id6.authority
+        let pVal = 0;
+        if (k === 'inst') {
+          pVal = typeof id6.inst === 'number'
+            ? id6.inst
+            : -(typeof id6.authority === 'number' ? id6.authority : 0);
+        } else if (typeof id6[k] === 'number') {
+          pVal = id6[k];
+        }
         sum += (pVal * axis[k]) / 100;
         cnt++;
       }
@@ -586,7 +593,7 @@
       amend.ccReviewReasonTh = dec.reasonTh;
       world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) + 6.5, 0, 100));
       const ccWd = world.corruption.watchdogs.find((w) => w.id === 'CC');
-      if (ccWd) ccWd.trust = TH26.round1(TH26.clamp((ccWd.trust || 55) - 4.5, 10, 95));
+      if (ccWd) ccWd.trust = TH26.round1(TH26.clamp(TH26.finiteNum(ccWd.trust, 58) - 4.5, 10, 95));
 
       const c = ensureConstitutionFields(world);
       c.amendmentAttempts.unshift({
@@ -1050,6 +1057,7 @@
     TIER1_GOVERNOR_PROVINCES,
     ensureConstitutionFields,
     getConstitutionalCourtChief,
+    ideologyAffinity,
     proposePattern,
     stepDaily: stepConstitutionalPoliticsDaily,
     stepWeekly: stepConstitutionalPoliticsWeekly
