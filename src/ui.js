@@ -128,18 +128,22 @@
     npcRoleFilter: 'ALL',
     chronicleFilter: 'ALL',
     chronicleTier: 'ALL', // ALL | headline | major
-    undoStack: []
+    undoStack: [],
+    quotaWarned: false
   };
 
   function $(id) { return document.getElementById(id); }
 
   function init() {
-    // Try restoring autosave cleanly
+    // Try restoring autosave cleanly; remove corrupted autosave key on parse/schema error (R4-16)
     let loaded = null;
     try {
       const saved = root.localStorage && root.localStorage.getItem(AUTOSAVE_KEY);
       if (saved) loaded = TH26.deserializeWorld(saved);
-    } catch (_) { loaded = null; }
+    } catch (_) {
+      loaded = null;
+      try { if (root.localStorage) root.localStorage.removeItem(AUTOSAVE_KEY); } catch (_2) {}
+    }
 
     state.world = loaded || TH26.createWorld(20260101);
     state.selectedNpcId = state.world.parliament.pmNpcId;
@@ -153,8 +157,14 @@
     try {
       if (root.localStorage) {
         root.localStorage.setItem(AUTOSAVE_KEY, TH26.serializeWorld(state.world));
+        state.quotaWarned = false;
       }
-    } catch (_) { /* ignore quota errors */ }
+    } catch (_) {
+      if (!state.quotaWarned) {
+        state.quotaWarned = true;
+        alert('พื้นที่ Autosave ในเบราว์เซอร์เต็ม แนะนำกดปุ่ม Save เพื่อดาวน์โหลดไฟล์เซฟสำรองไว้บนเครื่อง');
+      }
+    }
   }
 
   function bindGlobalControls() {
@@ -162,8 +172,8 @@
     $('btnSpd1').onclick = () => setSpeed(1);
     $('btnSpd5').onclick = () => setSpeed(5);
     $('btnSpd15').onclick = () => setSpeed(15);
-    $('btnStep30').onclick = () => { stepSafe(30); saveAutosave(); renderAll(true); };
-    $('btnStep365').onclick = () => { stepSafe(365); saveAutosave(); renderAll(true); };
+    $('btnStep30').onclick = () => { if (stepSafe(30)) saveAutosave(); renderAll(true); };
+    $('btnStep365').onclick = () => { if (stepSafe(365)) saveAutosave(); renderAll(true); };
 
     $('btnAutoPause').onclick = () => {
       state.autoPauseHeadline = !state.autoPauseHeadline;
@@ -175,7 +185,12 @@
       if (!confirm('ต้องการสร้างโลกปี 2026 ใหม่ใช่ไหม? (ความคืบหน้าปัจจุบันจะถูกแทนที่)')) return;
       stopPlay();
       const rawSeed = ($('inpSeed') && $('inpSeed').value.trim()) || '';
-      const nextSeed = rawSeed && rawSeed !== String(state.world.seed) ? rawSeed : ((Date.now() & 0xfffffff) ^ ((state.world.seed * 31) & 0xfffffff));
+      const parsedSeed = (/^\d{1,10}$/.test(rawSeed) && Number(rawSeed) <= 0xffffffff)
+        ? ((Number(rawSeed) >>> 0) || 20260101)
+        : rawSeed;
+      const nextSeed = rawSeed && rawSeed !== String(state.world.seed)
+        ? parsedSeed
+        : (((Date.now() & 0xfffffff) ^ (Math.imul(state.world.seed | 0, 31) & 0xfffffff)) || 20260102);
       state.world = TH26.createWorld(nextSeed);
       state.selectedProvinceId = 'BKK';
       state.selectedNpcId = state.world.parliament.pmNpcId;
@@ -198,14 +213,25 @@
     $('inpLoadFile').onchange = (e) => {
       const f = e.target.files[0];
       if (!f) return;
+      if (f.size > 20 * 1024 * 1024) {
+        alert('ไฟล์เซฟมีขนาดใหญ่เกิน 20 MB');
+        e.target.value = '';
+        return;
+      }
       const reader = new FileReader();
+      reader.onerror = () => {
+        alert('ไม่สามารถอ่านไฟล์เซฟได้');
+        e.target.value = '';
+      };
       reader.onload = () => {
         try {
           stopPlay();
           state.world = TH26.deserializeWorld(reader.result);
           state.undoStack = [];
           state.selectedNpcId = state.world.parliament.pmNpcId;
-          if (!state.world.provinceById[state.selectedProvinceId]) state.selectedProvinceId = 'BKK';
+          if (!state.world.provinceById[state.selectedProvinceId]) {
+            state.selectedProvinceId = state.world.provinceById.BKK ? 'BKK' : ((state.world.provinces[0] && state.world.provinces[0].id) || 'BKK');
+          }
           if ($('inpSeed')) $('inpSeed').value = String(state.world.seed);
           saveAutosave();
           renderAll(true);
@@ -231,7 +257,9 @@
       const npcLink = e.target.closest('[data-npc]');
       if (npcLink) {
         e.preventDefault();
-        state.selectedNpcId = sId(npcLink.dataset.npc);
+        const npcId = sId(npcLink.dataset.npc);
+        if (!npcId) return;
+        state.selectedNpcId = npcId;
         state.activeTab = 'npcs';
         document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === 'npcs'));
         renderAll(true);
@@ -347,6 +375,18 @@
         renderActiveTab();
         return;
       }
+      const cfltBtn = e.target.closest('[data-cflt]');
+      if (cfltBtn) {
+        state.chronicleFilter = cfltBtn.dataset.cflt;
+        renderActiveTab();
+        return;
+      }
+      const ctierBtn = e.target.closest('[data-ctier]');
+      if (ctierBtn) {
+        state.chronicleTier = ctierBtn.dataset.ctier;
+        renderActiveTab();
+        return;
+      }
       const procBtn = e.target.closest('[data-procure-arm]');
       if (procBtn && TH26.Defense) {
         pushUndo('จัดซื้อยุทโธปกรณ์ ' + procBtn.dataset.procureArm);
@@ -428,15 +468,34 @@
 
   function stepSafe(days) {
     try {
+      const count = Math.max(0, Math.floor(Number(days) || 0));
       const prevHeadTick = state.world.lastHeadlineTick;
-      TH26.stepDays(state.world, days);
-      if (state.autoPauseHeadline && state.playing && state.world.lastHeadlineTick > prevHeadTick) {
-        stopPlay();
+      if (state.autoPauseHeadline && state.playing && count > 1) {
+        for (let i = 0; i < count; i++) {
+          TH26.stepDay(state.world);
+          if (state.world.lastHeadlineTick > prevHeadTick) {
+            stopPlay();
+            saveAutosave();
+            break;
+          }
+        }
+      } else {
+        TH26.stepDays(state.world, count);
+        if (state.autoPauseHeadline && state.playing && state.world.lastHeadlineTick > prevHeadTick) {
+          stopPlay();
+          saveAutosave();
+        }
       }
+      return true;
     } catch (err) {
       stopPlay();
       alert('หยุดการจำลองอัตโนมัติเนื่องจากพบข้อผิดพลาด: ' + err.message);
+      return false;
     }
+  }
+
+  function getWatchList(w, listKey) {
+    return (w && w.watchlist && Array.isArray(w.watchlist[listKey])) ? w.watchlist[listKey] : [];
   }
 
   function toggleWatch(listKey, id) {
@@ -459,8 +518,12 @@
     $('btnPlay').textContent = '⏸️ พัก';
     clearInterval(state.timer);
     state.timer = setInterval(() => {
-      stepSafe(state.speed);
-      if (state.world.tick % 30 === 0) saveAutosave();
+      const prevTick = state.world.tick;
+      if (!stepSafe(state.speed)) {
+        renderHeader();
+        return;
+      }
+      if (Math.floor(prevTick / 30) !== Math.floor(state.world.tick / 30)) saveAutosave();
       // FIX P1 #8: Never clobber focused search inputs / selects during Play!
       const ae = document.activeElement;
       const isTyping = ae && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT' || ae.tagName === 'TEXTAREA');
@@ -701,7 +764,7 @@
     const pao = pr.paoId ? w.npcById[pr.paoId] : null;
     const paoParty = pr.paoPartyId ? getParty(pr.paoPartyId) : null;
     const clanParty = pr.clan ? getParty(pr.clan.partyId) : null;
-    const isWatched = w.watchlist.provinceIds.includes(pr.id);
+    const isWatched = getWatchList(w, 'provinceIds').includes(pr.id);
 
     const layerBtns = [
       ['party', 'สีพรรค สส.'], ['clan', '👑 บ้านใหญ่'], ['army', '🛡️ กองทัพภาค'],
@@ -754,7 +817,7 @@
       </tr>`;
     }).join('');
 
-    el.innerHTML = `${econSubBar}${renderFourKpiSparkGrid(w)}
+    el.innerHTML = `${renderFourKpiSparkGrid(w)}
     <div class="grid-map">
       <div class="card">
         <div class="toolbar">
@@ -935,7 +998,7 @@
   function renderElectionsTab(el) {
     const w = state.world;
     const elObj = w.election;
-    const watchedParties = (w.watchlist && w.watchlist.partyIds) || [];
+    const watchedParties = getWatchList(w, 'partyIds');
     const partyRows = w.parties.filter((p) => p.active).sort((a, b) => b.totalSeats - a.totalSeats).map((p) => {
       const ldr = w.npcById[p.leaderId];
       const isWp = watchedParties.includes(p.id);
@@ -1056,7 +1119,7 @@
       return;
     }
 
-    const watchedCorps = (w.watchlist && w.watchlist.corpIds) || [];
+    const watchedCorps = getWatchList(w, 'corpIds');
     const corpRows = eco.corporations.slice().sort((a, b) => b.marketCapB - a.marketCapB).map((c) => {
       const isWc = watchedCorps.includes(c.id);
       return `<tr>
@@ -1075,7 +1138,7 @@
       ['ภูมิอากาศ/จัดการน้ำ', dev.climate], ['เสถียรภาพการคลัง', dev.fiscal]
     ].map(([l, v]) => `<div class="bar-row"><span>${esc(l)}</span><div class="bar-bg"><div class="bar-fg" style="width:${pct(v)}%"></div></div><b>${pct(v)}</b></div>`).join('');
 
-    el.innerHTML = `${renderFourKpiSparkGrid(w)}
+    el.innerHTML = `${econSubBar}${renderFourKpiSparkGrid(w)}
     <div class="kpi-row">
       <div class="kpi"><div class="kpi-l">GDP รวม</div><div class="kpi-v">${num(eco.gdpTrillionThb)} ล้านล้าน</div></div>
       <div class="kpi"><div class="kpi-l">ดอกเบี้ย กนง.</div><div class="kpi-v">${fmtFix(eco.policyRatePct, 2)}%</div></div>
@@ -1372,7 +1435,7 @@
     const w = state.world;
     const sc = w.spaceCyber || { satellitesActive: 1, reconSatelliteLaunched: false, spaceportStatus: 'NOT_STARTED', spaceportProgressPct: 0, spaceRevenueB: 0, cyberShield: 58, infoWarfareMult: 1.04, cyberLog: [] };
     const statusTh = sc.spaceportStatus === 'OPERATIONAL' ? 'เปิดใช้งานเชิงพาณิชย์แล้ว!' : sc.spaceportStatus === 'CONSTRUCTION' ? 'กำลังก่อสร้าง' : sc.spaceportStatus === 'PLANNING' ? 'กำลังศึกษาความเหมาะสม' : 'ยังไม่เริ่มโครงการ';
-    const cLogs = (sc.cyberLog || []).map((c) => `<div class="subbox"><b>${esc(c.dateTh)}</b> — ${esc(c.title)} <span class="badge">${esc(c.outcome)}</span></div>`).join('') || '<div class="muted">ยังไม่มีเหตุการณ์โจมตีไซเบอร์ล่าสุด</div>';
+    const cLogs = (sc.cyberLog || []).filter(Boolean).map((c) => `<div class="subbox"><b>${esc(c.dateTh)}</b> — ${esc(c.title)} <span class="badge">${esc(c.outcome)}</span></div>`).join('') || '<div class="muted">ยังไม่มีเหตุการณ์โจมตีไซเบอร์ล่าสุด</div>';
 
     el.innerHTML = secSubBar + `
       <div class="kpi-row">
@@ -1658,18 +1721,18 @@
     const npc = w.npcById[state.selectedNpcId] || list[0] || w.npcs[0];
     const facets = npc && npc.mind ? TH26.Mind.deriveFacets(npc) : null;
     const party = npc && npc.partyId ? getParty(npc.partyId) : null;
-    const isWatched = npc && w.watchlist.npcIds.includes(npc.id);
+    const isWatched = npc && getWatchList(w, 'npcIds').includes(npc.id);
 
-    const traitBars = npc && npc.mind ? Object.keys(npc.mind.traits).map((k) => `<div class="bar-row">
+    const traitBars = npc && npc.mind && npc.mind.traits ? Object.keys(npc.mind.traits).map((k) => `<div class="bar-row">
       <span>${esc(TRAIT_LABELS_TH[k] || k)}</span><div class="bar-bg"><div class="bar-fg" style="width:${pct(npc.mind.traits[k])}%"></div></div><b>${pct(npc.mind.traits[k])}</b>
     </div>`).join('') : '';
 
-    const logRows = npc && npc.mind && npc.mind.log.length ? npc.mind.log.map((lg) => `<div class="subbox">
+    const logRows = npc && npc.mind && Array.isArray(npc.mind.log) && npc.mind.log.length ? npc.mind.log.filter(Boolean).map((lg) => `<div class="subbox">
       <div class="muted" style="font-size:11px">${esc(lg.dateTh)} • ${esc(formatDomainTh(lg.domain))}</div>
       <div>${esc(lg.reasonTh)}</div>
     </div>`).join('') : '<div class="muted">ยังไม่มีบันทึกการตัดสินใจสำคัญ</div>';
 
-    const relRows = npc && npc.mind && npc.mind.relations.length ? npc.mind.relations.slice(0, 6).map((r) => `<div class="muted" style="font-size:12px">
+    const relRows = npc && npc.mind && Array.isArray(npc.mind.relations) && npc.mind.relations.length ? npc.mind.relations.filter(Boolean).slice(0, 6).map((r) => `<div class="muted" style="font-size:12px">
       • <a href="#" data-npc="${sId(r.targetId)}">${esc(r.targetName)}</a>: ไว้ใจ ${num(r.trust)} | อบอุ่น ${num(r.warmth)} | แค้น ${pct(r.grudge)}
     </div>`).join('') : '<div class="muted" style="font-size:12px">ยังไม่มีความสัมพันธ์พิเศษ</div>';
 
@@ -1712,7 +1775,7 @@
           ${npc.civilGrade ? `<div style="margin-top:3px"><b>🎖️ ประเภท/ระดับตำแหน่ง:</b> <span class="badge">${esc(npc.civilGrade.track)}</span> <span class="badge b-head">${esc(npc.civilGrade.code)} • ${esc(npc.civilGrade.cEquiv)}</span>${npc.networkTag ? ` <span class="badge">🔗 ${esc(npc.networkTag)}</span>` : ''}</div>` : (npc.networkTag ? `<div style="margin-top:3px"><b>🔗 สายรุ่น/เครือข่าย:</b> <span class="badge">${esc(npc.networkTag)}</span></div>` : '')}
           ${npc.appointment ? `<div style="margin-top:3px;color:#93c5fd"><b>📌 ที่มา / ผู้แต่งตั้ง:</b> ${esc(npc.appointment.appointedBy)}${npc.appointment.termYears ? ` (วาระ ${num(npc.appointment.termYears)} ปี)` : ''}${npc.appointment.appointerNpcId ? ` • ผู้เคาะชื่อ: <a href="#" data-npc="${sId(npc.appointment.appointerNpcId)}">${esc(npc.appointment.appointerNpcName)}</a> <span class="badge">${esc(npc.appointment.selectionStyle || '')}</span>` : ''}<div class="muted" style="font-size:11px">${esc(npc.appointment.processTh)}</div></div>` : ''}
           ${facets ? `<div><b>สายตัวละคร:</b> ${esc(facets.archetypeLabel)} | <b>สมรรถนะ:</b> ${pct(facets.competence)} | <b>ซื่อสัตย์สุทธิ:</b> ${pct(facets.effectiveIntegrity)}${npc.mind && npc.mind.locks && npc.mind.locks.integrity !== undefined ? ' 🔒' : ''} | <b>เสี่ยงทุจริต:</b> ${pct(facets.corruptionRisk)}%</div>` : ''}
-          ${npc.mind ? `<div><b>สภาพจิตใจ:</b> อารมณ์ ${num(npc.mind.affect.mood)} | ความเครียด ${pct(npc.mind.affect.stress)} | ความลำพอง ${pct(npc.mind.affect.hubris)} | ห้องเสียงสะท้อน ${pct(npc.mind.echoChamberPct)}%</div>
+          ${npc.mind ? `<div><b>สภาพจิตใจ:</b> อารมณ์ ${num(npc.mind.affect && npc.mind.affect.mood)} | ความเครียด ${pct(npc.mind.affect && npc.mind.affect.stress)} | ความลำพอง ${pct(npc.mind.affect && npc.mind.affect.hubris)} | ห้องเสียงสะท้อน ${pct(npc.mind.echoChamberPct)}%</div>
           <div><b>เส้นแดง:</b> ${(npc.mind.redLines || []).map((r) => esc(TH26.Mind.RED_LINE_LABELS[r] || r)).join(', ')}</div>` : ''}
           <div style="margin-top:4px;color:var(--gold-hi)"><b>ความคิดล่าสุด:</b> "${esc(npc.humanThought)}"</div>
         </div>
@@ -1765,10 +1828,10 @@
     }
     const catMap = {
       ALL: 'ทั้งหมด', ELECTION: 'เลือกตั้ง', DEBATE: 'อภิปราย', SCANDAL: 'ทุจริต',
-      POLITICS: 'การเมือง', PARLIAMENT: 'รัฐสภา', ECONOMY: 'เศรษฐกิจ',
-      SOCIETY: 'สังคม', EXTERNAL: 'ต่างประเทศ', CLIMATE: 'ภัยพิบัติ', SYSTEM: 'ระบบ'
+      POLITICS: 'การเมือง', PARLIAMENT: 'รัฐสภา', LAW: 'กฎหมาย', ECONOMY: 'เศรษฐกิจ',
+      SOCIETY: 'สังคม', PROTEST: 'ชุมนุม', SECURITY: 'ความมั่นคง', EXTERNAL: 'ต่างประเทศ', CLIMATE: 'ภัยพิบัติ', SYSTEM: 'ระบบ'
     };
-    const cats = ['ALL', 'ELECTION', 'DEBATE', 'SCANDAL', 'POLITICS', 'PARLIAMENT', 'ECONOMY', 'SOCIETY', 'EXTERNAL', 'CLIMATE', 'SYSTEM'];
+    const cats = ['ALL', 'ELECTION', 'DEBATE', 'SCANDAL', 'POLITICS', 'PARLIAMENT', 'LAW', 'ECONOMY', 'SOCIETY', 'PROTEST', 'SECURITY', 'EXTERNAL', 'CLIMATE', 'SYSTEM'];
     const filtered = w.chronicle.filter((c) => {
       if (state.chronicleFilter !== 'ALL' && c.category !== state.chronicleFilter) return false;
       if (state.chronicleTier === 'headline' && c.tier !== 'headline') return false;
@@ -1801,14 +1864,14 @@
     const w = state.world;
     const pm = w.npcById[w.parliament && w.parliament.pmNpcId];
     const br = (w.pillars && w.pillars.brass) || {};
-    const ecoP = (w.pillars && w.pillars.economic) || {};
+    const botP = (w.pillars && w.pillars.bot) || {};
     const spk = (w.pillars && w.pillars.speakers) || {};
     const rawNodes = [
       { id: pm && pm.id, label: 'นายกฯ: ' + (pm ? pm.name.split(' ')[0] : '-'), x: 220, y: 145, col: '#f59e0b', r: 19 },
       { id: spk.oppLeaderId, label: 'ผู้นำฝ่ายค้าน', x: 75, y: 55, col: '#ef4444', r: 13 },
       { id: spk.houseSpeakerId, label: 'ประธานสภา', x: 155, y: 40, col: '#38bdf8', r: 12 },
       { id: spk.senateSpeakerId, label: 'ประธาน สว.', x: 285, y: 40, col: '#a855f7', r: 12 },
-      { id: ecoP.botGovId, label: 'ผู้ว่าฯ ธปท.', x: 370, y: 55, col: '#10b981', r: 13 },
+      { id: botP.govId, label: 'ผู้ว่าฯ ธปท.', x: 370, y: 55, col: '#10b981', r: 13 },
       { id: br.cdfId, label: 'ผบ.สส.', x: 85, y: 235, col: '#64748b', r: 12 },
       { id: w.security && w.security.armyChiefId, label: 'ผบ.ทบ.', x: 160, y: 255, col: '#22c55e', r: 12 },
       { id: w.security && w.security.policeChiefId, label: 'ผบ.ตร.', x: 245, y: 255, col: '#3b82f6', r: 12 },
@@ -1829,7 +1892,7 @@
       <text x="${n.x}" y="${n.y + n.r + 11}" text-anchor="middle" fill="#f3f4f6" font-size="9.5" font-weight="600">${esc(n.label)}</text>
     </g>`).join('');
 
-    const hallRows = (w.pmHallOfFame || []).map((h, idx) => `<tr>
+    const hallRows = (w.pmHallOfFame || []).filter(Boolean).map((h, idx) => `<tr>
       <td>${idx + 1}</td>
       <td><a href="#" data-npc="${sId(h.npcId)}"><b>${esc(h.name)}</b></a></td>
       <td>${esc(h.partyName)}</td>
@@ -1846,10 +1909,7 @@
         <h3>🏛️ ทำเนียบนายกรัฐมนตรี &amp; ฉายาประจำยุค</h3>
         <div class="table-wrap"><table><thead><tr><th>#</th><th>นายกรัฐมนตรี</th><th>พรรค</th><th>ฉายาประจำยุค</th><th>วาระ</th></tr></thead><tbody>${hallRows}</tbody></table></div>
       </div>
-    </div>`
-
-    el.querySelectorAll('[data-cflt]').forEach((b) => { b.onclick = () => { state.chronicleFilter = b.dataset.cflt; renderChronicleTab(el); }; });
-    el.querySelectorAll('[data-ctier]').forEach((b) => { b.onclick = () => { state.chronicleTier = b.dataset.ctier; renderChronicleTab(el); }; });
+    </div>`;
   }
 
   // ============================================================================
@@ -1857,18 +1917,19 @@
   // ============================================================================
   function renderWatchlistTab(el) {
     const w = state.world;
-    const npcCards = w.watchlist.npcIds.map((id) => {
+    const npcCards = getWatchList(w, 'npcIds').map((id) => {
       const n = w.npcById[id];
       if (!n) return '';
-      const f = TH26.Mind.deriveFacets(n);
+      const f = n.mind ? TH26.Mind.deriveFacets(n) : null;
+      const mood = (n.mind && n.mind.affect) ? num(n.mind.affect.mood) : 0;
       return `<div class="subbox">
         <div class="toolbar"><a href="#" data-npc="${sId(n.id)}"><b>${esc(n.name)}</b></a><button class="btn-sm" data-watch-npc="${sId(n.id)}">เอาออก</button></div>
-        <div class="muted">${esc(n.roleTitle)} | ซื่อสัตย์สุทธิ ${pct(f.effectiveIntegrity)} | อารมณ์ ${num(n.mind.affect.mood)}</div>
+        <div class="muted">${esc(n.roleTitle)} | ซื่อสัตย์สุทธิ ${f ? pct(f.effectiveIntegrity) : '-'} | อารมณ์ ${mood}</div>
         <div style="font-size:12px">"${esc(n.humanThought)}"</div>
       </div>`;
     }).join('') || '<div class="muted">ยังไม่มีบุคคลที่ติดตาม</div>';
 
-    const provCards = w.watchlist.provinceIds.map((id) => {
+    const provCards = getWatchList(w, 'provinceIds').map((id) => {
       const p = w.provinceById[id];
       if (!p) return '';
       return `<div class="subbox">
@@ -1877,7 +1938,7 @@
       </div>`;
     }).join('') || '<div class="muted">ยังไม่มีจังหวัดที่ติดตาม</div>';
 
-    const partyCards = (w.watchlist.partyIds || []).map((id) => {
+    const partyCards = getWatchList(w, 'partyIds').map((id) => {
       const p = getParty(id);
       if (!p) return '';
       return `<div class="subbox">
@@ -1886,7 +1947,7 @@
       </div>`;
     }).join('') || '<div class="muted">ยังไม่มีพรรคการเมืองที่ติดตาม (กด ☆ ในแท็บเลือกตั้ง &amp; พรรค)</div>';
 
-    const corpCards = (w.watchlist.corpIds || []).map((id) => {
+    const corpCards = getWatchList(w, 'corpIds').map((id) => {
       const c = w.economy.corporations.find((x) => x.id === id);
       if (!c) return '';
       return `<div class="subbox">

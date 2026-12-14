@@ -32,17 +32,22 @@
     }
     const sc = world.spaceCyber;
     if (typeof sc.satellitesActive !== 'number' || !Number.isFinite(sc.satellitesActive)) sc.satellitesActive = 1;
+    else sc.satellitesActive = Math.round(TH26.clamp(sc.satellitesActive, 0, 10));
     sc.reconSatelliteLaunched = !!sc.reconSatelliteLaunched;
     if (!['NOT_STARTED', 'PLANNING', 'CONSTRUCTION', 'OPERATIONAL'].includes(sc.spaceportStatus)) sc.spaceportStatus = 'NOT_STARTED';
     if (typeof sc.spaceportProgressPct !== 'number' || !Number.isFinite(sc.spaceportProgressPct)) sc.spaceportProgressPct = 0;
     if (!sc.spaceportProvId) sc.spaceportProvId = 'CPN';
     if (typeof sc.spaceRevenueB !== 'number' || !Number.isFinite(sc.spaceRevenueB)) sc.spaceRevenueB = 0;
+    else sc.spaceRevenueB = TH26.clamp(sc.spaceRevenueB, 0, 500);
     if (typeof sc.cyberShield !== 'number' || !Number.isFinite(sc.cyberShield)) sc.cyberShield = 58;
     if (typeof sc.infoWarfareMult !== 'number' || !Number.isFinite(sc.infoWarfareMult)) sc.infoWarfareMult = 1.04;
+    else sc.infoWarfareMult = TH26.clamp(sc.infoWarfareMult, 0.95, 1.38);
     if (!Array.isArray(sc.cyberLog)) sc.cyberLog = [];
+    else if (sc.cyberLog.some((x) => !x || typeof x !== 'object')) sc.cyberLog = sc.cyberLog.filter((x) => x && typeof x === 'object');
     if (typeof sc.lastCyberTick !== 'number' || !Number.isFinite(sc.lastCyberTick)) sc.lastCyberTick = -999;
 
     if (!Array.isArray(world.pmHallOfFame)) world.pmHallOfFame = [];
+    else if (world.pmHallOfFame.some((x) => !x || typeof x !== 'object')) world.pmHallOfFame = world.pmHallOfFame.filter((x) => x && typeof x === 'object');
     return sc;
   }
 

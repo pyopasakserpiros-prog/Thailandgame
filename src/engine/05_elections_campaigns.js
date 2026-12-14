@@ -223,7 +223,16 @@
     if (!force && world.npcs.length < 850) return;
     const protectedIds = new Set(world.watchlist.npcIds || []);
     for (let i = 0; i < world.constituencies.length; i++) protectedIds.add(world.constituencies[i].mpId);
-    for (let i = 0; i < world.parties.length; i++) if (world.parties[i].active) protectedIds.add(world.parties[i].leaderId);
+    for (let i = 0; i < world.parties.length; i++) {
+      const p = world.parties[i];
+      if (!p || !p.active) continue;
+      protectedIds.add(p.leaderId);
+      if (Array.isArray(p.factions)) {
+        for (let fi = 0; fi < p.factions.length; fi++) {
+          if (p.factions[fi] && p.factions[fi].leaderId) protectedIds.add(p.factions[fi].leaderId);
+        }
+      }
+    }
     for (let i = 0; i < world.parliament.cabinet.length; i++) protectedIds.add(world.parliament.cabinet[i].ministerId);
     for (let i = 0; i < world.provinces.length; i++) {
       protectedIds.add(world.provinces[i].governorId);
@@ -350,9 +359,10 @@
           bestP = p;
         }
       }
-      if (seat.partyId !== bestP.id) {
-        const oldMp = world.npcById[seat.mpId];
-        if (oldMp && !activeLeaderIds.has(oldMp.id) && oldMp.alive) {
+      const oldMp = world.npcById[seat.mpId];
+      const needNewMp = seat.partyId !== bestP.id || !oldMp || !oldMp.alive || oldMp.retired || oldMp.disqualified || oldMp.partyId !== bestP.id;
+      if (needNewMp) {
+        if (oldMp && !activeLeaderIds.has(oldMp.id) && oldMp.alive && !oldMp.retired && !oldMp.disqualified) {
           oldMp.roleTitle = 'อดีต สส.';
         }
         seat.partyId = bestP.id;
@@ -372,6 +382,8 @@
           mind: TH26.Mind.createMind(rng, rng.pick(TH26.Mind.ALL_PRESET_KEYS), bestP.ideology6),
           humanThought: `เพิ่งชนะเลือกตั้ง สส.${seat.provinceName} เขต ${seat.districtNo}`
         };
+        if (TH26.assignNetworkTag) TH26.assignNetworkTag(newMp, rng);
+        if (TH26.CIVIL_SERVICE_GRADES) newMp.civilGrade = Object.assign({ key: 'POLITICAL' }, TH26.CIVIL_SERVICE_GRADES.POLITICAL);
         world.npcs.push(newMp);
         world.npcById[newMp.id] = newMp;
         seat.mpId = newMp.id;

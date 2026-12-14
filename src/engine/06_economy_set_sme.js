@@ -247,11 +247,19 @@
     const nominalGrowthPct = eco.gdpGrowthPct + eco.inflationPct;
     const rMinusGMonthly = (eco.avgDebtCouponPct - nominalGrowthPct) / 1200;
     const primaryBalanceDelta = 0.065 + sovEff.taxReliefMonthly - (eco.gdpGrowthPct - 2.1) * 0.095 - (world.corruption.transparencyIndex - 50) * 0.004;
-    const fiscalAnchor = (64.0 - eco.publicDebtPct) * 0.015;
-    eco.publicDebtPct = TH26.round1(TH26.clamp(
-      eco.publicDebtPct * (1 + rMinusGMonthly) + primaryBalanceDelta + fiscalAnchor + rng.float(-0.14, 0.14),
-      38, 92
-    ));
+    const anchorGap = 64.0 - eco.publicDebtPct;
+    const fiscalAnchor = eco.publicDebtPct <= 75
+      ? anchorGap * 0.015
+      : (-11.0 * 0.015) * Math.max(0.25, 1 - (eco.publicDebtPct - 75) * 0.045);
+    const debtMin = TH26.LIMITS ? TH26.LIMITS.DEBT_MIN : 38;
+    const debtMax = TH26.LIMITS ? TH26.LIMITS.DEBT_MAX : 95;
+    const pendingDebt = TH26.finiteNum(eco.pendingDebtDelta, 0);
+    const rawDebt = eco.publicDebtPct * (1 + rMinusGMonthly) + primaryBalanceDelta + fiscalAnchor + pendingDebt + rng.float(-0.14, 0.14);
+    const clampedDebt = TH26.clamp(rawDebt, debtMin, debtMax);
+    const roundedDebt = TH26.round1(clampedDebt);
+    eco.publicDebtPct = roundedDebt;
+    eco.pendingDebtDelta = (clampedDebt === debtMin || clampedDebt === debtMax)
+      ? 0 : TH26.round4(clampedDebt - roundedDebt);
     dev.fiscal = TH26.round1(TH26.clamp(100 - Math.max(0, eco.publicDebtPct - 42) * 1.2, 15, 92));
 
     // Dynamic Public Debt Ceiling Fiscal Crisis Trigger (70% baseline or 65% if CA_DEBT_BRAKE enacted!)

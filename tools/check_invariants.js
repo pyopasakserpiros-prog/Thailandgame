@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const crypto = require('crypto');
 
 const ROOT = path.resolve(__dirname, '..');
 const ENGINE_DIR = path.join(ROOT, 'src', 'engine');
@@ -85,6 +86,17 @@ if (htmlExists) {
     }
   });
   check('All inline <script> blocks in built index.html parse cleanly', scriptBlocks.length >= 2 && htmlScriptErrs === 0, `blocks=${scriptBlocks.length}, errs=${htmlScriptErrs}`);
+
+  const cspMatch = htmlTxt.match(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]+)"\s*\/?>/i);
+  const cspVal = cspMatch ? cspMatch[1] : '';
+  const scriptSrcMatch = cspVal.match(/script-src\s+([^;]+)/i);
+  const scriptSrc = scriptSrcMatch ? scriptSrcMatch[1] : '';
+  const allHashesPresent = scriptBlocks.length >= 2 && scriptBlocks.every((m) => {
+    const h = "'sha256-" + crypto.createHash('sha256').update(m[1], 'utf8').digest('base64') + "'";
+    return scriptSrc.includes(h);
+  });
+  const cspOk = Boolean(cspMatch) && !scriptSrc.includes('unsafe-inline') && !cspVal.includes('frame-ancestors') && allHashesPresent;
+  check('Strict offline SHA-256 CSP meta header synced with inline <script> blocks', cspOk, cspMatch ? 'hash-locked' : 'missing');
 }
 
 console.log(`=== INVARIANT SUMMARY: ${passed} passed, ${failed} failed ===`);

@@ -324,7 +324,7 @@
 
     if (oppParties[0]) {
       const oppLdr = world.npcById[oppParties[0].leaderId];
-      if (oppLdr && oppLdr.alive && !oppLdr.retired) {
+      if (oppLdr && oppLdr.alive && !oppLdr.retired && !oppLdr.disqualified) {
         world.pillars.speakers.oppLeaderId = oppLdr.id;
         world.pillars.speakers.oppLeaderName = oppLdr.name;
       }
@@ -400,20 +400,28 @@
     // Pillars: S2_C11 (ปลัดกระทรวง/ผอ.งบ/สภาพัฒน์), S2_C10 (อธิบดี DSI), JUDICIAL, MILITARY, INDEPENDENT
     if (world.pillars) {
       const j = world.pillars.judiciary;
-      setGrade(world.npcById[j.supremePresId], 'JUDICIAL');
-      setGrade(world.npcById[j.adminPresId], 'JUDICIAL');
-      setGrade(world.npcById[j.agId], 'JUDICIAL');
-      setGrade(world.npcById[j.dsiId], 'S2_C10');
+      if (j) {
+        setGrade(world.npcById[j.supremePresId], 'JUDICIAL');
+        setGrade(world.npcById[j.adminPresId], 'JUDICIAL');
+        setGrade(world.npcById[j.agId], 'JUDICIAL');
+        setGrade(world.npcById[j.dsiId], 'S2_C10');
+      }
       const b = world.pillars.bot;
-      setGrade(world.npcById[b.govId], 'INDEPENDENT');
-      setGrade(world.npcById[b.chairId], 'INDEPENDENT');
+      if (b) {
+        setGrade(world.npcById[b.govId], 'INDEPENDENT');
+        setGrade(world.npcById[b.chairId], 'INDEPENDENT');
+      }
       const br = world.pillars.brass;
-      setGrade(world.npcById[br.cdfId], 'MILITARY');
-      setGrade(world.npcById[br.navyId], 'MILITARY');
-      setGrade(world.npcById[br.airId], 'MILITARY');
-      setGrade(world.npcById[br.nscId], 'S2_C11');
-      for (let i = 0; i < (world.pillars.bureaucrats || []).length; i++) {
-        setGrade(world.npcById[world.pillars.bureaucrats[i].npcId], 'S2_C11');
+      if (br) {
+        setGrade(world.npcById[br.cdfId], 'MILITARY');
+        setGrade(world.npcById[br.navyId], 'MILITARY');
+        setGrade(world.npcById[br.airId], 'MILITARY');
+        setGrade(world.npcById[br.nscId], 'S2_C11');
+      }
+      if (Array.isArray(world.pillars.bureaucrats)) {
+        for (let i = 0; i < world.pillars.bureaucrats.length; i++) {
+          if (world.pillars.bureaucrats[i]) setGrade(world.npcById[world.pillars.bureaucrats[i].npcId], 'S2_C11');
+        }
       }
     }
     if (world.regulatorsState) {
@@ -559,7 +567,7 @@
         adminPres.id, 'major', 'คำร้องตรวจสอบความชอบด้วยกฎหมายของโครงการสัมปทานรัฐ'
       );
     } else {
-      world.economy.publicDebtPct = TH26.round1(TH26.clamp(world.economy.publicDebtPct + 0.6, 35, 98));
+      TH26.addPublicDebtDelta(world, 0.6);
       pil.judiciary.recentRulings.unshift({ dateTh: dt.th, court: 'ศาลปกครองสูงสุด', summary: `ชี้ขาดรัฐผิดสัญญา ต้องชดเชยค่าเสียหายให้ ${corp ? corp.name : 'คู่สัญญา'}` });
       TH26.addChronicle(
         world, 'ECONOMY',
@@ -582,22 +590,24 @@
 
     // 1. Calendar Bi-monthly MPC decision (6 scheduled meetings/year: Feb, Apr, Jun, Aug, Oct, Dec)
     const curMonthIdx = dt.year * 12 + dt.month;
-    if (typeof pil.bot.lastMpcMonth !== 'number') {
-      pil.bot.lastMpcMonth = curMonthIdx - 2;
-    }
-    if (curMonthIdx - pil.bot.lastMpcMonth >= 2) {
-      pil.bot.lastMpcMonth = curMonthIdx;
-      pil.bot.lastMpcTick = world.tick;
-      runBotMpcDecision(world, rng, false);
+    if (pil.bot) {
+      if (!Number.isFinite(pil.bot.lastMpcMonth) || pil.bot.lastMpcMonth > curMonthIdx) {
+        pil.bot.lastMpcMonth = curMonthIdx - 2;
+      }
+      if (curMonthIdx - pil.bot.lastMpcMonth >= 2) {
+        pil.bot.lastMpcMonth = curMonthIdx;
+        pil.bot.lastMpcTick = world.tick;
+        runBotMpcDecision(world, rng, false);
+      }
     }
 
     // 2. Administrative Court Ruling (occasional)
-    if (rng.chance(0.11)) {
+    if (pil.judiciary && rng.chance(0.11)) {
       runAdminCourtRuling(world, rng);
     }
 
     // 3. DSI Special Economic Crime Raid or AG Prosecution Decision
-    if (rng.chance(0.16)) {
+    if (pil.judiciary && rng.chance(0.16)) {
       const dsi = world.npcById[pil.judiciary.dsiId];
       const ag = world.npcById[pil.judiciary.agId];
       const actor = rng.chance(0.55) ? dsi : ag;
@@ -632,7 +642,7 @@
     }
 
     // 4. House Quorum Collapse ("สภาล่ม!") when GovStability is fragile
-    if (!world.election.active && world.parliament.govStability < 48 && rng.chance(0.22)) {
+    if (pil.speakers && !world.election.active && world.parliament.govStability < 48 && rng.chance(0.22)) {
       pil.speakers.quorumCollapses++;
       world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability - 3, 8, 96));
       const sp = world.npcById[pil.speakers.houseSpeakerId];
@@ -645,7 +655,7 @@
     }
 
     // 5. Bureaucratic Drag ("เกียร์ว่าง") when Permanent Secretary clashes with Minister
-    if (rng.chance(0.09) && pil.bureaucrats.length) {
+    if (rng.chance(0.09) && Array.isArray(pil.bureaucrats) && pil.bureaucrats.length) {
       const bur = rng.pick(pil.bureaucrats);
       const bNpc = world.npcById[bur.npcId];
       const pm = world.npcById[world.parliament.pmNpcId];

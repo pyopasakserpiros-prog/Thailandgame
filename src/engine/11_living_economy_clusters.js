@@ -222,7 +222,7 @@
       s.profitB = TH26.round1(TH26.clamp(s.profitB * 0.88 + (SOE_TEMPLATE[i].baseProfitB + macroFactor) * 0.12 + rng.float(-1.5, 1.5), -35, 120));
       totalSoeProfitB += s.profitB;
     }
-    eco.publicDebtPct = TH26.round1(TH26.clamp(eco.publicDebtPct - (totalSoeProfitB - 45) * 0.0006, 42, 86));
+    TH26.addPublicDebtDelta(world, -((totalSoeProfitB - 45) * 0.0006));
   }
 
   function runFtElectricityDecision(world, rng) {
@@ -283,7 +283,7 @@
 
     if (dec.chosen.id === 'SUBSIDIZE') {
       cl.energyFundDebtB = TH26.round1(TH26.clamp(cl.energyFundDebtB + rng.float(14, 28), 20, 260));
-      eco.publicDebtPct = TH26.round1(TH26.clamp(eco.publicDebtPct + 0.35, 42, 86));
+      TH26.addPublicDebtDelta(world, 0.35);
       TH26.addChronicle(
         world, 'ECONOMY',
         `มติตรึงค่าไฟ Ft ที่ ${cl.ftRateBaht.toFixed(2)} บาท/หน่วย — หนี้กองทุนพลังงานพุ่งแตะ ${cl.energyFundDebtB} พันล้าน!`,

@@ -172,9 +172,10 @@
   // Big Corp Merger Antitrust Review (กขค. / กสทช. vs สภาผู้บริโภค!)
   function runMergerAntitrustReview(world, rng) {
     const rw = world.regulatorsState;
-    if (!rw) return;
-    const tcct = rw.regulators.find((r) => r.id === 'TCCT');
-    const nbtc = rw.regulators.find((r) => r.id === 'NBTC');
+    if (!rw || !Array.isArray(rw.regulators)) return;
+    if (!Array.isArray(rw.recentMergerRulings)) rw.recentMergerRulings = [];
+    const tcct = rw.regulators.find((r) => r && r.id === 'TCCT');
+    const nbtc = rw.regulators.find((r) => r && r.id === 'NBTC');
     const reg = rng.chance(0.55) ? tcct : nbtc;
     const chief = reg ? world.npcById[reg.chiefId] : null;
     if (!chief || !chief.mind) return;
@@ -207,7 +208,7 @@
       if (corp) corp.govContractBoost += 0.018;
       world.economy.inflationPct = TH26.round2(TH26.clamp(world.economy.inflationPct + 0.12, -1, 10));
       rw.recentMergerRulings.unshift({ dateTh: dt.th, agency: reg.id, summary: `อนุมัติควบรวมแบบมีเงื่อนไขให้ ${corp ? corp.name : 'ทุนใหญ่'} — สภาผู้บริโภคค้านหนัก` });
-      const consumerLby = rw.lobbies.find((l) => l.id === 'CONSUMER_COUNCIL');
+      const consumerLby = Array.isArray(rw.lobbies) ? rw.lobbies.find((l) => l && l.id === 'CONSUMER_COUNCIL') : null;
       TH26.addChronicle(
         world, 'ECONOMY',
         `เสียงแตก! ${reg.id === 'NBTC' ? 'กสทช.' : 'กขค.'} ไฟเขียวดีลควบรวม ${corp ? corp.name : 'กลุ่มทุนใหญ่'} แบบมีเงื่อนไข`,
@@ -230,7 +231,7 @@
     if (eldG) eldG.approval = TH26.round1(TH26.clamp(eldG.approval - 4, 10, 95));
     if (labG) labG.approval = TH26.round1(TH26.clamp(labG.approval - 3, 10, 95));
     rw.welfare.nhsoHospitalLiquidity = TH26.round1(Math.min(72, rw.welfare.nhsoHospitalLiquidity + 6));
-    world.economy.publicDebtPct = TH26.round1(TH26.clamp(world.economy.publicDebtPct + 0.22, 42, 86));
+    TH26.addPublicDebtDelta(world, 0.22);
     TH26.addChronicle(
       world, 'SOCIETY',
       `วิกฤตงบบัตรทอง 30 บาท! โรงพยาบาลรัฐขาดสภาพคล่อง — ครม. อนุมัติงบกลางอุ้มด่วน (${rw.welfare.nhsoHospitalLiquidity}%)`,
@@ -248,17 +249,19 @@
     // 1. Update NHSO Hospital Liquidity (pressured by Aging Workforce Strain, helped by dev.health)
     const aging = cl ? cl.agingWorkforceStrain : 40;
     const healthDev = eco.development.health || 62;
-    const liqTarget = TH26.clamp(82 - aging * 0.55 + (healthDev - 55) * 0.45, 28, 92);
-    rw.welfare.nhsoHospitalLiquidity = TH26.round1(rw.welfare.nhsoHospitalLiquidity * 0.85 + liqTarget * 0.15 + rng.float(-1.8, 1.8));
-    if (rw.welfare.nhsoHospitalLiquidity < 46 && (world.tick - (rw.welfare.lastNhsoCrunchTick || -999)) >= 360 && rng.chance(0.28)) {
-      triggerNhsoHospitalCrunch(world);
-    }
+    if (rw.welfare) {
+      const liqTarget = TH26.clamp(82 - aging * 0.55 + (healthDev - 55) * 0.45, 28, 92);
+      rw.welfare.nhsoHospitalLiquidity = TH26.round1(rw.welfare.nhsoHospitalLiquidity * 0.85 + liqTarget * 0.15 + rng.float(-1.8, 1.8));
+      if (rw.welfare.nhsoHospitalLiquidity < 46 && (world.tick - (rw.welfare.lastNhsoCrunchTick || -999)) >= 360 && rng.chance(0.28)) {
+        triggerNhsoHospitalCrunch(world);
+      }
 
-    // 2. Update SSO Pension Fund (2.5T+ THB) with 4-decimal precision (fixes round2 quantization freeze!)
-    const setFactor = (eco.setIndex - 1350) * 0.0016;
-    rw.welfare.ssoReturnPct = TH26.round2(TH26.clamp(3.0 + setFactor + rng.float(-0.7, 0.8), -1.5, 8.0));
-    const ssoMonthlyFactor = 1 + 0.0012 + (rw.welfare.ssoReturnPct / 1200) - Math.max(0, aging - 38) * 0.00016;
-    rw.welfare.ssoFundTrillionThb = Math.round(TH26.clamp(rw.welfare.ssoFundTrillionThb * ssoMonthlyFactor, 1.6, 6.5) * 10000) / 10000;
+      // 2. Update SSO Pension Fund (2.5T+ THB) with 4-decimal precision (fixes round2 quantization freeze!)
+      const setFactor = (eco.setIndex - 1350) * 0.0016;
+      rw.welfare.ssoReturnPct = TH26.round2(TH26.clamp(3.0 + setFactor + rng.float(-0.7, 0.8), -1.5, 8.0));
+      const ssoMonthlyFactor = 1 + 0.0012 + (rw.welfare.ssoReturnPct / 1200) - Math.max(0, aging - 38) * 0.00016;
+      rw.welfare.ssoFundTrillionThb = Math.round(TH26.clamp(rw.welfare.ssoFundTrillionThb * ssoMonthlyFactor, 1.6, 6.5) * 10000) / 10000;
+    }
 
     // 3. Occasional Merger Antitrust Review (กขค. / กสทช.)
     if (rng.chance(0.11)) {
@@ -266,7 +269,7 @@
     }
 
     // 4. JSCCIB (กกร. 3 สถาบันเอกชน) Lobby Pressure when Ft high or SME weak
-    if ((eco.smeHealth < 48 || (cl && cl.ftRateBaht > 4.45)) && rng.chance(0.22)) {
+    if (Array.isArray(rw.lobbies) && rw.lobbies.length && (eco.smeHealth < 48 || (cl && cl.ftRateBaht > 4.45)) && rng.chance(0.22)) {
       const lby = rng.pick(rw.lobbies.slice(0, 3));
       if (lby) {
         TH26.addChronicle(
@@ -278,14 +281,16 @@
       }
     }
 
-    // 5. NHRC (กสม.) statement if active protests or severe PM2.5
-    if ((world.society.activeProtests.length > 0 || world.climate.peakPm25 > 115) && rng.chance(0.24)) {
-      const nhrc = rw.regulators.find((r) => r.id === 'NHRC');
+    // 5. NHRC (กสม.) statement if Emergency Decree active/recent, active protests, or severe PM2.5
+    const decreeRecent = !!(world.defense && (world.defense.emergencyDecreeDaysLeft > 0 || (world.tick - TH26.finiteNum(world.defense.lastEmergencyDecreeTick, -999)) <= 35));
+    if (Array.isArray(rw.regulators) && (decreeRecent || world.society.activeProtests.length > 0 || world.climate.peakPm25 > 115) && rng.chance(decreeRecent ? 0.55 : 0.24)) {
+      const nhrc = rw.regulators.find((r) => r && r.id === 'NHRC');
       if (nhrc) {
+        const reasonTag = decreeRecent ? 'การบังคับใช้ พ.ร.ก. ฉุกเฉิน 14 วัน' : (world.society.activeProtests.length > 0 ? 'การชุมนุมโดยสงบ' : 'สิทธิอากาศสะอาด PM2.5');
         TH26.addChronicle(
           world, 'SOCIETY',
-          `กสม. ออกแถลงการณ์จี้รัฐบาลคุ้มครองสิทธิประชาชน (${world.society.activeProtests.length > 0 ? 'การชุมนุมโดยสงบ' : 'สิทธิอากาศสะอาด PM2.5'})`,
-          `ประธาน กสม. ${nhrc.chiefName} ส่งข้อเสนอแนะเชิงนโยบายต่อ ครม. เพื่อเร่งแก้ไขปัญหาอย่างเป็นระบบ`,
+          `กสม. ออกแถลงการณ์จี้รัฐบาลคุ้มครองสิทธิประชาชน (${reasonTag})`,
+          `ประธาน กสม. ${nhrc.chiefName} ส่งข้อเสนอแนะเชิงนโยบายต่อ ครม. เพื่อตรวจสอบความได้สัดส่วนของการใช้อำนาจรัฐและสิทธิขั้นพื้นฐาน`,
           nhrc.chiefId, 'minor', 'การตรวจสอบสิทธิมนุษยชนและสิทธิสิ่งแวดล้อมโดยองค์กรอิสระ'
         );
       }

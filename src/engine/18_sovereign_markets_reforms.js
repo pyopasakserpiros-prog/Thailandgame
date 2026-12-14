@@ -248,11 +248,11 @@
 
     // Immediate socio-political reactions to sensitive structural shifts
     if (key === 'vatRatePct' && value >= 10) {
-      world.society.unrest = TH26.round1(TH26.clamp((world.society.unrest || 20) + 4.5, 0, 100));
+      world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) + 4.5, 0, 100));
     } else if (key === 'foreignLeaseYears' && value >= 99) {
-      world.society.unrest = TH26.round1(TH26.clamp((world.society.unrest || 20) + 5.5, 0, 100));
+      world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) + 5.5, 0, 100));
     } else if (key === 'retirementAge' && value >= 65) {
-      world.society.unrest = TH26.round1(TH26.clamp((world.society.unrest || 20) + 3.0, 0, 100));
+      world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) + 3.0, 0, 100));
     } else if (key === 'carbonPricing' && value === 'CARBON_TAX_BORDER' && world.provinces) {
       for (let i = 0; i < world.provinces.length; i++) {
         world.provinces[i].pm25 = TH26.round1(Math.max(12, (world.provinces[i].pm25 || 35) * 0.90));
@@ -293,7 +293,8 @@
     const ratingSpread = (rIdx - 7) * 0.34; // BBB+ (7) = 0, A- (6) = -0.34, BBB (8) = +0.34, BB+ (10) = +1.02
     const debtSpread = Math.max(0, eco.publicDebtPct - 62) * 0.055;
     const stability = (world.parliament && typeof world.parliament.govStability === 'number') ? world.parliament.govStability : 55;
-    const polRisk = (stability < 45 ? (45 - stability) * 0.025 : 0) + (world.society.activeProtests ? world.society.activeProtests.length * 0.08 : 0);
+    const decreeActiveOrRecent = !!(world.defense && (world.defense.emergencyDecreeDaysLeft > 0 || (world.tick - TH26.finiteNum(world.defense.lastEmergencyDecreeTick, -999)) <= 30));
+    const polRisk = (stability < 45 ? (45 - stability) * 0.025 : 0) + (world.society.activeProtests ? world.society.activeProtests.length * 0.08 : 0) + (decreeActiveOrRecent ? 0.18 : 0);
     const botCredSpread = pr.botMandate === 'GOV_SUBORDINATE' ? 0.55 : pr.botMandate === 'GROWTH_DUAL' ? 0.16 : -0.05;
     const brakeDiscount = (world.constitution && world.constitution.constitutionalDebtCeilingPct <= 65) ? -0.18 : 0;
 

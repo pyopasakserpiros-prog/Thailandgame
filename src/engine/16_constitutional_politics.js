@@ -584,7 +584,7 @@
     if (dec.chosen.id === 'STRIKE_DOWN') {
       amend.ccReviewStatus = 'STRUCK_DOWN';
       amend.ccReviewReasonTh = dec.reasonTh;
-      world.society.unrest = TH26.round1(TH26.clamp(world.society.unrest + 6.5, 0, 100));
+      world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) + 6.5, 0, 100));
       const ccWd = world.corruption.watchdogs.find((w) => w.id === 'CC');
       if (ccWd) ccWd.trust = TH26.round1(TH26.clamp((ccWd.trust || 55) - 4.5, 10, 95));
 
@@ -674,7 +674,7 @@
         world.provinces[i].approval = TH26.round1(TH26.clamp((world.provinces[i].approval || 50) + 3.5, 5, 95));
       }
     } else if (pat.id === 'CA_DIRECT_REF_CDA') {
-      world.society.unrest = TH26.round1(TH26.clamp(world.society.unrest - 6, 0, 100));
+      world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) - 6, 0, 100));
     }
 
     c.amendmentAttempts.unshift({

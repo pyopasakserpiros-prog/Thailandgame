@@ -401,11 +401,11 @@
       const monthlyBudget = proj.budgetB / Math.max(12, proj.durationMonths);
       proj.spentB = TH26.round1(proj.spentB + monthlyBudget);
 
-      // Gentle bounded fiscal impact (spread over 3-5 years so zero Public Debt Doom Loop!)
+      // Gentle bounded fiscal impact via unified debt accumulator (R2-01)
       if (world.economy) {
-        const gdpB = Math.max(15000, world.economy.gdpBillionThb || 18500);
+        const gdpB = Math.max(12000, (world.economy.gdpTrillionThb || 18.5) * 1000);
         const debtBump = (monthlyBudget * 0.18 / gdpB) * 100;
-        world.economy.publicDebtPct = TH26.round1(TH26.clamp(world.economy.publicDebtPct + debtBump, 38, 92));
+        TH26.addPublicDebtDelta(world, debtBump);
       }
 
       // Phase transitions
@@ -432,7 +432,7 @@
                 minNpc ? minNpc.id : null, 'minor', 'ผ่านด่าน EIA โดยสงบ'
               );
             } else {
-              world.society.unrest = TH26.round1(TH26.clamp(world.society.unrest + 3.5, 0, 100));
+              world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) + 3.5, 0, 100));
               proj.delayMonths += 3;
               TH26.addChronicle(
                 world, 'PROTEST',

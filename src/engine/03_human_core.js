@@ -545,11 +545,11 @@
     npc.roleTitle = isPassing ? `ถึงแก่อนิจกรรม (อดีต${cleanOld})` : `วางมือทางการเมือง (อดีต${cleanOld})`;
 
     // 1. Party Leader Succession (exclude non-MP institutional/local/technocrat roles to prevent role collisions)
-    const excludedLeaderRoles = new Set(['PAO', 'GOVERNOR', 'TECHNOCRAT_MIN', 'WATCHDOG', 'JUDICIARY', 'SECURITY', 'BOT_REG', 'BUREAUCRAT', 'SPEAKER']);
+    const excludedLeaderRoles = new Set(['PAO', 'GOVERNOR', 'LOCAL_EXEC', 'TECHNOCRAT_MIN', 'WATCHDOG', 'JUDICIARY', 'SECURITY', 'BOT_REG', 'BUREAUCRAT', 'SPEAKER']);
     const ledParty = world.parties.find((p) => p.active && p.leaderId === npc.id);
     if (ledParty) {
       const candidates = world.npcs
-        .filter((n) => n.alive && !n.retired && !n.disqualified && n.partyId === ledParty.id && n.id !== npc.id && !excludedLeaderRoles.has(n.roleType))
+        .filter((n) => n.alive && !n.retired && !n.disqualified && n.partyId === ledParty.id && n.id !== npc.id && !excludedLeaderRoles.has(n.roleType) && !(TH26.isNonParliamentaryRole && TH26.isNonParliamentaryRole(world, n)))
         .sort((a, b) => (deriveFacets(b).competence + b.mind.traits.ambition) - (deriveFacets(a).competence + a.mind.traits.ambition));
       let successor = candidates[0];
       if (!successor) {
@@ -577,11 +577,6 @@
         successor.id, 'major',
         `วงจรชีวิตนักการเมืองอายุ ${Math.floor(npc.age)} ปี`
       );
-      if (world.parliament.pmNpcId === npc.id) {
-        world.parliament.pmNpcId = successor.id;
-        successor.roleTitle = 'นายกรัฐมนตรี';
-        if (TH26.allocateCabinet) TH26.allocateCabinet(world, rng);
-      }
     }
 
     // 2. Constituency MP -> By-election replacement
@@ -590,8 +585,8 @@
       TH26.runByElection(world, seat, rng, isPassing ? 'สส.เดิมถึงแก่อนิจกรรม' : 'สส.เดิมลาออกวางมือ');
     }
 
-    // 2b. Non-PM Cabinet Minister replacement (BUG-02 & Trap #10: run AFTER by-election, skip if PM already reallocated)
-    if (wasCabinetMinister && !wasPm && TH26.allocateCabinet) {
+    // 2b. PM or Cabinet Minister replacement (R1-01/R1-06: allocateCabinet sees prevPmId !== nextPmId & records pmHallOfFame)
+    if ((wasPm || wasCabinetMinister) && TH26.allocateCabinet) {
       TH26.allocateCabinet(world, rng);
       if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
     }
@@ -773,6 +768,11 @@
           replaced = true;
         }
       }
+    }
+    // R1-15: Immediately rotate intra-party faction leader if retiring/passing NPC led a faction
+    if (TH26.FactionsPromises && TH26.FactionsPromises.ensurePartyFactions && Array.isArray(world.parties)) {
+      const ledFaction = world.parties.some((p) => p && p.active && Array.isArray(p.factions) && p.factions.some((f) => f && f.leaderId === npc.id));
+      if (ledFaction) TH26.FactionsPromises.ensurePartyFactions(world, rng);
     }
     void replaced;
   }

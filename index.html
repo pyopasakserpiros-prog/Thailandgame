@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>THAILAND 2026 — Living Nation Sandbox (v1.0.0)</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/BJ+pcmN96OVGg8pI0vd+c5MQXv7B8KgSCZZ3JiPIws=' 'sha256-jTl8/Sjz6h9Dy4IcbPlGHsmfvlyMpnoWbjus2Os5RP8='; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+<title>THAILAND 2026 — Living Nation Sandbox (v1.0.1)</title>
 <style>
   /* Warm Dark Gold/Amber Observer Theme (Inspired by Sonnet + TH26 Deep Sandbox) */
   :root {
@@ -93,7 +94,7 @@
       <div class="brand">
         <span class="logo">TH26</span>
         <span>THAILAND 2026</span>
-        <span class="badge" id="hdrVer">v1.0.0</span>
+        <span class="badge" id="hdrVer">v1.0.1</span>
         <span class="badge" id="hdrDate">1 ม.ค. 2569</span>
       </div>
       <div class="time-bar">
@@ -148,11 +149,11 @@
   'use strict';
 
   const TH26 = (root.TH26 = root.TH26 || {});
-  TH26.VERSION = '1.0.0';
+  TH26.VERSION = '1.0.1';
   TH26.LIMITS = {
     SET_MIN: 650,
     SET_MAX: 5200,
-    DEBT_MIN: 40,
+    DEBT_MIN: 38,
     DEBT_MAX: 95,
     FAIR_PRICE_MIN: 10,
     FAIR_PRICE_MAX: 550,
@@ -189,6 +190,25 @@
 
   function round2(v) {
     return Math.round(finiteNum(v, 0) * 100) / 100;
+  }
+
+  function round4(v) {
+    return Math.round(finiteNum(v, 0) * 10000) / 10000;
+  }
+
+  function addPublicDebtDelta(world, deltaPct) {
+    if (!world || !world.economy || !Number.isFinite(deltaPct) || deltaPct === 0) return;
+    const eco = world.economy;
+    const lo = TH26.LIMITS ? TH26.LIMITS.DEBT_MIN : 38;
+    const hi = TH26.LIMITS ? TH26.LIMITS.DEBT_MAX : 95;
+    const acc = finiteNum(eco.pendingDebtDelta, 0) + deltaPct;
+    const step = Math.trunc(acc * 10) / 10;
+    if (step !== 0) {
+      eco.publicDebtPct = round1(clamp(finiteNum(eco.publicDebtPct, 64) + step, lo, hi));
+      eco.pendingDebtDelta = (eco.publicDebtPct === lo || eco.publicDebtPct === hi) ? 0 : round4(acc - step);
+    } else {
+      eco.pendingDebtDelta = round4(acc);
+    }
   }
 
   // Strict XSS / HTML sanitization helpers (used in UI & deserializeWorld)
@@ -251,19 +271,25 @@
       if (typeof seed === 'number' && Number.isFinite(seed)) {
         s = (seed >>> 0) || 20260101;
       } else if (typeof seed === 'string' && seed.length > 0) {
-        let h = 2166136261 >>> 0;
-        for (let i = 0; i < seed.length; i++) {
-          h ^= seed.charCodeAt(i);
-          h = Math.imul(h, 16777619) >>> 0;
+        const trimmed = seed.trim();
+        if (/^\d{1,10}$/.test(trimmed) && Number(trimmed) <= 0xffffffff) {
+          s = (Number(trimmed) >>> 0) || 20260101;
+        } else if (trimmed.length > 0) {
+          let h = 2166136261 >>> 0;
+          for (let i = 0; i < trimmed.length; i++) {
+            h ^= trimmed.charCodeAt(i);
+            h = Math.imul(h, 16777619) >>> 0;
+          }
+          s = h || 20260101;
         }
-        s = h || 20260101;
       }
       this.state = s >>> 0;
       this.initialSeed = this.state;
     }
 
     next() {
-      let t = (this.state += 0x6d2b79f5);
+      this.state = (this.state + 0x6d2b79f5) >>> 0;
+      let t = this.state;
       t = Math.imul(t ^ (t >>> 15), t | 1);
       t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
@@ -496,6 +522,8 @@
   TH26.finiteNum = finiteNum;
   TH26.round1 = round1;
   TH26.round2 = round2;
+  TH26.round4 = round4;
+  TH26.addPublicDebtDelta = addPublicDebtDelta;
   TH26.escapeHtml = escapeHtml;
   TH26.safeColor = safeColor;
   TH26.safeId = safeId;
@@ -1225,11 +1253,11 @@
     npc.roleTitle = isPassing ? `ถึงแก่อนิจกรรม (อดีต${cleanOld})` : `วางมือทางการเมือง (อดีต${cleanOld})`;
 
     // 1. Party Leader Succession (exclude non-MP institutional/local/technocrat roles to prevent role collisions)
-    const excludedLeaderRoles = new Set(['PAO', 'GOVERNOR', 'TECHNOCRAT_MIN', 'WATCHDOG', 'JUDICIARY', 'SECURITY', 'BOT_REG', 'BUREAUCRAT', 'SPEAKER']);
+    const excludedLeaderRoles = new Set(['PAO', 'GOVERNOR', 'LOCAL_EXEC', 'TECHNOCRAT_MIN', 'WATCHDOG', 'JUDICIARY', 'SECURITY', 'BOT_REG', 'BUREAUCRAT', 'SPEAKER']);
     const ledParty = world.parties.find((p) => p.active && p.leaderId === npc.id);
     if (ledParty) {
       const candidates = world.npcs
-        .filter((n) => n.alive && !n.retired && !n.disqualified && n.partyId === ledParty.id && n.id !== npc.id && !excludedLeaderRoles.has(n.roleType))
+        .filter((n) => n.alive && !n.retired && !n.disqualified && n.partyId === ledParty.id && n.id !== npc.id && !excludedLeaderRoles.has(n.roleType) && !(TH26.isNonParliamentaryRole && TH26.isNonParliamentaryRole(world, n)))
         .sort((a, b) => (deriveFacets(b).competence + b.mind.traits.ambition) - (deriveFacets(a).competence + a.mind.traits.ambition));
       let successor = candidates[0];
       if (!successor) {
@@ -1257,11 +1285,6 @@
         successor.id, 'major',
         `วงจรชีวิตนักการเมืองอายุ ${Math.floor(npc.age)} ปี`
       );
-      if (world.parliament.pmNpcId === npc.id) {
-        world.parliament.pmNpcId = successor.id;
-        successor.roleTitle = 'นายกรัฐมนตรี';
-        if (TH26.allocateCabinet) TH26.allocateCabinet(world, rng);
-      }
     }
 
     // 2. Constituency MP -> By-election replacement
@@ -1270,8 +1293,8 @@
       TH26.runByElection(world, seat, rng, isPassing ? 'สส.เดิมถึงแก่อนิจกรรม' : 'สส.เดิมลาออกวางมือ');
     }
 
-    // 2b. Non-PM Cabinet Minister replacement (BUG-02 & Trap #10: run AFTER by-election, skip if PM already reallocated)
-    if (wasCabinetMinister && !wasPm && TH26.allocateCabinet) {
+    // 2b. PM or Cabinet Minister replacement (R1-01/R1-06: allocateCabinet sees prevPmId !== nextPmId & records pmHallOfFame)
+    if ((wasPm || wasCabinetMinister) && TH26.allocateCabinet) {
       TH26.allocateCabinet(world, rng);
       if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
     }
@@ -1453,6 +1476,11 @@
           replaced = true;
         }
       }
+    }
+    // R1-15: Immediately rotate intra-party faction leader if retiring/passing NPC led a faction
+    if (TH26.FactionsPromises && TH26.FactionsPromises.ensurePartyFactions && Array.isArray(world.parties)) {
+      const ledFaction = world.parties.some((p) => p && p.active && Array.isArray(p.factions) && p.factions.some((f) => f && f.leaderId === npc.id));
+      if (ledFaction) TH26.FactionsPromises.ensurePartyFactions(world, rng);
     }
     void replaced;
   }
@@ -1721,6 +1749,26 @@
     }
   }
 
+  const NON_PARLIAMENTARY_ROLES = new Set([
+    'PAO', 'GOVERNOR', 'LOCAL_EXEC', 'WATCHDOG', 'JUDICIARY', 'JUDGE',
+    'SECURITY', 'MILITARY', 'BOT_REG', 'BUREAUCRAT', 'SPEAKER', 'SENATOR'
+  ]);
+
+  function isNonParliamentaryRole(world, npc) {
+    if (!npc) return true;
+    if (NON_PARLIAMENTARY_ROLES.has(npc.roleType)) return true;
+    if (world && world.clusters && world.clusters.pattayaMayorId === npc.id) return true;
+    const spk = world && world.pillars && world.pillars.speakers;
+    if (spk && (spk.houseSpeakerId === npc.id || spk.senateSpeakerId === npc.id)) return true;
+    if (world && Array.isArray(world.provinces)) {
+      for (let i = 0; i < world.provinces.length; i++) {
+        const pr = world.provinces[i];
+        if (pr && (pr.governorId === npc.id || pr.paoId === npc.id)) return true;
+      }
+    }
+    return false;
+  }
+
   function allocateCabinet(world, rng, forcedLeadPartyId) {
     // 1. Cleanly restore previous ministers' roleTitles & preserve scandalHeat for continuing ministers (Trap #10)
     const oldCab = world.parliament.cabinet || [];
@@ -1740,14 +1788,37 @@
     const leadParty = (prefId && govParties.find((p) => p.id === prefId)) || govParties[0];
     world.parliament.coalitionLeadPartyId = leadParty.id;
 
-    // Ensure PM candidate is alive, not disqualified, and has not hit Constitutional pmTermLimitYears
+    // Ensure PM candidate is alive, not disqualified, not banned, not non-parliamentary, and has not hit pmTermLimitYears
+    const isBanned = (n) => !!(n && n.ministerBanUntilTick && world.tick < n.ministerBanUntilTick);
     let pmNpc = world.npcById[leadParty.leaderId];
-    if (!pmNpc || !pmNpc.alive || pmNpc.disqualified || pmNpc.retired || pmNpc.pmTermLimitReached || pmNpc.partyId !== leadParty.id) {
-      const alt = world.npcs
-        .filter((n) => n.alive && !n.disqualified && !n.retired && !n.pmTermLimitReached && n.partyId === leadParty.id && n.roleType !== 'PAO' && n.roleType !== 'GOVERNOR')
+    if (!pmNpc || !pmNpc.alive || pmNpc.disqualified || pmNpc.retired || pmNpc.pmTermLimitReached || isBanned(pmNpc) || pmNpc.partyId !== leadParty.id || isNonParliamentaryRole(world, pmNpc)) {
+      const govPartyIds = new Set(govParties.map((p) => p.id));
+      let alt = world.npcs
+        .filter((n) => n.alive && !n.disqualified && !n.retired && !n.pmTermLimitReached && !isBanned(n) && n.partyId === leadParty.id && !isNonParliamentaryRole(world, n))
         .sort((a, b) => TH26.Mind.deriveFacets(b).competence - TH26.Mind.deriveFacets(a).competence)[0];
+      if (!alt) {
+        alt = world.npcs
+          .filter((n) => n.alive && !n.disqualified && !n.retired && !n.pmTermLimitReached && !isBanned(n) && govPartyIds.has(n.partyId) && !isNonParliamentaryRole(world, n))
+          .sort((a, b) => TH26.Mind.deriveFacets(b).competence - TH26.Mind.deriveFacets(a).competence)[0];
+      }
+      if (!alt) {
+        const nm = TH26.genThaiName(rng);
+        alt = {
+          id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_LDR') : ('NPC_LDR_' + world.tick + '_' + rng.int(10, 999)),
+          name: nm.name, gender: nm.gender, age: rng.int(42, 60),
+          alive: true, roleType: 'LEADER', roleTitle: `หัวหน้า${leadParty.name}`,
+          partyId: leadParty.id, provinceId: 'BKK',
+          mind: TH26.Mind.createMind(rng, 'REFORMER', leadParty.ideology6),
+          humanThought: `ก้าวขึ้นนำ${leadParty.name}ในช่วงเปลี่ยนผ่านทางการเมือง`
+        };
+        if (TH26.assignNetworkTag) TH26.assignNetworkTag(alt, rng);
+        if (TH26.CIVIL_SERVICE_GRADES) alt.civilGrade = Object.assign({ key: 'POLITICAL' }, TH26.CIVIL_SERVICE_GRADES.POLITICAL);
+        world.npcs.push(alt);
+        world.npcById[alt.id] = alt;
+      }
       if (alt) {
-        if (!pmNpc || !pmNpc.alive || pmNpc.disqualified || pmNpc.retired || pmNpc.partyId !== leadParty.id) leadParty.leaderId = alt.id;
+        const oldInvalidLeader = !pmNpc || !pmNpc.alive || pmNpc.disqualified || pmNpc.retired || pmNpc.partyId !== leadParty.id || isNonParliamentaryRole(world, pmNpc);
+        if (oldInvalidLeader && alt.partyId === leadParty.id) leadParty.leaderId = alt.id;
         pmNpc = alt;
       }
     }
@@ -1823,7 +1894,7 @@
       const sittingMpIds = new Set(world.constituencies.filter((c) => c.partyId === chosenParty.id).map((c) => c.mpId));
       const eligible = world.npcs
         .filter((n) => n.alive && !n.retired && !n.disqualified && !(n.ministerBanUntilTick && world.tick < n.ministerBanUntilTick) && !usedIds.has(n.id) &&
-          n.partyId === chosenParty.id && (n.id === chosenParty.leaderId || sittingMpIds.has(n.id)))
+          !isNonParliamentaryRole(world, n) && n.partyId === chosenParty.id && (n.id === chosenParty.leaderId || sittingMpIds.has(n.id)))
         .sort((a, b) => {
           const sa = TH26.Mind.deriveFacets(a).competence + (a.id === chosenParty.leaderId ? 25 : 0) + (a.mind ? a.mind.traits.ambition * 0.25 : 0);
           const sb = TH26.Mind.deriveFacets(b).competence + (b.id === chosenParty.leaderId ? 25 : 0) + (b.mind ? b.mind.traits.ambition * 0.25 : 0);
@@ -1859,10 +1930,10 @@
         }
       }
 
-      // NEW-02 / BUG-07: Never seat dead, retired, disqualified, banned, or duplicate ministers!
-      if (!minister || !minister.alive || minister.retired || minister.disqualified || usedIds.has(minister.id)) {
+      // NEW-02 / BUG-07: Never seat dead, retired, disqualified, banned, non-parliamentary, or duplicate ministers!
+      if (!minister || !minister.alive || minister.retired || minister.disqualified || usedIds.has(minister.id) || isNonParliamentaryRole(world, minister)) {
         const govPartyIds = new Set(govParties.map((p) => p.id));
-        const safeCoalitionMp = world.npcs.find((n) => n.alive && !n.retired && !n.disqualified && !(n.ministerBanUntilTick && world.tick < n.ministerBanUntilTick) && !usedIds.has(n.id) && govPartyIds.has(n.partyId) && (n.roleType === 'MP' || n.roleType === 'LEADER'));
+        const safeCoalitionMp = world.npcs.find((n) => n.alive && !n.retired && !n.disqualified && !(n.ministerBanUntilTick && world.tick < n.ministerBanUntilTick) && !usedIds.has(n.id) && !isNonParliamentaryRole(world, n) && govPartyIds.has(n.partyId) && (n.roleType === 'MP' || n.roleType === 'LEADER'));
         minister = safeCoalitionMp || spawnTechnocrat();
       }
       if (minister) {
@@ -1886,6 +1957,7 @@
       });
     }
     world.parliament.cabinet = cabinet;
+    if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
     if (TH26.FactionsPromises) TH26.FactionsPromises.syncFactionCabinetQuotas(world);
   }
 
@@ -2186,7 +2258,7 @@
     if (ef.devHealth) dev.health = TH26.round1(TH26.clamp(dev.health + ef.devHealth, 10, 96));
     if (ef.devClimate) dev.climate = TH26.round1(TH26.clamp(dev.climate + ef.devClimate, 10, 96));
     if (ef.gdpBoost) eco.gdpGrowthPct = TH26.round2(TH26.clamp(eco.gdpGrowthPct + ef.gdpBoost, -5, 7.5));
-    if (ef.debtDelta) eco.publicDebtPct = TH26.round1(TH26.clamp(eco.publicDebtPct + ef.debtDelta, 35, 98));
+    if (ef.debtDelta) TH26.addPublicDebtDelta(world, ef.debtDelta);
     if (ef.hhDebtDelta) eco.householdDebtPct = TH26.round1(TH26.clamp(eco.householdDebtPct + ef.hhDebtDelta, 52, 110));
     if (ef.inflationDelta) eco.inflationPct = TH26.round2(TH26.clamp(eco.inflationPct + ef.inflationDelta, -1.5, 10));
     if (ef.smeHealthBoost) eco.smeHealth = TH26.round1(TH26.clamp(eco.smeHealth + ef.smeHealthBoost, 15, 95));
@@ -2492,6 +2564,7 @@
     seat.mpId = newMp.id;
     seat.mpName = newMp.name;
     recountSeats(world);
+    if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
     TH26.addChronicle(
       world, 'ELECTION',
       `ผลเลือกตั้งซ่อม ${seat.provinceName} เขต ${seat.districtNo}: ${newMp.name} (${bestP.name}) คว้าชัย`,
@@ -2556,8 +2629,8 @@
             recountSeats(world);
             if (clanMinMoved) {
               allocateCabinet(world, rng);
-              if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
             }
+            if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
             world.parliament.floorCrossings.unshift({
               tick: world.tick, dateTh: TH26.tickToDateObj(world.tick).th,
               mpId: clanHead.id, mpName: `บ้านใหญ่ ${clan.headName} (${provSeats.length} เขต)`,
@@ -2628,8 +2701,8 @@
         // NEW-03: Defector minister loses cabinet seat immediately!
         if ((world.parliament.cabinet || []).some((c) => c && c.ministerId === mp.id)) {
           allocateCabinet(world, rng);
-          if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
         }
+        if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
         world.parliament.floorCrossings.unshift({
           tick: world.tick, dateTh: TH26.tickToDateObj(world.tick).th,
           mpId: mp.id, mpName: mp.name, provinceName: seat.provinceName,
@@ -2676,8 +2749,8 @@
         // NEW-03: Minister founding an opposition party loses cabinet seat immediately!
         if ((world.parliament.cabinet || []).some((c) => c && c.ministerId === founder.id)) {
           allocateCabinet(world, rng);
-          if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
         }
+        if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
         TH26.addChronicle(
           world, 'POLITICS',
           `เปิดตัวพรรคการเมืองใหม่! "${newName}" นำโดย ${founder.name}`,
@@ -2742,7 +2815,7 @@
 
     if (winningLead.leaderId === oustedPmId) {
       const alt = world.npcs
-        .filter((n) => n.alive && !n.retired && !n.disqualified && n.partyId === winningLead.id && n.id !== oustedPmId)
+        .filter((n) => n.alive && !n.retired && !n.disqualified && !n.pmTermLimitReached && !(n.ministerBanUntilTick && world.tick < n.ministerBanUntilTick) && !isNonParliamentaryRole(world, n) && n.partyId === winningLead.id && n.id !== oustedPmId)
         .sort((x, y) => TH26.Mind.deriveFacets(y).competence - TH26.Mind.deriveFacets(x).competence)[0];
       if (alt) winningLead.leaderId = alt.id;
     }
@@ -2777,6 +2850,7 @@
   TH26.BILL_CATALOG = BILL_CATALOG;
   TH26.ANNUAL_BUDGET_BILL = ANNUAL_BUDGET_BILL;
   TH26.recountSeats = recountSeats;
+  TH26.isNonParliamentaryRole = isNonParliamentaryRole;
   TH26.allocateCabinet = allocateCabinet;
   TH26.electNewPmInSittingHouse = electNewPmInSittingHouse;
   TH26.stepParliamentWeekly = stepParliamentWeekly;
@@ -3012,7 +3086,16 @@
     if (!force && world.npcs.length < 850) return;
     const protectedIds = new Set(world.watchlist.npcIds || []);
     for (let i = 0; i < world.constituencies.length; i++) protectedIds.add(world.constituencies[i].mpId);
-    for (let i = 0; i < world.parties.length; i++) if (world.parties[i].active) protectedIds.add(world.parties[i].leaderId);
+    for (let i = 0; i < world.parties.length; i++) {
+      const p = world.parties[i];
+      if (!p || !p.active) continue;
+      protectedIds.add(p.leaderId);
+      if (Array.isArray(p.factions)) {
+        for (let fi = 0; fi < p.factions.length; fi++) {
+          if (p.factions[fi] && p.factions[fi].leaderId) protectedIds.add(p.factions[fi].leaderId);
+        }
+      }
+    }
     for (let i = 0; i < world.parliament.cabinet.length; i++) protectedIds.add(world.parliament.cabinet[i].ministerId);
     for (let i = 0; i < world.provinces.length; i++) {
       protectedIds.add(world.provinces[i].governorId);
@@ -3139,9 +3222,10 @@
           bestP = p;
         }
       }
-      if (seat.partyId !== bestP.id) {
-        const oldMp = world.npcById[seat.mpId];
-        if (oldMp && !activeLeaderIds.has(oldMp.id) && oldMp.alive) {
+      const oldMp = world.npcById[seat.mpId];
+      const needNewMp = seat.partyId !== bestP.id || !oldMp || !oldMp.alive || oldMp.retired || oldMp.disqualified || oldMp.partyId !== bestP.id;
+      if (needNewMp) {
+        if (oldMp && !activeLeaderIds.has(oldMp.id) && oldMp.alive && !oldMp.retired && !oldMp.disqualified) {
           oldMp.roleTitle = 'อดีต สส.';
         }
         seat.partyId = bestP.id;
@@ -3161,6 +3245,8 @@
           mind: TH26.Mind.createMind(rng, rng.pick(TH26.Mind.ALL_PRESET_KEYS), bestP.ideology6),
           humanThought: `เพิ่งชนะเลือกตั้ง สส.${seat.provinceName} เขต ${seat.districtNo}`
         };
+        if (TH26.assignNetworkTag) TH26.assignNetworkTag(newMp, rng);
+        if (TH26.CIVIL_SERVICE_GRADES) newMp.civilGrade = Object.assign({ key: 'POLITICAL' }, TH26.CIVIL_SERVICE_GRADES.POLITICAL);
         world.npcs.push(newMp);
         world.npcById[newMp.id] = newMp;
         seat.mpId = newMp.id;
@@ -3723,11 +3809,19 @@
     const nominalGrowthPct = eco.gdpGrowthPct + eco.inflationPct;
     const rMinusGMonthly = (eco.avgDebtCouponPct - nominalGrowthPct) / 1200;
     const primaryBalanceDelta = 0.065 + sovEff.taxReliefMonthly - (eco.gdpGrowthPct - 2.1) * 0.095 - (world.corruption.transparencyIndex - 50) * 0.004;
-    const fiscalAnchor = (64.0 - eco.publicDebtPct) * 0.015;
-    eco.publicDebtPct = TH26.round1(TH26.clamp(
-      eco.publicDebtPct * (1 + rMinusGMonthly) + primaryBalanceDelta + fiscalAnchor + rng.float(-0.14, 0.14),
-      38, 92
-    ));
+    const anchorGap = 64.0 - eco.publicDebtPct;
+    const fiscalAnchor = eco.publicDebtPct <= 75
+      ? anchorGap * 0.015
+      : (-11.0 * 0.015) * Math.max(0.25, 1 - (eco.publicDebtPct - 75) * 0.045);
+    const debtMin = TH26.LIMITS ? TH26.LIMITS.DEBT_MIN : 38;
+    const debtMax = TH26.LIMITS ? TH26.LIMITS.DEBT_MAX : 95;
+    const pendingDebt = TH26.finiteNum(eco.pendingDebtDelta, 0);
+    const rawDebt = eco.publicDebtPct * (1 + rMinusGMonthly) + primaryBalanceDelta + fiscalAnchor + pendingDebt + rng.float(-0.14, 0.14);
+    const clampedDebt = TH26.clamp(rawDebt, debtMin, debtMax);
+    const roundedDebt = TH26.round1(clampedDebt);
+    eco.publicDebtPct = roundedDebt;
+    eco.pendingDebtDelta = (clampedDebt === debtMin || clampedDebt === debtMax)
+      ? 0 : TH26.round4(clampedDebt - roundedDebt);
     dev.fiscal = TH26.round1(TH26.clamp(100 - Math.max(0, eco.publicDebtPct - 42) * 1.2, 15, 92));
 
     // Dynamic Public Debt Ceiling Fiscal Crisis Trigger (70% baseline or 65% if CA_DEBT_BRAKE enacted!)
@@ -3863,10 +3957,17 @@
     const list = world.corruption.auditTrails;
     list.push(trail);
     while (list.length > 35) {
+      // R3-01: Always evict oldest exposed/null tombstone first so trails never permanently clog!
+      const expIdx = list.findIndex((t) => !t || t.exposed);
+      if (expIdx >= 0) {
+        list.splice(expIdx, 1);
+        continue;
+      }
+      // INST-04: When all entries are unexposed, drop lowest-amount unexposed trail
       let dropIdx = -1;
       let minAmt = Infinity;
       for (let i = 0; i < list.length; i++) {
-        if (!list[i].exposed && (list[i].amountM || 0) < minAmt) {
+        if ((list[i].amountM || 0) < minAmt) {
           minAmt = list[i].amountM || 0;
           dropIdx = i;
         }
@@ -4009,6 +4110,8 @@
       if (rng.chance(detectChance)) {
         const trail = rng.pick(unexposed);
         trail.exposed = true;
+        const tIdx = world.corruption.auditTrails.indexOf(trail);
+        if (tIdx >= 0) world.corruption.auditTrails.splice(tIdx, 1);
         // BUG-11 & NEW-12: Strict agency jurisdiction routing (never send procurement/border bribery to ECT or CC!)
         let agency;
         if (trail.scope === 'SECURITY') {
@@ -4292,9 +4395,10 @@
       pr.unrest = TH26.round1(TH26.clamp(100 - pr.approval - 18 + localPenalty * 0.6, 2, 95));
     }
 
-    // Spawn organic protest if any group approval < 47 (or severe inflation/unrest)
+    // Spawn organic protest if any group approval < 43 (suppressed during active 14-day Emergency Decree)
+    const decreeOn = !!(world.defense && world.defense.emergencyDecreeDaysLeft > 0);
     const angryGroups = world.society.groups.filter((g) => g.approval < 43);
-    if (angryGroups.length > 0 && world.society.activeProtests.length < 3 && rng.chance(0.16)) {
+    if (angryGroups.length > 0 && world.society.activeProtests.length < 3 && rng.chance(decreeOn ? 0.05 : 0.16)) {
       const g = rng.pick(angryGroups);
       // v0.5.2: Spread protests realistically across 7 distressed/hub provinces instead of only BKK
       let prov = world.provinceById.BKK;
@@ -4380,7 +4484,7 @@
 
         if (dec.chosen.id === 'CONCEDE') {
           if (g) g.approval = TH26.round1(TH26.clamp(g.approval + 9, 10, 95));
-          world.economy.publicDebtPct = TH26.round1(TH26.clamp(world.economy.publicDebtPct + 0.35, 42, 94));
+          TH26.addPublicDebtDelta(world, 0.35);
           world.society.activeProtests.splice(i, 1);
           TH26.addChronicle(world, 'SOCIETY', `รัฐบาลยอมถอยอนุมัติมาตรการเยียวยา — ม็อบ${pt.groupName}ยุติชุมนุม`, `${pm.name} ตัดสินใจตอบรับข้อเรียกร้อง (${dec.reasonTh})`, pm.id, 'major', 'การตัดสินใจตอบรับข้อเรียกร้องของนายกรัฐมนตรี');
           continue;
@@ -4397,7 +4501,11 @@
         }
       }
 
-      if ((g && g.approval > 46) || pt.daysActive > 49 || rng.chance(0.18)) {
+      if (decreeOn) {
+        pt.intensity = Math.max(10, pt.intensity - 6);
+      }
+
+      if ((g && g.approval > 46) || pt.daysActive > 49 || rng.chance(decreeOn ? 0.35 : 0.18)) {
         world.society.activeProtests.splice(i, 1);
         TH26.addChronicle(
           world, 'SOCIETY',
@@ -5033,6 +5141,7 @@
         inflationPct: initInf,
         policyRatePct: rng.pick([1.00, 1.25, 1.50]),
         publicDebtPct: TH26.round1(rng.float(61.5, 66.5)),
+        pendingDebtDelta: 0,
         householdDebtPct: TH26.round1(rng.float(84.5, 90.5)),
         unemploymentPct: TH26.round2(rng.float(1.1, 1.9)),
         smeHealth: TH26.round1(rng.float(50, 64)),
@@ -5055,6 +5164,7 @@
       },
       society: {
         overallApproval: 54,
+        unrest: 18,
         groups: TH26.CITIZEN_GROUPS_TEMPLATE.map((g) => ({
           id: g.id,
           name: g.name,
@@ -5151,7 +5261,8 @@
       pm.id, 'headline', 'จุดเริ่มต้นจำลองสถานการณ์ประเทศไทย ปี พ.ศ. 2569'
     );
 
-    world.rngState = rng.state;
+    world.nextNpcSeq = world.npcs.length + 1000;
+    world.rngState = rng.state >>> 0;
     return world;
   }
 
@@ -5187,6 +5298,9 @@
             world, rng, curPmId, `นายกรัฐมนตรี ${pmNpc.name} ครบวาระดำรงตำแหน่งสูงสุด ${pmLimitY} ปีตามรัฐธรรมนูญ`
           );
           if (!ok && TH26.startElectionCampaign) {
+            // R1-09: Immediately replace term-limited PM with caretaker before 45-day campaign
+            if (TH26.allocateCabinet) TH26.allocateCabinet(world, rng);
+            if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
             TH26.startElectionCampaign(world, rng, `นายกรัฐมนตรีครบวาระ ${pmLimitY} ปีและสภาไม่สามารถเลือกคนใหม่ได้`, true);
           }
         }
@@ -5249,13 +5363,25 @@
   }
 
   function deserializeWorld(jsonStr) {
-    const w = JSON.parse(jsonStr);
-    if (!w || typeof w !== 'object' || !Array.isArray(w.provinces) || !Array.isArray(w.parties) || !Array.isArray(w.npcs) || !Array.isArray(w.constituencies) || !w.economy || !w.parliament || !w.society) {
+    if (typeof jsonStr !== 'string' || jsonStr.length === 0 || jsonStr.length > 25 * 1024 * 1024) {
+      throw new Error('ไฟล์เซฟมีขนาดไม่ถูกต้องหรือใหญ่เกินกำหนด');
+    }
+    const w = JSON.parse(jsonStr, (k, v) => (k === '__proto__' || k === 'constructor' || k === 'prototype') ? undefined : v);
+    if (!w || typeof w !== 'object' || !Array.isArray(w.provinces) || !Array.isArray(w.parties) || !Array.isArray(w.npcs) || !Array.isArray(w.constituencies) || !w.economy || typeof w.economy !== 'object' || !w.parliament || typeof w.parliament !== 'object' || !w.society || typeof w.society !== 'object') {
       throw new Error('ไฟล์เซฟไม่ถูกต้องหรือไม่ใช่รูปแบบ THAILAND 2026');
     }
-    if (w.provinces.length !== 77) {
+    if (w.provinces.length !== 77 || w.provinces.some((pr) => !pr || typeof pr !== 'object')) {
       throw new Error('จำนวนจังหวัดในไฟล์เซฟไม่ครบ 77 จังหวัด');
     }
+
+    const cleanObjArr = (arr) => (Array.isArray(arr) && arr.some((x) => !x || typeof x !== 'object'))
+      ? arr.filter((x) => x && typeof x === 'object')
+      : arr;
+
+    w.parties = cleanObjArr(w.parties);
+    w.npcs = cleanObjArr(w.npcs);
+    w.constituencies = cleanObjArr(w.constituencies);
+    w.chronicle = Array.isArray(w.chronicle) ? cleanObjArr(w.chronicle) : [];
 
     // Sanitize colors, IDs, and display strings to prevent any XSS injection from untrusted save files
     for (let i = 0; i < w.parties.length; i++) {
@@ -5294,30 +5420,35 @@
       pr.governorName = sanitizeStr(pr.governorName, 80);
       if (pr.paoId) pr.paoId = TH26.safeId(pr.paoId);
       if (pr.paoName) pr.paoName = sanitizeStr(pr.paoName, 80);
-      if (pr.clan) {
+      if (pr.clan && typeof pr.clan === 'object') {
         pr.clan.headNpcId = TH26.safeId(pr.clan.headNpcId);
         pr.clan.headName = sanitizeStr(pr.clan.headName, 80);
         pr.clan.familyName = sanitizeStr(pr.clan.familyName, 80);
         pr.clan.partyId = TH26.safeId(pr.clan.partyId);
       }
     }
-    if (Array.isArray(w.chronicle)) {
-      for (let i = 0; i < w.chronicle.length; i++) {
-        w.chronicle[i].title = sanitizeStr(w.chronicle[i].title, 200);
-        w.chronicle[i].detail = sanitizeStr(w.chronicle[i].detail, 400);
-        w.chronicle[i].causeTh = sanitizeStr(w.chronicle[i].causeTh, 200);
-        if (w.chronicle[i].actorId) w.chronicle[i].actorId = TH26.safeId(w.chronicle[i].actorId);
-      }
+    for (let i = 0; i < w.chronicle.length; i++) {
+      const ch = w.chronicle[i];
+      if (ch.dateTh != null) ch.dateTh = sanitizeStr(ch.dateTh, 40);
+      if (ch.category != null) ch.category = sanitizeStr(ch.category, 40);
+      if (ch.tier != null) ch.tier = sanitizeStr(ch.tier, 24);
+      ch.title = sanitizeStr(ch.title, 200);
+      ch.detail = sanitizeStr(ch.detail, 400);
+      ch.causeTh = sanitizeStr(ch.causeTh, 200);
+      if (typeof ch.actorId === 'string' && ch.actorId) ch.actorId = TH26.safeId(ch.actorId);
     }
 
-    // Wave 3 XSS Hardening: Coerce all numeric fields & sanitize nested display strings
+    // Wave 3 + Wave 1 XSS/Schema Hardening: Coerce all numeric fields & sanitize nested display strings
     const sNum = TH26.safeNum || ((v, fb = 0) => (Number.isFinite(Number(v)) ? Number(v) : fb));
     const sPct = TH26.safePct || ((v, fb = 0) => TH26.clamp(sNum(v, fb), 0, 100));
     w.version = sanitizeStr(w.version || TH26.VERSION, 24);
     w.seed = sNum(w.seed, 20260101, 0, 4294967295);
     w.tick = Math.max(0, Math.floor(sNum(w.tick, 0, 0, 1e7)));
-    w.rngState = sNum(w.rngState, 20260101, 0, 4294967295) >>> 0;
+    const rawRng = (typeof w.rngState === 'number' || (typeof w.rngState === 'string' && w.rngState.trim() !== '')) ? Number(w.rngState) : NaN;
+    w.rngState = Number.isFinite(rawRng) ? (rawRng >>> 0) : 20260101;
     w.lastHeadlineTick = sNum(w.lastHeadlineTick, -1, -1, 1e7);
+    w.chronicleSeq = Math.max(1, Math.floor(sNum(w.chronicleSeq, w.chronicle.length + 1, 1, 1e9)));
+    if (typeof w.lastHeadlineTitle === 'string') w.lastHeadlineTitle = sanitizeStr(w.lastHeadlineTitle, 240);
 
     // Parties & constituencies
     for (let i = 0; i < w.parties.length; i++) {
@@ -5326,12 +5457,17 @@
       p.partyListSeats = Math.max(0, Math.round(sNum(p.partyListSeats, 0, 0, 500)));
       p.totalSeats = Math.max(0, Math.round(sNum(p.totalSeats, p.constituencySeats + p.partyListSeats, 0, 500)));
       if (Array.isArray(p.factions)) {
+        p.factions = cleanObjArr(p.factions);
         p.factions.forEach((fc) => {
-          if (!fc || typeof fc !== 'object') return;
+          if (fc.id != null) fc.id = TH26.safeId(fc.id);
           if (fc.name != null) fc.name = sanitizeStr(fc.name, 80);
           if (fc.leaderName != null) fc.leaderName = sanitizeStr(fc.leaderName, 80);
-          if (fc.leaderId != null) fc.leaderId = TH26.safeId(fc.leaderId);
+          if (typeof fc.leaderId === 'string' && fc.leaderId) fc.leaderId = TH26.safeId(fc.leaderId);
           if (fc.seatCount != null) fc.seatCount = Math.max(0, Math.round(sNum(fc.seatCount, 0, 0, 500)));
+          if (fc.actualMinisters != null) fc.actualMinisters = Math.max(0, Math.round(sNum(fc.actualMinisters, 0, 0, 25)));
+          if (fc.quotaMinisters != null) fc.quotaMinisters = Math.max(0, Math.round(sNum(fc.quotaMinisters, 0, 0, 25)));
+          if (fc.grievanceCount != null) fc.grievanceCount = Math.max(0, Math.round(sNum(fc.grievanceCount, 0, 0, 1000)));
+          if (fc.lastDemandTick != null) fc.lastDemandTick = Math.round(sNum(fc.lastDemandTick, -999, -10000, 1e7));
           if (fc.satisfaction != null) fc.satisfaction = sPct(fc.satisfaction, 60);
           if (fc.loyalty != null) fc.loyalty = sPct(fc.loyalty, 60);
         });
@@ -5366,8 +5502,9 @@
       pr.floodSeverity = sPct(pr.floodSeverity, 0);
       if (pr.droughtSeverity != null) pr.droughtSeverity = sPct(pr.droughtSeverity, 0);
       if (pr.unrest != null) pr.unrest = sPct(pr.unrest, 0);
+      if (pr.porkBudgetB != null) pr.porkBudgetB = sNum(pr.porkBudgetB, 0, 0, 500);
       if (pr.paoPartyId) pr.paoPartyId = TH26.safeId(pr.paoPartyId);
-      if (pr.region != null && (!TH26.REGIONS || !TH26.REGIONS[pr.region])) pr.region = 'CENTRAL';
+      if (pr.region != null && (!TH26.REGIONS || !Object.prototype.hasOwnProperty.call(TH26.REGIONS, pr.region))) pr.region = 'CENTRAL';
       pr.lon = sNum(pr.lon, 100.5, 90, 110);
       pr.lat = sNum(pr.lat, 13.7, 4, 22);
       if (pr.clan) {
@@ -5434,16 +5571,20 @@
           });
         }
         if (Array.isArray(n.mind.memories)) {
+          n.mind.memories = cleanObjArr(n.mind.memories);
           n.mind.memories.forEach((m) => {
-            if (!m || typeof m !== 'object') return;
             if (m.type != null) m.type = sanitizeStr(m.type, 40);
+            if (m.summaryTh != null) m.summaryTh = sanitizeStr(m.summaryTh, 240);
             if (m.summary != null) m.summary = sanitizeStr(m.summary, 240);
             if (m.dateTh != null) m.dateTh = sanitizeStr(m.dateTh, 40);
-            if (m.actorId) m.actorId = TH26.safeId(m.actorId);
+            if (typeof m.targetId === 'string' && m.targetId) m.targetId = TH26.safeId(m.targetId);
+            if (typeof m.actorId === 'string' && m.actorId) m.actorId = TH26.safeId(m.actorId);
+            if (m.weight != null) m.weight = sPct(m.weight, 50);
             if (m.intensity != null) m.intensity = sPct(m.intensity, 50);
           });
         }
         if (Array.isArray(n.mind.log)) {
+          n.mind.log = cleanObjArr(n.mind.log);
           n.mind.log.forEach((lg) => {
             lg.dateTh = sanitizeStr(lg.dateTh, 40);
             lg.domain = sanitizeStr(lg.domain, 60);
@@ -5454,9 +5595,10 @@
       }
     }
 
-    // Constitution (NEW-07: prevent senateTermYears: "abc" -> NaN crash)
+    // Constitution (NEW-07 + R1-16 + R4-09)
     if (w.constitution && typeof w.constitution === 'object') {
       const cn = w.constitution;
+      if (cn.charterName != null) cn.charterName = sanitizeStr(cn.charterName, 140);
       if (cn.name != null) cn.name = sanitizeStr(cn.name, 120);
       if (cn.senateSelectionMode != null) cn.senateSelectionMode = sanitizeStr(cn.senateSelectionMode, 60);
       if (cn.senateTermYears != null) cn.senateTermYears = Math.max(1, Math.round(sNum(cn.senateTermYears, 5, 1, 20)));
@@ -5473,6 +5615,63 @@
       if (cn.localFiscalSharePct != null) cn.localFiscalSharePct = sNum(cn.localFiscalSharePct, 30, 10, 80);
       if (cn.constitutionalDebtCeilingPct != null) cn.constitutionalDebtCeilingPct = sNum(cn.constitutionalDebtCeilingPct, 70, 45, 95);
       if (cn.lastAmendmentTick != null) cn.lastAmendmentTick = Math.round(sNum(cn.lastAmendmentTick, -999, -10000, 1e7));
+      if (cn.amendmentRules && typeof cn.amendmentRules === 'object') {
+        const ar = cn.amendmentRules;
+        if (ar.senateFloorPct != null) ar.senateFloorPct = sNum(ar.senateFloorPct, 33.4, 0, 100);
+        if (ar.oppFloorPct != null) ar.oppFloorPct = sNum(ar.oppFloorPct, 20, 0, 100);
+      }
+      if (cn.activeAmendment && typeof cn.activeAmendment === 'object') {
+        const aa = cn.activeAmendment;
+        if (aa.patternId != null) aa.patternId = TH26.safeId(aa.patternId);
+        if (aa.title != null) aa.title = sanitizeStr(aa.title, 180);
+        if (aa.shortTitle != null) aa.shortTitle = sanitizeStr(aa.shortTitle, 100);
+        if (aa.stage != null) aa.stage = sanitizeStr(aa.stage, 40);
+        if (typeof aa.proposerId === 'string' && aa.proposerId) aa.proposerId = TH26.safeId(aa.proposerId);
+        if (typeof aa.proposerPartyId === 'string' && aa.proposerPartyId) aa.proposerPartyId = TH26.safeId(aa.proposerPartyId);
+        if (aa.proposerLabel != null) aa.proposerLabel = sanitizeStr(aa.proposerLabel, 120);
+        if (typeof aa.ccReviewStatus === 'string') aa.ccReviewStatus = sanitizeStr(aa.ccReviewStatus, 40);
+        if (typeof aa.ccReviewReasonTh === 'string') aa.ccReviewReasonTh = sanitizeStr(aa.ccReviewReasonTh, 300);
+      }
+      if (cn.lastReferendum && typeof cn.lastReferendum === 'object') {
+        const rf = cn.lastReferendum;
+        if (rf.dateTh != null) rf.dateTh = sanitizeStr(rf.dateTh, 40);
+        if (rf.title != null) rf.title = sanitizeStr(rf.title, 180);
+        if (rf.shortTitle != null) rf.shortTitle = sanitizeStr(rf.shortTitle, 100);
+        if (rf.nationalYesPct != null) rf.nationalYesPct = sPct(rf.nationalYesPct, 50);
+        if (rf.turnoutPct != null) rf.turnoutPct = sPct(rf.turnoutPct, 65);
+        if (rf.yesProvinces != null) rf.yesProvinces = Math.max(0, Math.round(sNum(rf.yesProvinces, 0, 0, 77)));
+        if (rf.noProvinces != null) rf.noProvinces = Math.max(0, Math.round(sNum(rf.noProvinces, 0, 0, 77)));
+      }
+      if (Array.isArray(cn.amendmentHistory)) {
+        cn.amendmentHistory = cleanObjArr(cn.amendmentHistory);
+        cn.amendmentHistory.forEach((ah) => {
+          if (ah.dateTh != null) ah.dateTh = sanitizeStr(ah.dateTh, 40);
+          if (ah.patternId != null) ah.patternId = TH26.safeId(ah.patternId);
+          if (ah.title != null) ah.title = sanitizeStr(ah.title, 180);
+          if (ah.summary != null) ah.summary = sanitizeStr(ah.summary, 240);
+          if (ah.proposerLabel != null) ah.proposerLabel = sanitizeStr(ah.proposerLabel, 120);
+        });
+      }
+      if (Array.isArray(cn.amendmentAttempts)) {
+        cn.amendmentAttempts = cleanObjArr(cn.amendmentAttempts);
+        cn.amendmentAttempts.forEach((at) => {
+          if (at.dateTh != null) at.dateTh = sanitizeStr(at.dateTh, 40);
+          if (at.patternId != null) at.patternId = TH26.safeId(at.patternId);
+          if (at.title != null) at.title = sanitizeStr(at.title, 160);
+          if (typeof at.stageFailed === 'string') at.stageFailed = sanitizeStr(at.stageFailed, 100);
+          if (at.proposerLabel != null) at.proposerLabel = sanitizeStr(at.proposerLabel, 120);
+        });
+      }
+      if (Array.isArray(cn.referendumHistory)) {
+        cn.referendumHistory = cleanObjArr(cn.referendumHistory);
+        cn.referendumHistory.forEach((rh) => {
+          if (rh.dateTh != null) rh.dateTh = sanitizeStr(rh.dateTh, 40);
+          if (rh.title != null) rh.title = sanitizeStr(rh.title, 180);
+          if (rh.shortTitle != null) rh.shortTitle = sanitizeStr(rh.shortTitle, 100);
+          if (rh.nationalYesPct != null) rh.nationalYesPct = sPct(rh.nationalYesPct, 50);
+          if (rh.turnoutPct != null) rh.turnoutPct = sPct(rh.turnoutPct, 65);
+        });
+      }
     }
     if (w.megaprojects && typeof w.megaprojects === 'object') {
       const mp = w.megaprojects;
@@ -5480,34 +5679,134 @@
       if (mp.floodMitigationPct != null) mp.floodMitigationPct = sPct(mp.floodMitigationPct, 0);
       if (mp.droughtMitigationPct != null) mp.droughtMitigationPct = sPct(mp.droughtMitigationPct, 0);
       if (Array.isArray(mp.active)) {
+        mp.active = cleanObjArr(mp.active);
         mp.active.forEach((pr) => {
-          if (!pr || typeof pr !== 'object') return;
+          if (pr.id != null) pr.id = TH26.safeId(pr.id);
           if (pr.name != null) pr.name = sanitizeStr(pr.name, 140);
           if (pr.shortName != null) pr.shortName = sanitizeStr(pr.shortName, 80);
+          if (pr.color != null) pr.color = TH26.safeColor(pr.color, '#38bdf8');
+          if (pr.phase != null) pr.phase = sanitizeStr(pr.phase, 40);
+          if (pr.phaseLabelTh != null) pr.phaseLabelTh = sanitizeStr(pr.phaseLabelTh, 120);
           if (pr.contractorName != null) pr.contractorName = sanitizeStr(pr.contractorName, 100);
+          if (pr.contractorTicker != null) pr.contractorTicker = sanitizeStr(pr.contractorTicker, 24);
           if (pr.progressPct != null) pr.progressPct = sPct(pr.progressPct, 0);
           if (pr.budgetB != null) pr.budgetB = sNum(pr.budgetB, 100, 1, 5000);
           if (pr.spentB != null) pr.spentB = sNum(pr.spentB, 0, 0, 5000);
+          if (pr.delayMonths != null) pr.delayMonths = Math.max(0, Math.round(sNum(pr.delayMonths, 0, 0, 240)));
+          if (pr.monthsElapsed != null) pr.monthsElapsed = Math.max(0, Math.round(sNum(pr.monthsElapsed, 0, 0, 600)));
+          if (pr.durationMonths != null) pr.durationMonths = Math.max(1, Math.round(sNum(pr.durationMonths, 36, 1, 600)));
+          if (pr.overrunPct != null) pr.overrunPct = sNum(pr.overrunPct, 0, 0, 200);
+          if (Array.isArray(pr.routeProvs)) pr.routeProvs = pr.routeProvs.map((pid) => TH26.safeId(pid));
+        });
+      }
+      if (Array.isArray(mp.completed)) {
+        mp.completed = cleanObjArr(mp.completed);
+        mp.completed.forEach((cp) => {
+          if (cp.id != null) cp.id = TH26.safeId(cp.id);
+          if (cp.name != null) cp.name = sanitizeStr(cp.name, 140);
+          if (cp.shortName != null) cp.shortName = sanitizeStr(cp.shortName, 80);
+          if (cp.completedDateTh != null) cp.completedDateTh = sanitizeStr(cp.completedDateTh, 40);
+          if (cp.contractorName != null) cp.contractorName = sanitizeStr(cp.contractorName, 100);
+          if (cp.spentB != null) cp.spentB = sNum(cp.spentB, 0, 0, 5000);
+        });
+      }
+      if (Array.isArray(mp.cancelled)) {
+        mp.cancelled = cleanObjArr(mp.cancelled);
+        mp.cancelled.forEach((cx) => {
+          if (cx.id != null) cx.id = TH26.safeId(cx.id);
+          if (cx.name != null) cx.name = sanitizeStr(cx.name, 140);
+          if (cx.reasonTh != null) cx.reasonTh = sanitizeStr(cx.reasonTh, 200);
         });
       }
     }
+    if (TH26.Megaprojects) TH26.Megaprojects.ensureState(w);
     if (w.sovereign && typeof w.sovereign === 'object') {
       w.sovereign.bondYield10YPct = sNum(w.sovereign.bondYield10YPct, 2.55, 0.5, 15);
       w.sovereign.creditRating = sanitizeStr(w.sovereign.creditRating, 8);
       w.sovereign.outlook = sanitizeStr(w.sovereign.outlook, 12);
       w.sovereign.bidToCover = sNum(w.sovereign.bidToCover, 2.15, 0.5, 5);
       w.sovereign.foreignHoldingPct = sNum(w.sovereign.foreignHoldingPct, 16.5, 0, 50);
+      if (w.sovereign.lastRatingTick != null) w.sovereign.lastRatingTick = Math.floor(sNum(w.sovereign.lastRatingTick, 0, 0, w.tick));
+      if (Array.isArray(w.sovereign.history)) {
+        w.sovereign.history = cleanObjArr(w.sovereign.history);
+        w.sovereign.history.forEach((sh) => {
+          if (sh.dateTh != null) sh.dateTh = sanitizeStr(sh.dateTh, 40);
+          if (sh.rating != null) sh.rating = sanitizeStr(sh.rating, 8);
+          if (sh.change != null) sh.change = sanitizeStr(sh.change, 24);
+          if (sh.yieldPct != null) sh.yieldPct = sNum(sh.yieldPct, 2.5, 0, 30);
+          if (sh.debtPct != null) sh.debtPct = sNum(sh.debtPct, 64, 0, 300);
+        });
+      }
+      if (Array.isArray(w.sovereign.yieldHistory)) {
+        w.sovereign.yieldHistory = cleanObjArr(w.sovereign.yieldHistory);
+        w.sovereign.yieldHistory.forEach((yh) => {
+          yh.tick = sNum(yh.tick, 0, 0, 1e7);
+          yh.val = sNum(yh.val, 2.5, 0, 30);
+        });
+      }
     }
     if (TH26.Sovereign) TH26.Sovereign.ensureState(w);
     if (w.defense && typeof w.defense === 'object') {
       w.defense.readiness = sPct(w.defense.readiness, 62);
+      if (w.defense.budgetSharePct != null) w.defense.budgetSharePct = sNum(w.defense.budgetSharePct, 1.25, 0.2, 10);
+      if (w.defense.nonAlignedVendors && typeof w.defense.nonAlignedVendors === 'object' && w.defense.nonAlignedVendors.RUS != null) {
+        w.defense.nonAlignedVendors.RUS = sPct(w.defense.nonAlignedVendors.RUS, 62);
+      }
       w.defense.emergencyDecreeDaysLeft = Math.max(0, Math.round(sNum(w.defense.emergencyDecreeDaysLeft, 0, 0, 60)));
+      if (Array.isArray(w.defense.arsenal)) {
+        w.defense.arsenal = w.defense.arsenal.filter((x) => typeof x === 'string').map((id) => TH26.safeId(id));
+      }
+      if (Array.isArray(w.defense.frontiers)) {
+        w.defense.frontiers.forEach((fr) => {
+          if (!fr || typeof fr !== 'object') return;
+          if (fr.id != null) fr.id = TH26.safeId(fr.id);
+          if (fr.name != null) fr.name = sanitizeStr(fr.name, 100);
+          if (fr.tension != null) fr.tension = sPct(fr.tension, 40);
+          if (Array.isArray(fr.provIds)) fr.provIds = fr.provIds.map((pid) => TH26.safeId(pid));
+        });
+      }
+      if (Array.isArray(w.defense.procurementLog)) {
+        w.defense.procurementLog = cleanObjArr(w.defense.procurementLog);
+        w.defense.procurementLog.forEach((pl) => {
+          if (pl.dateTh != null) pl.dateTh = sanitizeStr(pl.dateTh, 40);
+          if (pl.armId != null) pl.armId = TH26.safeId(pl.armId);
+          if (pl.name != null) pl.name = sanitizeStr(pl.name, 120);
+          if (pl.branch != null) pl.branch = sanitizeStr(pl.branch, 24);
+          if (pl.vendorBloc != null) pl.vendorBloc = sanitizeStr(pl.vendorBloc, 24);
+          if (pl.buyerName != null) pl.buyerName = sanitizeStr(pl.buyerName, 80);
+          if (pl.costB != null) pl.costB = sNum(pl.costB, 0, 0, 5000);
+        });
+      }
     }
     if (TH26.Defense) TH26.Defense.ensureState(w);
     if (w.spaceCyber && typeof w.spaceCyber === 'object') {
+      if (w.spaceCyber.satellitesActive != null) w.spaceCyber.satellitesActive = Math.max(0, Math.round(sNum(w.spaceCyber.satellitesActive, 1, 0, 10)));
       w.spaceCyber.cyberShield = sPct(w.spaceCyber.cyberShield, 58);
       w.spaceCyber.spaceportProgressPct = sPct(w.spaceCyber.spaceportProgressPct, 0);
       w.spaceCyber.spaceportStatus = sanitizeStr(w.spaceCyber.spaceportStatus, 24);
+      if (w.spaceCyber.spaceportProvId != null) w.spaceCyber.spaceportProvId = TH26.safeId(w.spaceCyber.spaceportProvId) || 'CPN';
+      if (w.spaceCyber.spaceRevenueB != null) w.spaceCyber.spaceRevenueB = sNum(w.spaceCyber.spaceRevenueB, 0, 0, 500);
+      if (w.spaceCyber.infoWarfareMult != null) w.spaceCyber.infoWarfareMult = sNum(w.spaceCyber.infoWarfareMult, 1.04, 0.95, 1.38);
+      if (w.spaceCyber.lastCyberTick != null) w.spaceCyber.lastCyberTick = Math.round(sNum(w.spaceCyber.lastCyberTick, -999, -10000, 1e7));
+      if (Array.isArray(w.spaceCyber.cyberLog)) {
+        w.spaceCyber.cyberLog = cleanObjArr(w.spaceCyber.cyberLog);
+        w.spaceCyber.cyberLog.forEach((cl) => {
+          if (cl.dateTh != null) cl.dateTh = sanitizeStr(cl.dateTh, 40);
+          if (cl.title != null) cl.title = sanitizeStr(cl.title, 160);
+          if (cl.outcome != null) cl.outcome = sanitizeStr(cl.outcome, 120);
+        });
+      }
+    }
+    if (Array.isArray(w.pmHallOfFame)) {
+      w.pmHallOfFame = cleanObjArr(w.pmHallOfFame);
+      w.pmHallOfFame.forEach((ph) => {
+        if (typeof ph.npcId === 'string' && ph.npcId) ph.npcId = TH26.safeId(ph.npcId);
+        if (ph.name != null) ph.name = sanitizeStr(ph.name, 80);
+        if (ph.partyName != null) ph.partyName = sanitizeStr(ph.partyName, 80);
+        if (ph.endDateTh != null) ph.endDateTh = sanitizeStr(ph.endDateTh, 40);
+        if (ph.epithetTh != null) ph.epithetTh = sanitizeStr(ph.epithetTh, 120);
+        if (ph.daysServed != null) ph.daysServed = Math.max(0, Math.round(sNum(ph.daysServed, 0, 0, 1e6)));
+      });
     }
     if (TH26.SpaceCyber) TH26.SpaceCyber.ensureState(w);
 
@@ -5536,6 +5835,7 @@
       });
     }
     if (Array.isArray(w.parliament.cabinet)) {
+      w.parliament.cabinet = cleanObjArr(w.parliament.cabinet);
       w.parliament.cabinet.forEach((c) => {
         c.short = sanitizeStr(c.short, 40);
         c.ministryName = sanitizeStr(c.ministryName, 80);
@@ -5547,6 +5847,7 @@
       });
     }
     if (Array.isArray(w.parliament.recentBills)) {
+      w.parliament.recentBills = cleanObjArr(w.parliament.recentBills);
       w.parliament.recentBills.forEach((b) => {
         b.dateTh = sanitizeStr(b.dateTh, 40);
         b.title = sanitizeStr(b.title, 160);
@@ -5557,6 +5858,7 @@
       });
     }
     if (Array.isArray(w.parliament.debateHistory)) {
+      w.parliament.debateHistory = cleanObjArr(w.parliament.debateHistory);
       w.parliament.debateHistory.forEach((d) => {
         d.dateTh = sanitizeStr(d.dateTh, 40);
         d.type = sanitizeStr(d.type, 60);
@@ -5566,6 +5868,7 @@
       });
     }
     if (Array.isArray(w.parliament.floorCrossings)) {
+      w.parliament.floorCrossings = cleanObjArr(w.parliament.floorCrossings);
       w.parliament.floorCrossings.forEach((f) => {
         f.dateTh = sanitizeStr(f.dateTh, 40);
         f.mpId = TH26.safeId(f.mpId);
@@ -5574,6 +5877,38 @@
         if (typeof f.districtNo === 'number') f.districtNo = sNum(f.districtNo, 1, 0, 99); else if (f.districtNo != null) f.districtNo = sanitizeStr(f.districtNo, 20);
         f.fromParty = sanitizeStr(f.fromParty, 80);
         f.toParty = sanitizeStr(f.toParty, 80);
+      });
+    }
+    if (w.parliament.coalitionMou && typeof w.parliament.coalitionMou === 'object') {
+      const mou = w.parliament.coalitionMou;
+      if (mou.dateTh != null) mou.dateTh = sanitizeStr(mou.dateTh, 40);
+      if (mou.leadPartyId != null) mou.leadPartyId = TH26.safeId(mou.leadPartyId);
+      if (mou.leadPartyName != null) mou.leadPartyName = sanitizeStr(mou.leadPartyName, 80);
+      if (mou.ideologyGap != null) mou.ideologyGap = sNum(mou.ideologyGap, 0, 0, 1000);
+      if (mou.cohesion != null) mou.cohesion = sPct(mou.cohesion, 60);
+    }
+    if (typeof w.parliament.lastPorkSummary === 'string') {
+      w.parliament.lastPorkSummary = sanitizeStr(w.parliament.lastPorkSummary, 240);
+    }
+    if (Array.isArray(w.parliament.activePledges)) {
+      w.parliament.activePledges = cleanObjArr(w.parliament.activePledges);
+      w.parliament.activePledges.forEach((pl) => {
+        if (pl.id != null) pl.id = TH26.safeId(pl.id);
+        if (pl.partyId != null) pl.partyId = TH26.safeId(pl.partyId);
+        if (pl.partyName != null) pl.partyName = sanitizeStr(pl.partyName, 80);
+        if (pl.billId != null) pl.billId = TH26.safeId(pl.billId);
+        if (pl.title != null) pl.title = sanitizeStr(pl.title, 180);
+        if (pl.status != null) pl.status = sanitizeStr(pl.status, 32);
+        if (pl.basePenalty != null) pl.basePenalty = sNum(pl.basePenalty, 3, 0, 30);
+      });
+    }
+    if (Array.isArray(w.parliament.pledgeHistory)) {
+      w.parliament.pledgeHistory = cleanObjArr(w.parliament.pledgeHistory);
+      w.parliament.pledgeHistory.forEach((pl) => {
+        if (pl.partyName != null) pl.partyName = sanitizeStr(pl.partyName, 80);
+        if (pl.title != null) pl.title = sanitizeStr(pl.title, 180);
+        if (pl.status != null) pl.status = sanitizeStr(pl.status, 32);
+        if (typeof pl.resolvedDateTh === 'string') pl.resolvedDateTh = sanitizeStr(pl.resolvedDateTh, 40);
       });
     }
     if (w.parliament.activeNoConfidence) {
@@ -5608,6 +5943,7 @@
         });
       }
       if (Array.isArray(w.election.history)) {
+        w.election.history = cleanObjArr(w.election.history);
         w.election.history.forEach((h) => {
           h.electionNo = Math.round(sNum(h.electionNo, 1, 1, 999));
           h.dateTh = sanitizeStr(h.dateTh, 40);
@@ -5628,12 +5964,14 @@
     w.economy.unemploymentPct = sNum(w.economy.unemploymentPct, 1.1, 0, 50);
     w.economy.smeHealth = sPct(w.economy.smeHealth, 58);
     w.economy.publicDebtPct = sNum(w.economy.publicDebtPct, 64, 0, 300);
+    if (w.economy.pendingDebtDelta != null) w.economy.pendingDebtDelta = TH26.round4(sNum(w.economy.pendingDebtDelta, 0, -50, 50));
     w.economy.householdDebtPct = sNum(w.economy.householdDebtPct, 89, 0, 300);
     if (w.economy.avgDebtCouponPct != null) w.economy.avgDebtCouponPct = sNum(w.economy.avgDebtCouponPct, 2.65, 0.5, 15);
     if (w.economy.development && typeof w.economy.development === 'object') {
       Object.keys(w.economy.development).forEach((k) => { w.economy.development[k] = sPct(w.economy.development[k], 50); });
     }
     if (Array.isArray(w.economy.corporations)) {
+      w.economy.corporations = cleanObjArr(w.economy.corporations);
       w.economy.corporations.forEach((c) => {
         c.ticker = sanitizeStr(c.ticker, 16);
         c.name = sanitizeStr(c.name, 100);
@@ -5653,6 +5991,7 @@
     }
     ['setHistory', 'gdpHistory', 'inflationHistory', 'approvalHistory'].forEach((hk) => {
       if (Array.isArray(w.economy[hk])) {
+        w.economy[hk] = cleanObjArr(w.economy[hk]);
         w.economy[hk].forEach((pt) => { pt.tick = sNum(pt.tick, 0, 0, 1e7); pt.val = sNum(pt.val, 0, -1e6, 1e6); });
       }
     });
@@ -5660,7 +5999,9 @@
     // Society, Corruption, External, Climate
     if (w.society) {
       w.society.overallApproval = sPct(w.society.overallApproval, 50);
+      if (w.society.unrest != null) w.society.unrest = sPct(w.society.unrest, 18);
       if (Array.isArray(w.society.groups)) {
+        w.society.groups = cleanObjArr(w.society.groups);
         w.society.groups.forEach((g) => {
           g.name = sanitizeStr(g.name, 60);
           g.sharePct = sPct(g.sharePct, 10);
@@ -5668,6 +6009,7 @@
         });
       }
       if (Array.isArray(w.society.activeProtests)) {
+        w.society.activeProtests = cleanObjArr(w.society.activeProtests);
         w.society.activeProtests.forEach((p) => {
           p.groupName = sanitizeStr(p.groupName, 60);
           p.provinceName = sanitizeStr(p.provinceName, 60);
@@ -5675,14 +6017,21 @@
           p.daysActive = Math.max(0, Math.round(sNum(p.daysActive, 1, 0, 10000)));
         });
       }
-      if (w.society.media) {
-        w.society.media.investigativeStrength = sPct(w.society.media.investigativeStrength, 60);
-        w.society.media.socialViralTemp = sPct(w.society.media.socialViralTemp, 45);
+      if (!w.society.media || typeof w.society.media !== 'object') {
+        w.society.media = { mainstreamBias: 0, investigativeStrength: 65, socialViralTemp: 48, fakeNewsHeat: 25, mediaTrust: 62 };
       }
+      w.society.media.mainstreamBias = sNum(w.society.media.mainstreamBias, 0, -100, 100);
+      w.society.media.investigativeStrength = sPct(w.society.media.investigativeStrength, 60);
+      w.society.media.socialViralTemp = sPct(w.society.media.socialViralTemp, 45);
+      w.society.media.fakeNewsHeat = sPct(w.society.media.fakeNewsHeat, 25);
+      w.society.media.mediaTrust = sPct(w.society.media.mediaTrust, 62);
     }
     if (w.corruption) {
       w.corruption.transparencyIndex = sPct(w.corruption.transparencyIndex, 40);
+      if (!Array.isArray(w.corruption.auditTrails)) w.corruption.auditTrails = [];
+      else w.corruption.auditTrails = cleanObjArr(w.corruption.auditTrails);
       if (Array.isArray(w.corruption.watchdogs)) {
+        w.corruption.watchdogs = cleanObjArr(w.corruption.watchdogs);
         w.corruption.watchdogs.forEach((wd) => {
           wd.name = sanitizeStr(wd.name, 100);
           wd.focus = sanitizeStr(wd.focus, 160);
@@ -5691,6 +6040,7 @@
         });
       }
       if (Array.isArray(w.corruption.activeCases)) {
+        w.corruption.activeCases = cleanObjArr(w.corruption.activeCases);
         w.corruption.activeCases.forEach((c) => {
           c.dateTh = sanitizeStr(c.dateTh, 40);
           c.agencyName = sanitizeStr(c.agencyName, 80);
@@ -5703,6 +6053,7 @@
         });
       }
       if (Array.isArray(w.corruption.archiveCases)) {
+        w.corruption.archiveCases = cleanObjArr(w.corruption.archiveCases);
         w.corruption.archiveCases.forEach((c) => {
           c.closedDateTh = sanitizeStr(c.closedDateTh, 40);
           c.ministerId = TH26.safeId(c.ministerId);
@@ -5722,6 +6073,7 @@
       if (w.external.structuralFdiOffset != null) w.external.structuralFdiOffset = sNum(w.external.structuralFdiOffset, 0, -50, 50);
       if (w.external.structuralExportOffset != null) w.external.structuralExportOffset = sNum(w.external.structuralExportOffset, 0, -50, 50);
       if (Array.isArray(w.external.blocs)) {
+        w.external.blocs = cleanObjArr(w.external.blocs);
         w.external.blocs.forEach((b) => {
           b.name = sanitizeStr(b.name, 80);
           b.statusTh = sanitizeStr(b.statusTh, 80);
@@ -5729,6 +6081,7 @@
         });
       }
       if (Array.isArray(w.external.recentEvents)) {
+        w.external.recentEvents = cleanObjArr(w.external.recentEvents);
         w.external.recentEvents.forEach((ev) => {
           ev.dateTh = sanitizeStr(ev.dateTh, 40);
           ev.bloc = sanitizeStr(ev.bloc, 60);
@@ -5751,36 +6104,49 @@
       if (w.clusters.pattayaMayorId) w.clusters.pattayaMayorId = TH26.safeId(w.clusters.pattayaMayorId);
       if (w.clusters.pattayaMayorName) w.clusters.pattayaMayorName = sanitizeStr(w.clusters.pattayaMayorName, 80);
       Object.values(w.clusters.crops || {}).forEach((c) => {
+        if (!c || typeof c !== 'object') return;
         c.name = sanitizeStr(c.name, 80);
         c.health = sPct(c.health, 60);
         if (c.priceIdx != null) c.priceIdx = sNum(c.priceIdx, 100, 20, 400);
       });
-      Object.values(w.clusters.tourismHubs || {}).forEach((h) => { h.name = sanitizeStr(h.name, 80); h.idx = sNum(h.idx, 100, 0, 300); });
-      (w.clusters.soes || []).forEach((sObj) => {
-        sObj.name = sanitizeStr(sObj.name, 80); sObj.sector = sanitizeStr(sObj.sector, 60);
-        sObj.ceoId = TH26.safeId(sObj.ceoId); sObj.ceoName = sanitizeStr(sObj.ceoName, 80);
-        sObj.profitB = sNum(sObj.profitB, 0, -1000, 1000); sObj.efficiency = sPct(sObj.efficiency, 60);
+      Object.values(w.clusters.tourismHubs || {}).forEach((h) => {
+        if (!h || typeof h !== 'object') return;
+        h.name = sanitizeStr(h.name, 80); h.idx = sNum(h.idx, 100, 0, 300);
       });
+      if (Array.isArray(w.clusters.soes)) {
+        w.clusters.soes = cleanObjArr(w.clusters.soes);
+        w.clusters.soes.forEach((sObj) => {
+          sObj.name = sanitizeStr(sObj.name, 80); sObj.sector = sanitizeStr(sObj.sector, 60);
+          sObj.ceoId = TH26.safeId(sObj.ceoId); sObj.ceoName = sanitizeStr(sObj.ceoName, 80);
+          sObj.profitB = sNum(sObj.profitB, 0, -1000, 1000); sObj.efficiency = sPct(sObj.efficiency, 60);
+        });
+      }
     }
-    if (w.security) {
-      w.security.civilMilitaryTrust = sPct(w.security.civilMilitaryTrust, 55);
-      w.security.policeTrust = sPct(w.security.policeTrust, 48);
-      w.security.greyCapitalIndex = sPct(w.security.greyCapitalIndex, 45);
-      w.security.armyChiefId = TH26.safeId(w.security.armyChiefId);
-      w.security.armyChiefName = sanitizeStr(w.security.armyChiefName, 80);
-      w.security.policeChiefId = TH26.safeId(w.security.policeChiefId);
-      w.security.policeChiefName = sanitizeStr(w.security.policeChiefName, 80);
-      (w.security.armyAreas || []).forEach((a) => {
-        a.name = sanitizeStr(a.name, 80); a.hq = sanitizeStr(a.hq, 80);
-        a.commanderId = TH26.safeId(a.commanderId); a.commanderName = sanitizeStr(a.commanderName, 80);
-        a.securityScore = sPct(a.securityScore, 70); a.borderAlert = sPct(a.borderAlert, 25);
-      });
-      (w.security.recentOps || []).forEach((o) => {
-        if (o.dateTh != null) o.dateTh = sanitizeStr(o.dateTh, 40); if (o.type != null) o.type = sanitizeStr(o.type, 40); if (o.summary != null) o.summary = sanitizeStr(o.summary, 240);
-      });
+    if (w.security && typeof w.security === 'object') {
+      if (w.security.civilMilitaryTrust != null) w.security.civilMilitaryTrust = sPct(w.security.civilMilitaryTrust, 55);
+      if (w.security.policeTrust != null) w.security.policeTrust = sPct(w.security.policeTrust, 48);
+      if (w.security.greyCapitalIndex != null) w.security.greyCapitalIndex = sPct(w.security.greyCapitalIndex, 45);
+      if (w.security.armyChiefId) w.security.armyChiefId = TH26.safeId(w.security.armyChiefId);
+      if (w.security.armyChiefName != null) w.security.armyChiefName = sanitizeStr(w.security.armyChiefName, 80);
+      if (w.security.policeChiefId) w.security.policeChiefId = TH26.safeId(w.security.policeChiefId);
+      if (w.security.policeChiefName != null) w.security.policeChiefName = sanitizeStr(w.security.policeChiefName, 80);
+      if (Array.isArray(w.security.armyAreas)) {
+        w.security.armyAreas = cleanObjArr(w.security.armyAreas);
+        w.security.armyAreas.forEach((a) => {
+          a.name = sanitizeStr(a.name, 80); a.hq = sanitizeStr(a.hq, 80);
+          a.commanderId = TH26.safeId(a.commanderId); a.commanderName = sanitizeStr(a.commanderName, 80);
+          a.securityScore = sPct(a.securityScore, 70); a.borderAlert = sPct(a.borderAlert, 25);
+        });
+      }
+      if (Array.isArray(w.security.recentOps)) {
+        w.security.recentOps = cleanObjArr(w.security.recentOps);
+        w.security.recentOps.forEach((o) => {
+          if (o.dateTh != null) o.dateTh = sanitizeStr(o.dateTh, 40); if (o.type != null) o.type = sanitizeStr(o.type, 40); if (o.summary != null) o.summary = sanitizeStr(o.summary, 240);
+        });
+      }
     }
-    if (w.pillars) {
-      if (w.pillars.bot) {
+    if (w.pillars && typeof w.pillars === 'object') {
+      if (w.pillars.bot && typeof w.pillars.bot === 'object') {
         const bt = w.pillars.bot;
         if (bt.govId) bt.govId = TH26.safeId(bt.govId);
         if (bt.govName != null) bt.govName = sanitizeStr(bt.govName, 80);
@@ -5789,25 +6155,33 @@
         if (bt.independenceScore != null) bt.independenceScore = sPct(bt.independenceScore, 75);
         bt.mofTension = sPct(bt.mofTension, 35);
         if (bt.lastMpcTick != null) bt.lastMpcTick = Math.max(0, Math.round(sNum(bt.lastMpcTick, 0, 0, 1e7)));
+        if (bt.lastMpcMonth != null) {
+          const curDt = TH26.tickToDateObj(w.tick);
+          const maxM = curDt.year * 12 + curDt.month;
+          bt.lastMpcMonth = Math.round(sNum(bt.lastMpcMonth, maxM - 2, 0, maxM));
+        }
       }
-      if (w.pillars.judiciary) {
+      if (w.pillars.judiciary && typeof w.pillars.judiciary === 'object') {
         const jd = w.pillars.judiciary;
         ['supremePresId', 'adminPresId', 'agId', 'dsiId'].forEach((k) => { if (jd[k]) jd[k] = TH26.safeId(jd[k]); });
         ['supremePresName', 'adminPresName', 'agName', 'dsiName'].forEach((k) => { if (jd[k] != null) jd[k] = sanitizeStr(jd[k], 80); });
         if (jd.adminCasesPending != null) jd.adminCasesPending = Math.max(0, Math.round(sNum(jd.adminCasesPending, 0, 0, 1000)));
         jd.judicialTrust = sPct(jd.judicialTrust, 60);
-        (jd.recentRulings || []).forEach((r) => {
-          r.dateTh = sanitizeStr(r.dateTh, 40); r.court = sanitizeStr(r.court, 60); r.summary = sanitizeStr(r.summary, 240);
-        });
+        if (Array.isArray(jd.recentRulings)) {
+          jd.recentRulings = cleanObjArr(jd.recentRulings);
+          jd.recentRulings.forEach((r) => {
+            r.dateTh = sanitizeStr(r.dateTh, 40); r.court = sanitizeStr(r.court, 60); r.summary = sanitizeStr(r.summary, 240);
+          });
+        }
       }
-      if (w.pillars.brass) {
+      if (w.pillars.brass && typeof w.pillars.brass === 'object') {
         const br = w.pillars.brass;
         ['cdfId', 'navyId', 'airId', 'nscId'].forEach((k) => { if (br[k]) br[k] = TH26.safeId(br[k]); });
         ['cdfName', 'navyName', 'airName', 'nscName'].forEach((k) => { if (br[k] != null) br[k] = sanitizeStr(br[k], 80); });
       }
       if (Array.isArray(w.pillars.bureaucrats)) {
+        w.pillars.bureaucrats = cleanObjArr(w.pillars.bureaucrats);
         w.pillars.bureaucrats.forEach((b) => {
-          if (!b || typeof b !== 'object') return;
           if (b.key != null) b.key = sanitizeStr(b.key, 40);
           if (b.title != null) b.title = sanitizeStr(b.title, 100);
           if (b.npcId) b.npcId = TH26.safeId(b.npcId);
@@ -5815,27 +6189,36 @@
           if (b.appointedBy != null) b.appointedBy = sanitizeStr(b.appointedBy, 120);
         });
       }
-      if (w.pillars.speakers) {
+      if (w.pillars.speakers && typeof w.pillars.speakers === 'object') {
         const sp = w.pillars.speakers;
         ['houseSpeakerId', 'houseSpeakerPartyId', 'senateSpeakerId', 'oppLeaderId'].forEach((k) => { if (sp[k]) sp[k] = TH26.safeId(sp[k]); });
         ['houseSpeakerName', 'senateSpeakerName', 'oppLeaderName'].forEach((k) => { if (sp[k] != null) sp[k] = sanitizeStr(sp[k], 80); });
         sp.quorumCollapses = Math.max(0, Math.round(sNum(sp.quorumCollapses, 0, 0, 10000)));
       }
     }
-    if (w.regulatorsState) {
-      (w.regulatorsState.regulators || []).forEach((r) => {
-        r.name = sanitizeStr(r.name, 100); r.chiefId = TH26.safeId(r.chiefId);
-        r.chiefName = sanitizeStr(r.chiefName, 80); r.appointedBy = sanitizeStr(r.appointedBy, 120);
-        r.credibility = sPct(r.credibility, 60);
-      });
-      (w.regulatorsState.lobbies || []).forEach((lb) => {
-        lb.name = sanitizeStr(lb.name, 100); lb.chiefId = TH26.safeId(lb.chiefId);
-        lb.chiefName = sanitizeStr(lb.chiefName, 80); lb.appointedBy = sanitizeStr(lb.appointedBy, 120);
-      });
-      (w.regulatorsState.recentMergerRulings || []).forEach((m) => {
-        m.dateTh = sanitizeStr(m.dateTh, 40); m.agency = sanitizeStr(m.agency, 60); m.summary = sanitizeStr(m.summary, 240);
-      });
-      if (w.regulatorsState.welfare) {
+    if (w.regulatorsState && typeof w.regulatorsState === 'object') {
+      if (Array.isArray(w.regulatorsState.regulators)) {
+        w.regulatorsState.regulators = cleanObjArr(w.regulatorsState.regulators);
+        w.regulatorsState.regulators.forEach((r) => {
+          r.name = sanitizeStr(r.name, 100); r.chiefId = TH26.safeId(r.chiefId);
+          r.chiefName = sanitizeStr(r.chiefName, 80); r.appointedBy = sanitizeStr(r.appointedBy, 120);
+          r.credibility = sPct(r.credibility, 60);
+        });
+      }
+      if (Array.isArray(w.regulatorsState.lobbies)) {
+        w.regulatorsState.lobbies = cleanObjArr(w.regulatorsState.lobbies);
+        w.regulatorsState.lobbies.forEach((lb) => {
+          lb.name = sanitizeStr(lb.name, 100); lb.chiefId = TH26.safeId(lb.chiefId);
+          lb.chiefName = sanitizeStr(lb.chiefName, 80); lb.appointedBy = sanitizeStr(lb.appointedBy, 120);
+        });
+      }
+      if (Array.isArray(w.regulatorsState.recentMergerRulings)) {
+        w.regulatorsState.recentMergerRulings = cleanObjArr(w.regulatorsState.recentMergerRulings);
+        w.regulatorsState.recentMergerRulings.forEach((m) => {
+          m.dateTh = sanitizeStr(m.dateTh, 40); m.agency = sanitizeStr(m.agency, 60); m.summary = sanitizeStr(m.summary, 240);
+        });
+      }
+      if (w.regulatorsState.welfare && typeof w.regulatorsState.welfare === 'object') {
         const wf = w.regulatorsState.welfare;
         if (wf.nhsoChiefId) wf.nhsoChiefId = TH26.safeId(wf.nhsoChiefId);
         if (wf.nhsoChiefName != null) wf.nhsoChiefName = sanitizeStr(wf.nhsoChiefName, 80);
@@ -5847,22 +6230,23 @@
       }
     }
     if (Array.isArray(w.editLog)) {
+      w.editLog = cleanObjArr(w.editLog);
       w.editLog.forEach((l) => { l.dateTh = sanitizeStr(l.dateTh, 40); l.action = sanitizeStr(l.action, 200); });
     }
-    if (w.watchlist) {
+    if (!w.watchlist || typeof w.watchlist !== 'object') {
+      w.watchlist = { npcIds: [], partyIds: [], provinceIds: [], corpIds: [] };
+    } else {
       w.watchlist.npcIds = (Array.isArray(w.watchlist.npcIds) ? w.watchlist.npcIds : []).map((id) => TH26.safeId(id));
       w.watchlist.provinceIds = (Array.isArray(w.watchlist.provinceIds) ? w.watchlist.provinceIds : []).map((id) => TH26.safeId(id));
       if (Array.isArray(w.watchlist.partyIds)) w.watchlist.partyIds = w.watchlist.partyIds.map((id) => TH26.safeId(id));
       if (Array.isArray(w.watchlist.corpIds)) w.watchlist.corpIds = w.watchlist.corpIds.map((id) => TH26.safeId(id));
     }
 
-        // Ensure v0.2.0 fields exist if loading older v0.1.0 save
+    // Ensure v0.2.0 fields exist if loading older v0.1.0 save
     w.economy.gdpHistory = w.economy.gdpHistory || [{ tick: w.tick || 0, val: w.economy.gdpGrowthPct || 2.5 }];
     w.economy.inflationHistory = w.economy.inflationHistory || [{ tick: w.tick || 0, val: w.economy.inflationPct || 1.8 }];
     w.economy.approvalHistory = w.economy.approvalHistory || [{ tick: w.tick || 0, val: w.society.overallApproval || 54 }];
-    w.society.media.fakeNewsHeat = TH26.finiteNum(w.society.media.fakeNewsHeat, 25);
-    w.society.media.mediaTrust = TH26.finiteNum(w.society.media.mediaTrust, 62);
-    w.editLog = w.editLog || [];
+    w.editLog = Array.isArray(w.editLog) ? w.editLog : [];
 
     w.bus = new TH26.WorldEventBus();
     registerBusHandlers(w);
@@ -5871,23 +6255,62 @@
     for (let i = 0; i < w.npcs.length; i++) w.npcById[w.npcs[i].id] = w.npcs[i];
     w.provinceById = Object.create(null);
     for (let i = 0; i < w.provinces.length; i++) w.provinceById[w.provinces[i].id] = w.provinces[i];
-    if (!w.security && TH26.initDeepInstitutions) {
+
+    let needsLegacySync = false;
+    const secIncomplete = !w.security || typeof w.security !== 'object' || !Array.isArray(w.security.armyAreas) || w.security.armyAreas.length === 0 || !w.security.armyChiefId || !w.security.policeChiefId;
+    if (secIncomplete && TH26.initDeepInstitutions) {
       const tmpRng = new TH26.SeededRNG(w.seed || 20260101);
-      w.security = TH26.initDeepInstitutions(tmpRng, w.npcs, w.npcById, new Set(w.npcs.map((x) => x.name)));
+      const defSec = TH26.initDeepInstitutions(tmpRng, w.npcs, w.npcById, new Set(w.npcs.map((x) => x.name)));
+      if (w.security && typeof w.security === 'object') {
+        if (typeof w.security.civilMilitaryTrust === 'number') defSec.civilMilitaryTrust = w.security.civilMilitaryTrust;
+        if (typeof w.security.policeTrust === 'number') defSec.policeTrust = w.security.policeTrust;
+        if (typeof w.security.greyCapitalIndex === 'number') defSec.greyCapitalIndex = w.security.greyCapitalIndex;
+        if (Array.isArray(w.security.recentOps) && w.security.recentOps.length) defSec.recentOps = w.security.recentOps;
+      }
+      w.security = defSec;
+      needsLegacySync = true;
     }
     if (!w.clusters && TH26.initLivingClusters) {
       const tmpRng = new TH26.SeededRNG((w.seed || 20260101) + 77);
       w.clusters = TH26.initLivingClusters(tmpRng, w.npcs, w.npcById, new Set(w.npcs.map((x) => x.name)));
     }
-    let needsLegacySync = false;
-    if (!w.pillars && TH26.initPillarsOfState) {
+    const pilIncomplete = !w.pillars || typeof w.pillars !== 'object' ||
+      !w.pillars.judiciary || typeof w.pillars.judiciary !== 'object' ||
+      !w.pillars.bot || typeof w.pillars.bot !== 'object' ||
+      !w.pillars.brass || typeof w.pillars.brass !== 'object' ||
+      !w.pillars.speakers || typeof w.pillars.speakers !== 'object' ||
+      !Array.isArray(w.pillars.bureaucrats);
+    if (pilIncomplete && TH26.initPillarsOfState) {
       const tmpRng = new TH26.SeededRNG((w.seed || 20260101) + 144);
-      w.pillars = TH26.initPillarsOfState(tmpRng, w.npcs, w.npcById, new Set(w.npcs.map((x) => x.name)));
+      const defPil = TH26.initPillarsOfState(tmpRng, w.npcs, w.npcById, new Set(w.npcs.map((x) => x.name)));
+      if (w.pillars && typeof w.pillars === 'object') {
+        ['judiciary', 'bot', 'brass', 'speakers'].forEach((k) => {
+          if (w.pillars[k] && typeof w.pillars[k] === 'object') {
+            defPil[k] = Object.assign({}, defPil[k], w.pillars[k]);
+          }
+        });
+        if (defPil.judiciary && !Array.isArray(defPil.judiciary.recentRulings)) defPil.judiciary.recentRulings = [];
+        if (Array.isArray(w.pillars.bureaucrats) && w.pillars.bureaucrats.length) defPil.bureaucrats = w.pillars.bureaucrats;
+      }
+      w.pillars = defPil;
       needsLegacySync = true;
     }
-    if (!w.regulatorsState && TH26.initRegulatorsAndWelfare) {
+    const regIncomplete = !w.regulatorsState || typeof w.regulatorsState !== 'object' ||
+      !w.regulatorsState.welfare || typeof w.regulatorsState.welfare !== 'object' ||
+      !Array.isArray(w.regulatorsState.regulators) || w.regulatorsState.regulators.length === 0 ||
+      !Array.isArray(w.regulatorsState.lobbies) || w.regulatorsState.lobbies.length === 0;
+    if (regIncomplete && TH26.initRegulatorsAndWelfare) {
       const tmpRng = new TH26.SeededRNG((w.seed || 20260101) + 211);
-      w.regulatorsState = TH26.initRegulatorsAndWelfare(tmpRng, w.npcs, w.npcById, new Set(w.npcs.map((x) => x.name)));
+      const defReg = TH26.initRegulatorsAndWelfare(tmpRng, w.npcs, w.npcById, new Set(w.npcs.map((x) => x.name)));
+      if (w.regulatorsState && typeof w.regulatorsState === 'object') {
+        if (w.regulatorsState.welfare && typeof w.regulatorsState.welfare === 'object') {
+          defReg.welfare = Object.assign({}, defReg.welfare, w.regulatorsState.welfare);
+        }
+        if (Array.isArray(w.regulatorsState.regulators) && w.regulatorsState.regulators.length) defReg.regulators = w.regulatorsState.regulators;
+        if (Array.isArray(w.regulatorsState.lobbies) && w.regulatorsState.lobbies.length) defReg.lobbies = w.regulatorsState.lobbies;
+        if (Array.isArray(w.regulatorsState.recentMergerRulings)) defReg.recentMergerRulings = w.regulatorsState.recentMergerRulings;
+      }
+      w.regulatorsState = defReg;
       needsLegacySync = true;
     }
     if (!w.constitution && TH26.Constitution) {
@@ -6037,10 +6460,13 @@
     );
     sec.greyCapitalIndex = TH26.round1(TH26.clamp(sec.greyCapitalIndex * 0.86 + greyTarget * 0.14 + rng.float(-2.0, 2.5), 12, 94));
 
-    for (let i = 0; i < sec.armyAreas.length; i++) {
-      const a = sec.armyAreas[i];
-      a.borderAlert = Math.round(TH26.clamp(a.borderAlert * 0.85 + (borderPressure + (a.id === 'ARMY4' ? 14 : 6)) * 0.15 + rng.float(-3, 4), 8, 92));
-      a.securityScore = Math.round(TH26.clamp(a.securityScore * 0.90 + (85 - a.borderAlert * 0.35) * 0.10 + rng.float(-1.5, 1.5), 35, 95));
+    if (Array.isArray(sec.armyAreas)) {
+      for (let i = 0; i < sec.armyAreas.length; i++) {
+        const a = sec.armyAreas[i];
+        if (!a) continue;
+        a.borderAlert = Math.round(TH26.clamp(a.borderAlert * 0.85 + (borderPressure + (a.id === 'ARMY4' ? 14 : 6)) * 0.15 + rng.float(-3, 4), 8, 92));
+        a.securityScore = Math.round(TH26.clamp(a.securityScore * 0.90 + (85 - a.borderAlert * 0.35) * 0.10 + rng.float(-1.5, 1.5), 35, 95));
+      }
     }
 
     // 2. APRIL CONSCRIPTION SEASON (ฤดูเกณฑ์ทหาร เม.ย. ทุกปี — impacts Youth approval!)
@@ -6151,35 +6577,40 @@
     }
 
     // Rotate any Army Area Commander aged >= 60
-    for (let i = 0; i < sec.armyAreas.length; i++) {
-      const a = sec.armyAreas[i];
-      const cmd = world.npcById[a.commanderId];
-      if (cmd && cmd.age >= 60) {
-        cmd.retired = true;
-        cmd.roleTitle = `อดีตแม่ทัพ${a.name} (เกษียณ)`;
-        const nm = TH26.genThaiName(rng, null, usedNames);
-        const rep = {
-          id: TH26.nextNpcId ? TH26.nextNpcId(world, `NPC_CMD_${a.id}`) : `NPC_CMD_${a.id}_${dt.year}_${world.tick}`,
-          name: nm.name, gender: 'M', age: rng.int(54, 58),
-          alive: true, roleType: 'SECURITY', roleTitle: `แม่ทัพ${a.name}`,
-          partyId: null, provinceId: cmd.provinceId,
-          mind: TH26.Mind.createMind(rng, rng.pick(['BUREAUCRAT', 'TECHNOCRAT', 'BAAN_YAI'])),
-          humanThought: `รับหน้าที่ดูแล${a.focus}`
-        };
-        if (TH26.CIVIL_SERVICE_GRADES) rep.civilGrade = Object.assign({ key: 'MILITARY' }, TH26.CIVIL_SERVICE_GRADES.MILITARY);
-        if (TH26.assignNetworkTag) TH26.assignNetworkTag(rep, rng);
-        if (TH26.makeAppMeta) rep.appointment = TH26.makeAppMeta('ผบ.ทบ. เสนอ + สภากลาโหมอนุมัติ', 'โผแต่งตั้งโยกย้ายกองทัพบกประจำปีเดือนกันยายน (เกษียณอายุ 60 ปี)', 2, world.tick, modNpc);
-        world.npcs.push(rep);
-        world.npcById[rep.id] = rep;
-        a.commanderId = rep.id;
-        a.commanderName = rep.name;
+    if (Array.isArray(sec.armyAreas)) {
+      for (let i = 0; i < sec.armyAreas.length; i++) {
+        const a = sec.armyAreas[i];
+        if (!a) continue;
+        const cmd = world.npcById[a.commanderId];
+        if (cmd && cmd.age >= 60) {
+          cmd.retired = true;
+          cmd.roleTitle = `อดีตแม่ทัพ${a.name} (เกษียณ)`;
+          const nm = TH26.genThaiName(rng, null, usedNames);
+          const rep = {
+            id: TH26.nextNpcId ? TH26.nextNpcId(world, `NPC_CMD_${a.id}`) : `NPC_CMD_${a.id}_${dt.year}_${world.tick}`,
+            name: nm.name, gender: 'M', age: rng.int(54, 58),
+            alive: true, roleType: 'SECURITY', roleTitle: `แม่ทัพ${a.name}`,
+            partyId: null, provinceId: cmd.provinceId,
+            mind: TH26.Mind.createMind(rng, rng.pick(['BUREAUCRAT', 'TECHNOCRAT', 'BAAN_YAI'])),
+            humanThought: `รับหน้าที่ดูแล${a.focus}`
+          };
+          if (TH26.CIVIL_SERVICE_GRADES) rep.civilGrade = Object.assign({ key: 'MILITARY' }, TH26.CIVIL_SERVICE_GRADES.MILITARY);
+          if (TH26.assignNetworkTag) TH26.assignNetworkTag(rep, rng);
+          if (TH26.makeAppMeta) rep.appointment = TH26.makeAppMeta('ผบ.ทบ. เสนอ + สภากลาโหมอนุมัติ', 'โผแต่งตั้งโยกย้ายกองทัพบกประจำปีเดือนกันยายน (เกษียณอายุ 60 ปี)', 2, world.tick, modNpc);
+          world.npcs.push(rep);
+          world.npcById[rep.id] = rep;
+          a.commanderId = rep.id;
+          a.commanderName = rep.name;
+        }
       }
     }
   }
 
   function runBorderAndGreyCapitalOp(world, rng) {
     const sec = world.security;
+    if (!sec || !Array.isArray(sec.armyAreas) || !sec.armyAreas.length) return;
     const area = rng.pick(sec.armyAreas);
+    if (!area) return;
     const polChief = world.npcById[sec.policeChiefId];
     const cmd = world.npcById[area.commanderId];
     const actor = rng.chance(0.55) ? polChief : cmd;
@@ -6212,6 +6643,7 @@
       sec.greyCapitalIndex = TH26.round1(TH26.clamp(sec.greyCapitalIndex - rng.float(4, 9), 12, 94));
       sec.policeTrust = TH26.round1(TH26.clamp(sec.policeTrust + 3, 20, 92));
       world.external.tourismIndex = TH26.round1(TH26.clamp(world.external.tourismIndex + 2.5, 48, 160));
+      if (!Array.isArray(sec.recentOps)) sec.recentOps = [];
       sec.recentOps.unshift({ type: 'CRACKDOWN', dateTh: dt.th, area: area.name, actorName: actor.name, summary: `ทลายทุนสีเทา/สแกมเมอร์ ยึดทรัพย์ ${seizedM} ล้านบาท` });
       if (sec.recentOps.length > 12) sec.recentOps.length = 12;
       TH26.addChronicle(
@@ -6479,7 +6911,7 @@
       s.profitB = TH26.round1(TH26.clamp(s.profitB * 0.88 + (SOE_TEMPLATE[i].baseProfitB + macroFactor) * 0.12 + rng.float(-1.5, 1.5), -35, 120));
       totalSoeProfitB += s.profitB;
     }
-    eco.publicDebtPct = TH26.round1(TH26.clamp(eco.publicDebtPct - (totalSoeProfitB - 45) * 0.0006, 42, 86));
+    TH26.addPublicDebtDelta(world, -((totalSoeProfitB - 45) * 0.0006));
   }
 
   function runFtElectricityDecision(world, rng) {
@@ -6540,7 +6972,7 @@
 
     if (dec.chosen.id === 'SUBSIDIZE') {
       cl.energyFundDebtB = TH26.round1(TH26.clamp(cl.energyFundDebtB + rng.float(14, 28), 20, 260));
-      eco.publicDebtPct = TH26.round1(TH26.clamp(eco.publicDebtPct + 0.35, 42, 86));
+      TH26.addPublicDebtDelta(world, 0.35);
       TH26.addChronicle(
         world, 'ECONOMY',
         `มติตรึงค่าไฟ Ft ที่ ${cl.ftRateBaht.toFixed(2)} บาท/หน่วย — หนี้กองทุนพลังงานพุ่งแตะ ${cl.energyFundDebtB} พันล้าน!`,
@@ -7093,7 +7525,7 @@
 
     if (oppParties[0]) {
       const oppLdr = world.npcById[oppParties[0].leaderId];
-      if (oppLdr && oppLdr.alive && !oppLdr.retired) {
+      if (oppLdr && oppLdr.alive && !oppLdr.retired && !oppLdr.disqualified) {
         world.pillars.speakers.oppLeaderId = oppLdr.id;
         world.pillars.speakers.oppLeaderName = oppLdr.name;
       }
@@ -7169,20 +7601,28 @@
     // Pillars: S2_C11 (ปลัดกระทรวง/ผอ.งบ/สภาพัฒน์), S2_C10 (อธิบดี DSI), JUDICIAL, MILITARY, INDEPENDENT
     if (world.pillars) {
       const j = world.pillars.judiciary;
-      setGrade(world.npcById[j.supremePresId], 'JUDICIAL');
-      setGrade(world.npcById[j.adminPresId], 'JUDICIAL');
-      setGrade(world.npcById[j.agId], 'JUDICIAL');
-      setGrade(world.npcById[j.dsiId], 'S2_C10');
+      if (j) {
+        setGrade(world.npcById[j.supremePresId], 'JUDICIAL');
+        setGrade(world.npcById[j.adminPresId], 'JUDICIAL');
+        setGrade(world.npcById[j.agId], 'JUDICIAL');
+        setGrade(world.npcById[j.dsiId], 'S2_C10');
+      }
       const b = world.pillars.bot;
-      setGrade(world.npcById[b.govId], 'INDEPENDENT');
-      setGrade(world.npcById[b.chairId], 'INDEPENDENT');
+      if (b) {
+        setGrade(world.npcById[b.govId], 'INDEPENDENT');
+        setGrade(world.npcById[b.chairId], 'INDEPENDENT');
+      }
       const br = world.pillars.brass;
-      setGrade(world.npcById[br.cdfId], 'MILITARY');
-      setGrade(world.npcById[br.navyId], 'MILITARY');
-      setGrade(world.npcById[br.airId], 'MILITARY');
-      setGrade(world.npcById[br.nscId], 'S2_C11');
-      for (let i = 0; i < (world.pillars.bureaucrats || []).length; i++) {
-        setGrade(world.npcById[world.pillars.bureaucrats[i].npcId], 'S2_C11');
+      if (br) {
+        setGrade(world.npcById[br.cdfId], 'MILITARY');
+        setGrade(world.npcById[br.navyId], 'MILITARY');
+        setGrade(world.npcById[br.airId], 'MILITARY');
+        setGrade(world.npcById[br.nscId], 'S2_C11');
+      }
+      if (Array.isArray(world.pillars.bureaucrats)) {
+        for (let i = 0; i < world.pillars.bureaucrats.length; i++) {
+          if (world.pillars.bureaucrats[i]) setGrade(world.npcById[world.pillars.bureaucrats[i].npcId], 'S2_C11');
+        }
       }
     }
     if (world.regulatorsState) {
@@ -7328,7 +7768,7 @@
         adminPres.id, 'major', 'คำร้องตรวจสอบความชอบด้วยกฎหมายของโครงการสัมปทานรัฐ'
       );
     } else {
-      world.economy.publicDebtPct = TH26.round1(TH26.clamp(world.economy.publicDebtPct + 0.6, 35, 98));
+      TH26.addPublicDebtDelta(world, 0.6);
       pil.judiciary.recentRulings.unshift({ dateTh: dt.th, court: 'ศาลปกครองสูงสุด', summary: `ชี้ขาดรัฐผิดสัญญา ต้องชดเชยค่าเสียหายให้ ${corp ? corp.name : 'คู่สัญญา'}` });
       TH26.addChronicle(
         world, 'ECONOMY',
@@ -7351,22 +7791,24 @@
 
     // 1. Calendar Bi-monthly MPC decision (6 scheduled meetings/year: Feb, Apr, Jun, Aug, Oct, Dec)
     const curMonthIdx = dt.year * 12 + dt.month;
-    if (typeof pil.bot.lastMpcMonth !== 'number') {
-      pil.bot.lastMpcMonth = curMonthIdx - 2;
-    }
-    if (curMonthIdx - pil.bot.lastMpcMonth >= 2) {
-      pil.bot.lastMpcMonth = curMonthIdx;
-      pil.bot.lastMpcTick = world.tick;
-      runBotMpcDecision(world, rng, false);
+    if (pil.bot) {
+      if (!Number.isFinite(pil.bot.lastMpcMonth) || pil.bot.lastMpcMonth > curMonthIdx) {
+        pil.bot.lastMpcMonth = curMonthIdx - 2;
+      }
+      if (curMonthIdx - pil.bot.lastMpcMonth >= 2) {
+        pil.bot.lastMpcMonth = curMonthIdx;
+        pil.bot.lastMpcTick = world.tick;
+        runBotMpcDecision(world, rng, false);
+      }
     }
 
     // 2. Administrative Court Ruling (occasional)
-    if (rng.chance(0.11)) {
+    if (pil.judiciary && rng.chance(0.11)) {
       runAdminCourtRuling(world, rng);
     }
 
     // 3. DSI Special Economic Crime Raid or AG Prosecution Decision
-    if (rng.chance(0.16)) {
+    if (pil.judiciary && rng.chance(0.16)) {
       const dsi = world.npcById[pil.judiciary.dsiId];
       const ag = world.npcById[pil.judiciary.agId];
       const actor = rng.chance(0.55) ? dsi : ag;
@@ -7401,7 +7843,7 @@
     }
 
     // 4. House Quorum Collapse ("สภาล่ม!") when GovStability is fragile
-    if (!world.election.active && world.parliament.govStability < 48 && rng.chance(0.22)) {
+    if (pil.speakers && !world.election.active && world.parliament.govStability < 48 && rng.chance(0.22)) {
       pil.speakers.quorumCollapses++;
       world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability - 3, 8, 96));
       const sp = world.npcById[pil.speakers.houseSpeakerId];
@@ -7414,7 +7856,7 @@
     }
 
     // 5. Bureaucratic Drag ("เกียร์ว่าง") when Permanent Secretary clashes with Minister
-    if (rng.chance(0.09) && pil.bureaucrats.length) {
+    if (rng.chance(0.09) && Array.isArray(pil.bureaucrats) && pil.bureaucrats.length) {
       const bur = rng.pick(pil.bureaucrats);
       const bNpc = world.npcById[bur.npcId];
       const pm = world.npcById[world.parliament.pmNpcId];
@@ -8180,9 +8622,10 @@
   // Big Corp Merger Antitrust Review (กขค. / กสทช. vs สภาผู้บริโภค!)
   function runMergerAntitrustReview(world, rng) {
     const rw = world.regulatorsState;
-    if (!rw) return;
-    const tcct = rw.regulators.find((r) => r.id === 'TCCT');
-    const nbtc = rw.regulators.find((r) => r.id === 'NBTC');
+    if (!rw || !Array.isArray(rw.regulators)) return;
+    if (!Array.isArray(rw.recentMergerRulings)) rw.recentMergerRulings = [];
+    const tcct = rw.regulators.find((r) => r && r.id === 'TCCT');
+    const nbtc = rw.regulators.find((r) => r && r.id === 'NBTC');
     const reg = rng.chance(0.55) ? tcct : nbtc;
     const chief = reg ? world.npcById[reg.chiefId] : null;
     if (!chief || !chief.mind) return;
@@ -8215,7 +8658,7 @@
       if (corp) corp.govContractBoost += 0.018;
       world.economy.inflationPct = TH26.round2(TH26.clamp(world.economy.inflationPct + 0.12, -1, 10));
       rw.recentMergerRulings.unshift({ dateTh: dt.th, agency: reg.id, summary: `อนุมัติควบรวมแบบมีเงื่อนไขให้ ${corp ? corp.name : 'ทุนใหญ่'} — สภาผู้บริโภคค้านหนัก` });
-      const consumerLby = rw.lobbies.find((l) => l.id === 'CONSUMER_COUNCIL');
+      const consumerLby = Array.isArray(rw.lobbies) ? rw.lobbies.find((l) => l && l.id === 'CONSUMER_COUNCIL') : null;
       TH26.addChronicle(
         world, 'ECONOMY',
         `เสียงแตก! ${reg.id === 'NBTC' ? 'กสทช.' : 'กขค.'} ไฟเขียวดีลควบรวม ${corp ? corp.name : 'กลุ่มทุนใหญ่'} แบบมีเงื่อนไข`,
@@ -8238,7 +8681,7 @@
     if (eldG) eldG.approval = TH26.round1(TH26.clamp(eldG.approval - 4, 10, 95));
     if (labG) labG.approval = TH26.round1(TH26.clamp(labG.approval - 3, 10, 95));
     rw.welfare.nhsoHospitalLiquidity = TH26.round1(Math.min(72, rw.welfare.nhsoHospitalLiquidity + 6));
-    world.economy.publicDebtPct = TH26.round1(TH26.clamp(world.economy.publicDebtPct + 0.22, 42, 86));
+    TH26.addPublicDebtDelta(world, 0.22);
     TH26.addChronicle(
       world, 'SOCIETY',
       `วิกฤตงบบัตรทอง 30 บาท! โรงพยาบาลรัฐขาดสภาพคล่อง — ครม. อนุมัติงบกลางอุ้มด่วน (${rw.welfare.nhsoHospitalLiquidity}%)`,
@@ -8256,17 +8699,19 @@
     // 1. Update NHSO Hospital Liquidity (pressured by Aging Workforce Strain, helped by dev.health)
     const aging = cl ? cl.agingWorkforceStrain : 40;
     const healthDev = eco.development.health || 62;
-    const liqTarget = TH26.clamp(82 - aging * 0.55 + (healthDev - 55) * 0.45, 28, 92);
-    rw.welfare.nhsoHospitalLiquidity = TH26.round1(rw.welfare.nhsoHospitalLiquidity * 0.85 + liqTarget * 0.15 + rng.float(-1.8, 1.8));
-    if (rw.welfare.nhsoHospitalLiquidity < 46 && (world.tick - (rw.welfare.lastNhsoCrunchTick || -999)) >= 360 && rng.chance(0.28)) {
-      triggerNhsoHospitalCrunch(world);
-    }
+    if (rw.welfare) {
+      const liqTarget = TH26.clamp(82 - aging * 0.55 + (healthDev - 55) * 0.45, 28, 92);
+      rw.welfare.nhsoHospitalLiquidity = TH26.round1(rw.welfare.nhsoHospitalLiquidity * 0.85 + liqTarget * 0.15 + rng.float(-1.8, 1.8));
+      if (rw.welfare.nhsoHospitalLiquidity < 46 && (world.tick - (rw.welfare.lastNhsoCrunchTick || -999)) >= 360 && rng.chance(0.28)) {
+        triggerNhsoHospitalCrunch(world);
+      }
 
-    // 2. Update SSO Pension Fund (2.5T+ THB) with 4-decimal precision (fixes round2 quantization freeze!)
-    const setFactor = (eco.setIndex - 1350) * 0.0016;
-    rw.welfare.ssoReturnPct = TH26.round2(TH26.clamp(3.0 + setFactor + rng.float(-0.7, 0.8), -1.5, 8.0));
-    const ssoMonthlyFactor = 1 + 0.0012 + (rw.welfare.ssoReturnPct / 1200) - Math.max(0, aging - 38) * 0.00016;
-    rw.welfare.ssoFundTrillionThb = Math.round(TH26.clamp(rw.welfare.ssoFundTrillionThb * ssoMonthlyFactor, 1.6, 6.5) * 10000) / 10000;
+      // 2. Update SSO Pension Fund (2.5T+ THB) with 4-decimal precision (fixes round2 quantization freeze!)
+      const setFactor = (eco.setIndex - 1350) * 0.0016;
+      rw.welfare.ssoReturnPct = TH26.round2(TH26.clamp(3.0 + setFactor + rng.float(-0.7, 0.8), -1.5, 8.0));
+      const ssoMonthlyFactor = 1 + 0.0012 + (rw.welfare.ssoReturnPct / 1200) - Math.max(0, aging - 38) * 0.00016;
+      rw.welfare.ssoFundTrillionThb = Math.round(TH26.clamp(rw.welfare.ssoFundTrillionThb * ssoMonthlyFactor, 1.6, 6.5) * 10000) / 10000;
+    }
 
     // 3. Occasional Merger Antitrust Review (กขค. / กสทช.)
     if (rng.chance(0.11)) {
@@ -8274,7 +8719,7 @@
     }
 
     // 4. JSCCIB (กกร. 3 สถาบันเอกชน) Lobby Pressure when Ft high or SME weak
-    if ((eco.smeHealth < 48 || (cl && cl.ftRateBaht > 4.45)) && rng.chance(0.22)) {
+    if (Array.isArray(rw.lobbies) && rw.lobbies.length && (eco.smeHealth < 48 || (cl && cl.ftRateBaht > 4.45)) && rng.chance(0.22)) {
       const lby = rng.pick(rw.lobbies.slice(0, 3));
       if (lby) {
         TH26.addChronicle(
@@ -8286,14 +8731,16 @@
       }
     }
 
-    // 5. NHRC (กสม.) statement if active protests or severe PM2.5
-    if ((world.society.activeProtests.length > 0 || world.climate.peakPm25 > 115) && rng.chance(0.24)) {
-      const nhrc = rw.regulators.find((r) => r.id === 'NHRC');
+    // 5. NHRC (กสม.) statement if Emergency Decree active/recent, active protests, or severe PM2.5
+    const decreeRecent = !!(world.defense && (world.defense.emergencyDecreeDaysLeft > 0 || (world.tick - TH26.finiteNum(world.defense.lastEmergencyDecreeTick, -999)) <= 35));
+    if (Array.isArray(rw.regulators) && (decreeRecent || world.society.activeProtests.length > 0 || world.climate.peakPm25 > 115) && rng.chance(decreeRecent ? 0.55 : 0.24)) {
+      const nhrc = rw.regulators.find((r) => r && r.id === 'NHRC');
       if (nhrc) {
+        const reasonTag = decreeRecent ? 'การบังคับใช้ พ.ร.ก. ฉุกเฉิน 14 วัน' : (world.society.activeProtests.length > 0 ? 'การชุมนุมโดยสงบ' : 'สิทธิอากาศสะอาด PM2.5');
         TH26.addChronicle(
           world, 'SOCIETY',
-          `กสม. ออกแถลงการณ์จี้รัฐบาลคุ้มครองสิทธิประชาชน (${world.society.activeProtests.length > 0 ? 'การชุมนุมโดยสงบ' : 'สิทธิอากาศสะอาด PM2.5'})`,
-          `ประธาน กสม. ${nhrc.chiefName} ส่งข้อเสนอแนะเชิงนโยบายต่อ ครม. เพื่อเร่งแก้ไขปัญหาอย่างเป็นระบบ`,
+          `กสม. ออกแถลงการณ์จี้รัฐบาลคุ้มครองสิทธิประชาชน (${reasonTag})`,
+          `ประธาน กสม. ${nhrc.chiefName} ส่งข้อเสนอแนะเชิงนโยบายต่อ ครม. เพื่อตรวจสอบความได้สัดส่วนของการใช้อำนาจรัฐและสิทธิขั้นพื้นฐาน`,
           nhrc.chiefId, 'minor', 'การตรวจสอบสิทธิมนุษยชนและสิทธิสิ่งแวดล้อมโดยองค์กรอิสระ'
         );
       }
@@ -8713,11 +9160,11 @@
       const monthlyBudget = proj.budgetB / Math.max(12, proj.durationMonths);
       proj.spentB = TH26.round1(proj.spentB + monthlyBudget);
 
-      // Gentle bounded fiscal impact (spread over 3-5 years so zero Public Debt Doom Loop!)
+      // Gentle bounded fiscal impact via unified debt accumulator (R2-01)
       if (world.economy) {
-        const gdpB = Math.max(15000, world.economy.gdpBillionThb || 18500);
+        const gdpB = Math.max(12000, (world.economy.gdpTrillionThb || 18.5) * 1000);
         const debtBump = (monthlyBudget * 0.18 / gdpB) * 100;
-        world.economy.publicDebtPct = TH26.round1(TH26.clamp(world.economy.publicDebtPct + debtBump, 38, 92));
+        TH26.addPublicDebtDelta(world, debtBump);
       }
 
       // Phase transitions
@@ -8744,7 +9191,7 @@
                 minNpc ? minNpc.id : null, 'minor', 'ผ่านด่าน EIA โดยสงบ'
               );
             } else {
-              world.society.unrest = TH26.round1(TH26.clamp(world.society.unrest + 3.5, 0, 100));
+              world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) + 3.5, 0, 100));
               proj.delayMonths += 3;
               TH26.addChronicle(
                 world, 'PROTEST',
@@ -9397,7 +9844,7 @@
     if (dec.chosen.id === 'STRIKE_DOWN') {
       amend.ccReviewStatus = 'STRUCK_DOWN';
       amend.ccReviewReasonTh = dec.reasonTh;
-      world.society.unrest = TH26.round1(TH26.clamp(world.society.unrest + 6.5, 0, 100));
+      world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) + 6.5, 0, 100));
       const ccWd = world.corruption.watchdogs.find((w) => w.id === 'CC');
       if (ccWd) ccWd.trust = TH26.round1(TH26.clamp((ccWd.trust || 55) - 4.5, 10, 95));
 
@@ -9487,7 +9934,7 @@
         world.provinces[i].approval = TH26.round1(TH26.clamp((world.provinces[i].approval || 50) + 3.5, 5, 95));
       }
     } else if (pat.id === 'CA_DIRECT_REF_CDA') {
-      world.society.unrest = TH26.round1(TH26.clamp(world.society.unrest - 6, 0, 100));
+      world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) - 6, 0, 100));
     }
 
     c.amendmentAttempts.unshift({
@@ -10695,11 +11142,11 @@
 
     // Immediate socio-political reactions to sensitive structural shifts
     if (key === 'vatRatePct' && value >= 10) {
-      world.society.unrest = TH26.round1(TH26.clamp((world.society.unrest || 20) + 4.5, 0, 100));
+      world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) + 4.5, 0, 100));
     } else if (key === 'foreignLeaseYears' && value >= 99) {
-      world.society.unrest = TH26.round1(TH26.clamp((world.society.unrest || 20) + 5.5, 0, 100));
+      world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) + 5.5, 0, 100));
     } else if (key === 'retirementAge' && value >= 65) {
-      world.society.unrest = TH26.round1(TH26.clamp((world.society.unrest || 20) + 3.0, 0, 100));
+      world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) + 3.0, 0, 100));
     } else if (key === 'carbonPricing' && value === 'CARBON_TAX_BORDER' && world.provinces) {
       for (let i = 0; i < world.provinces.length; i++) {
         world.provinces[i].pm25 = TH26.round1(Math.max(12, (world.provinces[i].pm25 || 35) * 0.90));
@@ -10740,7 +11187,8 @@
     const ratingSpread = (rIdx - 7) * 0.34; // BBB+ (7) = 0, A- (6) = -0.34, BBB (8) = +0.34, BB+ (10) = +1.02
     const debtSpread = Math.max(0, eco.publicDebtPct - 62) * 0.055;
     const stability = (world.parliament && typeof world.parliament.govStability === 'number') ? world.parliament.govStability : 55;
-    const polRisk = (stability < 45 ? (45 - stability) * 0.025 : 0) + (world.society.activeProtests ? world.society.activeProtests.length * 0.08 : 0);
+    const decreeActiveOrRecent = !!(world.defense && (world.defense.emergencyDecreeDaysLeft > 0 || (world.tick - TH26.finiteNum(world.defense.lastEmergencyDecreeTick, -999)) <= 30));
+    const polRisk = (stability < 45 ? (45 - stability) * 0.025 : 0) + (world.society.activeProtests ? world.society.activeProtests.length * 0.08 : 0) + (decreeActiveOrRecent ? 0.18 : 0);
     const botCredSpread = pr.botMandate === 'GOV_SUBORDINATE' ? 0.55 : pr.botMandate === 'GROWTH_DUAL' ? 0.16 : -0.05;
     const brakeDiscount = (world.constitution && world.constitution.constitutionalDebtCeilingPct <= 65) ? -0.18 : 0;
 
@@ -10906,8 +11354,8 @@
 
   // Reconciled Frontier Zones by exact province ID (explicitly includes TAK even though region === 'NORTH')
   const FRONTIER_ZONES = [
-    { id: 'FRONTIER_NORTH_WEST', name: 'แนวชายแดนตะวันตก-เหนือ (เมียนมา)', provIds: ['CMI', 'CRI', 'MHS', 'TAK', 'KRI'], baseTension: 44 },
-    { id: 'BORDER_EAST', name: 'แนวชายแดนบูรพา (กัมพูชา-ลาว)', provIds: ['SKW', 'TRT', 'SRI', 'UBN', 'NKI'], baseTension: 34 },
+    { id: 'FRONTIER_NORTH_WEST', name: 'แนวชายแดนตะวันตก-เหนือ (เมียนมา)', provIds: ['CMI', 'CRI', 'MSN', 'TAK', 'KRI'], baseTension: 44 },
+    { id: 'BORDER_EAST', name: 'แนวชายแดนบูรพา (กัมพูชา-ลาว)', provIds: ['SKW', 'TRT', 'SSK', 'UBN', 'NKI'], baseTension: 34 },
     { id: 'DEEP_SOUTH_MARITIME', name: 'ชายแดนใต้และน่านน้ำอันดามัน-อ่าวไทย', provIds: ['PTN', 'YLA', 'NWT', 'SKA', 'RNG'], baseTension: 52 }
   ];
 
@@ -10922,6 +11370,7 @@
         procurementLog: [],
         frontiers: FRONTIER_ZONES.map((z) => ({ id: z.id, name: z.name, provIds: z.provIds.slice(), tension: z.baseTension })),
         emergencyDecreeDaysLeft: 0,
+        lastEmergencyDecreeTick: -999,
         lastProcureTick: -999,
         lastSkirmishTick: -999
       };
@@ -10931,11 +11380,27 @@
     if (!df.nonAlignedVendors || typeof df.nonAlignedVendors !== 'object') df.nonAlignedVendors = { RUS: 62 };
     if (typeof df.nonAlignedVendors.RUS !== 'number' || !Number.isFinite(df.nonAlignedVendors.RUS)) df.nonAlignedVendors.RUS = 62;
     if (!Array.isArray(df.arsenal)) df.arsenal = [];
+    else if (df.arsenal.some((x) => typeof x !== 'string')) df.arsenal = df.arsenal.filter((x) => typeof x === 'string');
     if (!Array.isArray(df.procurementLog)) df.procurementLog = [];
+    else if (df.procurementLog.some((x) => !x || typeof x !== 'object')) df.procurementLog = df.procurementLog.filter((x) => x && typeof x === 'object');
     if (!Array.isArray(df.frontiers) || df.frontiers.length !== 3) {
       df.frontiers = FRONTIER_ZONES.map((z) => ({ id: z.id, name: z.name, provIds: z.provIds.slice(), tension: z.baseTension }));
+    } else {
+      for (let i = 0; i < 3; i++) {
+        const z = FRONTIER_ZONES[i];
+        const fr = df.frontiers[i];
+        if (!fr || typeof fr !== 'object') {
+          df.frontiers[i] = { id: z.id, name: z.name, provIds: z.provIds.slice(), tension: z.baseTension };
+        } else {
+          if (typeof fr.id !== 'string' || !fr.id) fr.id = z.id;
+          if (typeof fr.name !== 'string' || !fr.name) fr.name = z.name;
+          if (!Array.isArray(fr.provIds)) fr.provIds = z.provIds.slice();
+          if (typeof fr.tension !== 'number' || !Number.isFinite(fr.tension)) fr.tension = z.baseTension;
+        }
+      }
     }
     if (typeof df.emergencyDecreeDaysLeft !== 'number' || !Number.isFinite(df.emergencyDecreeDaysLeft)) df.emergencyDecreeDaysLeft = 0;
+    if (typeof df.lastEmergencyDecreeTick !== 'number' || !Number.isFinite(df.lastEmergencyDecreeTick)) df.lastEmergencyDecreeTick = -999;
     if (typeof df.lastProcureTick !== 'number' || !Number.isFinite(df.lastProcureTick)) df.lastProcureTick = -999;
     if (typeof df.lastSkirmishTick !== 'number' || !Number.isFinite(df.lastSkirmishTick)) df.lastSkirmishTick = -999;
     return df;
@@ -10979,10 +11444,10 @@
       if (b) b.relation = TH26.round1(TH26.clamp(b.relation + 3.2, 10, 96));
     }
 
-    // Gentle fiscal bump
+    // Gentle fiscal bump via unified debt accumulator (R2-01)
     if (world.economy) {
-      const gdpB = Math.max(15000, world.economy.gdpBillionThb || 18500);
-      world.economy.publicDebtPct = TH26.round1(TH26.clamp(world.economy.publicDebtPct + (arm.costB * 0.25 / gdpB) * 100, 38, 92));
+      const gdpB = Math.max(12000, (world.economy.gdpTrillionThb || 18.5) * 1000);
+      TH26.addPublicDebtDelta(world, (arm.costB * 0.25 / gdpB) * 100);
     }
 
     // Watchdog commission check if decider has low effective integrity
@@ -11016,14 +11481,22 @@
   function proclaimEmergencyDecree(world, rng, reasonTh) {
     const df = ensureDefenseState(world);
     if (df.emergencyDecreeDaysLeft > 0) return false;
+    if ((world.tick - df.lastEmergencyDecreeTick) < 90) return false;
     const pm = world.parliament && world.parliament.pmNpcId ? world.npcById[world.parliament.pmNpcId] : null;
     df.emergencyDecreeDaysLeft = 14;
+    df.lastEmergencyDecreeTick = world.tick;
 
     if (world.society) {
-      world.society.unrest = TH26.round1(TH26.clamp(world.society.unrest - 8.5, 0, 100));
+      const baseUnrest = TH26.finiteNum(world.society.unrest, 18);
+      world.society.unrest = TH26.round1(TH26.clamp(baseUnrest - 8.5, 0, 100));
+      const youth = Array.isArray(world.society.groups) && world.society.groups.find((g) => g && g.id === 'youth');
+      if (youth) youth.approval = TH26.round1(TH26.clamp(youth.approval - 3.0, 10, 95));
     }
     if (world.economy) {
       world.economy.setIndex = TH26.round1(TH26.clamp(world.economy.setIndex * 0.992, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
+    }
+    if (world.sovereign && typeof world.sovereign.bondYield10YPct === 'number') {
+      world.sovereign.bondYield10YPct = TH26.round2(TH26.clamp(world.sovereign.bondYield10YPct + 0.10, 1.10, 8.20));
     }
     TH26.addChronicle(
       world, 'SECURITY',
@@ -11045,23 +11518,45 @@
     // Natural readiness drift
     df.readiness = TH26.round1(TH26.clamp(df.readiness * 0.994 + 58 * 0.006, 30, 98));
 
-    // Update 3 Frontier tensions using infoWarfareMult from 20_space_satellite_cyber.js!
+    // Update 3 Frontier tensions with cross-system drivers + episodic flashpoints (R3-02)
     const infoMult = (TH26.SpaceCyber && TH26.SpaceCyber.getInfoWarfareMult) ? TH26.SpaceCyber.getInfoWarfareMult(world) : 1.0;
+    const aseanRel = getVendorRelation(world, 'ASEAN');
+    const chnRel = getVendorRelation(world, 'CHN');
+    const dipPressure = Math.max(0, 68 - aseanRel) * 0.45 + Math.max(0, 62 - chnRel) * 0.15;
+    const greyBoost = world.security ? Math.max(0, TH26.finiteNum(world.security.greyCapitalIndex, 45) - 45) * 0.22 : 0;
+    const stabSpill = (world.parliament && world.parliament.govStability < 45) ? (45 - world.parliament.govStability) * 0.15 : 0;
+    const areaMap = { FRONTIER_NORTH_WEST: 'ARMY3', BORDER_EAST: 'ARMY2', DEEP_SOUTH_MARITIME: 'ARMY4' };
+    const areas = (world.security && Array.isArray(world.security.armyAreas)) ? world.security.armyAreas : [];
     for (let i = 0; i < df.frontiers.length; i++) {
       const fr = df.frontiers[i];
+      if (!fr) continue;
       const base = FRONTIER_ZONES[i] ? FRONTIER_ZONES[i].baseTension : 35;
-      const damp = (df.readiness - 60) * 0.14 + (infoMult - 1.0) * 18;
-      fr.tension = TH26.round1(TH26.clamp(fr.tension * 0.82 + (base - damp) * 0.18 + rng.float(-3.5, 4.2), 10, 95));
+      const area = areas.find((a) => a && a.id === areaMap[fr.id]);
+      const areaBoost = area ? Math.max(0, TH26.finiteNum(area.borderAlert, 30) - 30) * 0.25 : 0;
+      const damp = TH26.clamp((df.readiness - 62) * 0.08 + (infoMult - 1.0) * 10, -4, 8);
+      const targetT = TH26.clamp(base + dipPressure + greyBoost + areaBoost + stabSpill - damp, 18, 88);
+      const spikeMag = rng.float(11, 20);
+      const flashSpike = rng.chance(aseanRel < 58 ? 0.11 : 0.07) ? spikeMag : 0;
+      fr.tension = TH26.round1(TH26.clamp(fr.tension * 0.80 + targetT * 0.20 + rng.float(-4.5, 5.2) + flashSpike, 10, 95));
 
-      if (fr.tension >= 72 && (world.tick - df.lastSkirmishTick) >= 180 && rng.chance(0.35)) {
+      if (fr.tension >= 68 && (world.tick - df.lastSkirmishTick) >= 180 && rng.chance(0.45)) {
         df.lastSkirmishTick = world.tick;
         const nsc = world.pillars && world.pillars.brass ? world.npcById[world.pillars.brass.nscId] : null;
         const dec = TH26.Mind.evaluateOptions(world, nsc, 'BORDER_CRISIS', [
-          { id: 'INTEL_SURGE', label: 'ใช้ดาวเทียม/ข่าวกรองและกำลังพลตรึงพื้นที่จำกัดวง', baseScore: 54, values: { order: 1.0 }, risk: 15 },
-          { id: 'ESCALATE', label: 'ยกระดับตอบโต้เข้มข้นและเสนอประกาศ พ.ร.ก. ฉุกเฉิน 14 วัน', baseScore: 36, values: { glory: 0.7 }, drives: { power: 0.9 }, risk: 38 }
+          { id: 'INTEL_SURGE', label: 'ใช้ดาวเทียม/ข่าวกรองและกำลังพลตรึงพื้นที่จำกัดวง', baseScore: 50, values: { order: 1.0 }, risk: 16 },
+          { id: 'ESCALATE', label: 'ยกระดับตอบโต้เข้มข้นและเสนอประกาศ พ.ร.ก. ฉุกเฉิน 14 วัน', baseScore: 38 + Math.max(0, fr.tension - 68) * 0.9, values: { glory: 0.7, order: 0.6 }, drives: { power: 0.9 }, boldness: 0.8, harsh: 0.7, risk: 30 }
         ], rng);
         if (dec.chosen.id === 'ESCALATE') {
-          proclaimEmergencyDecree(world, rng, fr.name);
+          const decreed = proclaimEmergencyDecree(world, rng, fr.name);
+          fr.tension = TH26.round1(Math.max(35, fr.tension - (decreed ? 15 : 8)));
+          if (!decreed) {
+            TH26.addChronicle(
+              world, 'SECURITY',
+              `ยกระดับคุมเข้มชายแดน "${fr.name}"`,
+              `${nsc ? nsc.name : 'สมช.'} เสริมกำลังตอบโต้เหตุตึงเครียด (${dec.reasonTh})`,
+              nsc ? nsc.id : null, 'major', `ความตึงเครียดลดเหลือ ${fr.tension}%`
+            );
+          }
         } else {
           fr.tension = TH26.round1(Math.max(30, fr.tension - 12 * infoMult));
           TH26.addChronicle(
@@ -11145,17 +11640,22 @@
     }
     const sc = world.spaceCyber;
     if (typeof sc.satellitesActive !== 'number' || !Number.isFinite(sc.satellitesActive)) sc.satellitesActive = 1;
+    else sc.satellitesActive = Math.round(TH26.clamp(sc.satellitesActive, 0, 10));
     sc.reconSatelliteLaunched = !!sc.reconSatelliteLaunched;
     if (!['NOT_STARTED', 'PLANNING', 'CONSTRUCTION', 'OPERATIONAL'].includes(sc.spaceportStatus)) sc.spaceportStatus = 'NOT_STARTED';
     if (typeof sc.spaceportProgressPct !== 'number' || !Number.isFinite(sc.spaceportProgressPct)) sc.spaceportProgressPct = 0;
     if (!sc.spaceportProvId) sc.spaceportProvId = 'CPN';
     if (typeof sc.spaceRevenueB !== 'number' || !Number.isFinite(sc.spaceRevenueB)) sc.spaceRevenueB = 0;
+    else sc.spaceRevenueB = TH26.clamp(sc.spaceRevenueB, 0, 500);
     if (typeof sc.cyberShield !== 'number' || !Number.isFinite(sc.cyberShield)) sc.cyberShield = 58;
     if (typeof sc.infoWarfareMult !== 'number' || !Number.isFinite(sc.infoWarfareMult)) sc.infoWarfareMult = 1.04;
+    else sc.infoWarfareMult = TH26.clamp(sc.infoWarfareMult, 0.95, 1.38);
     if (!Array.isArray(sc.cyberLog)) sc.cyberLog = [];
+    else if (sc.cyberLog.some((x) => !x || typeof x !== 'object')) sc.cyberLog = sc.cyberLog.filter((x) => x && typeof x === 'object');
     if (typeof sc.lastCyberTick !== 'number' || !Number.isFinite(sc.lastCyberTick)) sc.lastCyberTick = -999;
 
     if (!Array.isArray(world.pmHallOfFame)) world.pmHallOfFame = [];
+    else if (world.pmHallOfFame.some((x) => !x || typeof x !== 'object')) world.pmHallOfFame = world.pmHallOfFame.filter((x) => x && typeof x === 'object');
     return sc;
   }
 
@@ -11448,18 +11948,22 @@
     npcRoleFilter: 'ALL',
     chronicleFilter: 'ALL',
     chronicleTier: 'ALL', // ALL | headline | major
-    undoStack: []
+    undoStack: [],
+    quotaWarned: false
   };
 
   function $(id) { return document.getElementById(id); }
 
   function init() {
-    // Try restoring autosave cleanly
+    // Try restoring autosave cleanly; remove corrupted autosave key on parse/schema error (R4-16)
     let loaded = null;
     try {
       const saved = root.localStorage && root.localStorage.getItem(AUTOSAVE_KEY);
       if (saved) loaded = TH26.deserializeWorld(saved);
-    } catch (_) { loaded = null; }
+    } catch (_) {
+      loaded = null;
+      try { if (root.localStorage) root.localStorage.removeItem(AUTOSAVE_KEY); } catch (_2) {}
+    }
 
     state.world = loaded || TH26.createWorld(20260101);
     state.selectedNpcId = state.world.parliament.pmNpcId;
@@ -11473,8 +11977,14 @@
     try {
       if (root.localStorage) {
         root.localStorage.setItem(AUTOSAVE_KEY, TH26.serializeWorld(state.world));
+        state.quotaWarned = false;
       }
-    } catch (_) { /* ignore quota errors */ }
+    } catch (_) {
+      if (!state.quotaWarned) {
+        state.quotaWarned = true;
+        alert('พื้นที่ Autosave ในเบราว์เซอร์เต็ม แนะนำกดปุ่ม Save เพื่อดาวน์โหลดไฟล์เซฟสำรองไว้บนเครื่อง');
+      }
+    }
   }
 
   function bindGlobalControls() {
@@ -11482,8 +11992,8 @@
     $('btnSpd1').onclick = () => setSpeed(1);
     $('btnSpd5').onclick = () => setSpeed(5);
     $('btnSpd15').onclick = () => setSpeed(15);
-    $('btnStep30').onclick = () => { stepSafe(30); saveAutosave(); renderAll(true); };
-    $('btnStep365').onclick = () => { stepSafe(365); saveAutosave(); renderAll(true); };
+    $('btnStep30').onclick = () => { if (stepSafe(30)) saveAutosave(); renderAll(true); };
+    $('btnStep365').onclick = () => { if (stepSafe(365)) saveAutosave(); renderAll(true); };
 
     $('btnAutoPause').onclick = () => {
       state.autoPauseHeadline = !state.autoPauseHeadline;
@@ -11495,7 +12005,12 @@
       if (!confirm('ต้องการสร้างโลกปี 2026 ใหม่ใช่ไหม? (ความคืบหน้าปัจจุบันจะถูกแทนที่)')) return;
       stopPlay();
       const rawSeed = ($('inpSeed') && $('inpSeed').value.trim()) || '';
-      const nextSeed = rawSeed && rawSeed !== String(state.world.seed) ? rawSeed : ((Date.now() & 0xfffffff) ^ ((state.world.seed * 31) & 0xfffffff));
+      const parsedSeed = (/^\d{1,10}$/.test(rawSeed) && Number(rawSeed) <= 0xffffffff)
+        ? ((Number(rawSeed) >>> 0) || 20260101)
+        : rawSeed;
+      const nextSeed = rawSeed && rawSeed !== String(state.world.seed)
+        ? parsedSeed
+        : (((Date.now() & 0xfffffff) ^ (Math.imul(state.world.seed | 0, 31) & 0xfffffff)) || 20260102);
       state.world = TH26.createWorld(nextSeed);
       state.selectedProvinceId = 'BKK';
       state.selectedNpcId = state.world.parliament.pmNpcId;
@@ -11518,14 +12033,25 @@
     $('inpLoadFile').onchange = (e) => {
       const f = e.target.files[0];
       if (!f) return;
+      if (f.size > 20 * 1024 * 1024) {
+        alert('ไฟล์เซฟมีขนาดใหญ่เกิน 20 MB');
+        e.target.value = '';
+        return;
+      }
       const reader = new FileReader();
+      reader.onerror = () => {
+        alert('ไม่สามารถอ่านไฟล์เซฟได้');
+        e.target.value = '';
+      };
       reader.onload = () => {
         try {
           stopPlay();
           state.world = TH26.deserializeWorld(reader.result);
           state.undoStack = [];
           state.selectedNpcId = state.world.parliament.pmNpcId;
-          if (!state.world.provinceById[state.selectedProvinceId]) state.selectedProvinceId = 'BKK';
+          if (!state.world.provinceById[state.selectedProvinceId]) {
+            state.selectedProvinceId = state.world.provinceById.BKK ? 'BKK' : ((state.world.provinces[0] && state.world.provinces[0].id) || 'BKK');
+          }
           if ($('inpSeed')) $('inpSeed').value = String(state.world.seed);
           saveAutosave();
           renderAll(true);
@@ -11551,7 +12077,9 @@
       const npcLink = e.target.closest('[data-npc]');
       if (npcLink) {
         e.preventDefault();
-        state.selectedNpcId = sId(npcLink.dataset.npc);
+        const npcId = sId(npcLink.dataset.npc);
+        if (!npcId) return;
+        state.selectedNpcId = npcId;
         state.activeTab = 'npcs';
         document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === 'npcs'));
         renderAll(true);
@@ -11667,6 +12195,18 @@
         renderActiveTab();
         return;
       }
+      const cfltBtn = e.target.closest('[data-cflt]');
+      if (cfltBtn) {
+        state.chronicleFilter = cfltBtn.dataset.cflt;
+        renderActiveTab();
+        return;
+      }
+      const ctierBtn = e.target.closest('[data-ctier]');
+      if (ctierBtn) {
+        state.chronicleTier = ctierBtn.dataset.ctier;
+        renderActiveTab();
+        return;
+      }
       const procBtn = e.target.closest('[data-procure-arm]');
       if (procBtn && TH26.Defense) {
         pushUndo('จัดซื้อยุทโธปกรณ์ ' + procBtn.dataset.procureArm);
@@ -11748,15 +12288,34 @@
 
   function stepSafe(days) {
     try {
+      const count = Math.max(0, Math.floor(Number(days) || 0));
       const prevHeadTick = state.world.lastHeadlineTick;
-      TH26.stepDays(state.world, days);
-      if (state.autoPauseHeadline && state.playing && state.world.lastHeadlineTick > prevHeadTick) {
-        stopPlay();
+      if (state.autoPauseHeadline && state.playing && count > 1) {
+        for (let i = 0; i < count; i++) {
+          TH26.stepDay(state.world);
+          if (state.world.lastHeadlineTick > prevHeadTick) {
+            stopPlay();
+            saveAutosave();
+            break;
+          }
+        }
+      } else {
+        TH26.stepDays(state.world, count);
+        if (state.autoPauseHeadline && state.playing && state.world.lastHeadlineTick > prevHeadTick) {
+          stopPlay();
+          saveAutosave();
+        }
       }
+      return true;
     } catch (err) {
       stopPlay();
       alert('หยุดการจำลองอัตโนมัติเนื่องจากพบข้อผิดพลาด: ' + err.message);
+      return false;
     }
+  }
+
+  function getWatchList(w, listKey) {
+    return (w && w.watchlist && Array.isArray(w.watchlist[listKey])) ? w.watchlist[listKey] : [];
   }
 
   function toggleWatch(listKey, id) {
@@ -11779,8 +12338,12 @@
     $('btnPlay').textContent = '⏸️ พัก';
     clearInterval(state.timer);
     state.timer = setInterval(() => {
-      stepSafe(state.speed);
-      if (state.world.tick % 30 === 0) saveAutosave();
+      const prevTick = state.world.tick;
+      if (!stepSafe(state.speed)) {
+        renderHeader();
+        return;
+      }
+      if (Math.floor(prevTick / 30) !== Math.floor(state.world.tick / 30)) saveAutosave();
       // FIX P1 #8: Never clobber focused search inputs / selects during Play!
       const ae = document.activeElement;
       const isTyping = ae && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT' || ae.tagName === 'TEXTAREA');
@@ -12021,7 +12584,7 @@
     const pao = pr.paoId ? w.npcById[pr.paoId] : null;
     const paoParty = pr.paoPartyId ? getParty(pr.paoPartyId) : null;
     const clanParty = pr.clan ? getParty(pr.clan.partyId) : null;
-    const isWatched = w.watchlist.provinceIds.includes(pr.id);
+    const isWatched = getWatchList(w, 'provinceIds').includes(pr.id);
 
     const layerBtns = [
       ['party', 'สีพรรค สส.'], ['clan', '👑 บ้านใหญ่'], ['army', '🛡️ กองทัพภาค'],
@@ -12074,7 +12637,7 @@
       </tr>`;
     }).join('');
 
-    el.innerHTML = `${econSubBar}${renderFourKpiSparkGrid(w)}
+    el.innerHTML = `${renderFourKpiSparkGrid(w)}
     <div class="grid-map">
       <div class="card">
         <div class="toolbar">
@@ -12255,7 +12818,7 @@
   function renderElectionsTab(el) {
     const w = state.world;
     const elObj = w.election;
-    const watchedParties = (w.watchlist && w.watchlist.partyIds) || [];
+    const watchedParties = getWatchList(w, 'partyIds');
     const partyRows = w.parties.filter((p) => p.active).sort((a, b) => b.totalSeats - a.totalSeats).map((p) => {
       const ldr = w.npcById[p.leaderId];
       const isWp = watchedParties.includes(p.id);
@@ -12376,7 +12939,7 @@
       return;
     }
 
-    const watchedCorps = (w.watchlist && w.watchlist.corpIds) || [];
+    const watchedCorps = getWatchList(w, 'corpIds');
     const corpRows = eco.corporations.slice().sort((a, b) => b.marketCapB - a.marketCapB).map((c) => {
       const isWc = watchedCorps.includes(c.id);
       return `<tr>
@@ -12395,7 +12958,7 @@
       ['ภูมิอากาศ/จัดการน้ำ', dev.climate], ['เสถียรภาพการคลัง', dev.fiscal]
     ].map(([l, v]) => `<div class="bar-row"><span>${esc(l)}</span><div class="bar-bg"><div class="bar-fg" style="width:${pct(v)}%"></div></div><b>${pct(v)}</b></div>`).join('');
 
-    el.innerHTML = `${renderFourKpiSparkGrid(w)}
+    el.innerHTML = `${econSubBar}${renderFourKpiSparkGrid(w)}
     <div class="kpi-row">
       <div class="kpi"><div class="kpi-l">GDP รวม</div><div class="kpi-v">${num(eco.gdpTrillionThb)} ล้านล้าน</div></div>
       <div class="kpi"><div class="kpi-l">ดอกเบี้ย กนง.</div><div class="kpi-v">${fmtFix(eco.policyRatePct, 2)}%</div></div>
@@ -12692,7 +13255,7 @@
     const w = state.world;
     const sc = w.spaceCyber || { satellitesActive: 1, reconSatelliteLaunched: false, spaceportStatus: 'NOT_STARTED', spaceportProgressPct: 0, spaceRevenueB: 0, cyberShield: 58, infoWarfareMult: 1.04, cyberLog: [] };
     const statusTh = sc.spaceportStatus === 'OPERATIONAL' ? 'เปิดใช้งานเชิงพาณิชย์แล้ว!' : sc.spaceportStatus === 'CONSTRUCTION' ? 'กำลังก่อสร้าง' : sc.spaceportStatus === 'PLANNING' ? 'กำลังศึกษาความเหมาะสม' : 'ยังไม่เริ่มโครงการ';
-    const cLogs = (sc.cyberLog || []).map((c) => `<div class="subbox"><b>${esc(c.dateTh)}</b> — ${esc(c.title)} <span class="badge">${esc(c.outcome)}</span></div>`).join('') || '<div class="muted">ยังไม่มีเหตุการณ์โจมตีไซเบอร์ล่าสุด</div>';
+    const cLogs = (sc.cyberLog || []).filter(Boolean).map((c) => `<div class="subbox"><b>${esc(c.dateTh)}</b> — ${esc(c.title)} <span class="badge">${esc(c.outcome)}</span></div>`).join('') || '<div class="muted">ยังไม่มีเหตุการณ์โจมตีไซเบอร์ล่าสุด</div>';
 
     el.innerHTML = secSubBar + `
       <div class="kpi-row">
@@ -12978,18 +13541,18 @@
     const npc = w.npcById[state.selectedNpcId] || list[0] || w.npcs[0];
     const facets = npc && npc.mind ? TH26.Mind.deriveFacets(npc) : null;
     const party = npc && npc.partyId ? getParty(npc.partyId) : null;
-    const isWatched = npc && w.watchlist.npcIds.includes(npc.id);
+    const isWatched = npc && getWatchList(w, 'npcIds').includes(npc.id);
 
-    const traitBars = npc && npc.mind ? Object.keys(npc.mind.traits).map((k) => `<div class="bar-row">
+    const traitBars = npc && npc.mind && npc.mind.traits ? Object.keys(npc.mind.traits).map((k) => `<div class="bar-row">
       <span>${esc(TRAIT_LABELS_TH[k] || k)}</span><div class="bar-bg"><div class="bar-fg" style="width:${pct(npc.mind.traits[k])}%"></div></div><b>${pct(npc.mind.traits[k])}</b>
     </div>`).join('') : '';
 
-    const logRows = npc && npc.mind && npc.mind.log.length ? npc.mind.log.map((lg) => `<div class="subbox">
+    const logRows = npc && npc.mind && Array.isArray(npc.mind.log) && npc.mind.log.length ? npc.mind.log.filter(Boolean).map((lg) => `<div class="subbox">
       <div class="muted" style="font-size:11px">${esc(lg.dateTh)} • ${esc(formatDomainTh(lg.domain))}</div>
       <div>${esc(lg.reasonTh)}</div>
     </div>`).join('') : '<div class="muted">ยังไม่มีบันทึกการตัดสินใจสำคัญ</div>';
 
-    const relRows = npc && npc.mind && npc.mind.relations.length ? npc.mind.relations.slice(0, 6).map((r) => `<div class="muted" style="font-size:12px">
+    const relRows = npc && npc.mind && Array.isArray(npc.mind.relations) && npc.mind.relations.length ? npc.mind.relations.filter(Boolean).slice(0, 6).map((r) => `<div class="muted" style="font-size:12px">
       • <a href="#" data-npc="${sId(r.targetId)}">${esc(r.targetName)}</a>: ไว้ใจ ${num(r.trust)} | อบอุ่น ${num(r.warmth)} | แค้น ${pct(r.grudge)}
     </div>`).join('') : '<div class="muted" style="font-size:12px">ยังไม่มีความสัมพันธ์พิเศษ</div>';
 
@@ -13032,7 +13595,7 @@
           ${npc.civilGrade ? `<div style="margin-top:3px"><b>🎖️ ประเภท/ระดับตำแหน่ง:</b> <span class="badge">${esc(npc.civilGrade.track)}</span> <span class="badge b-head">${esc(npc.civilGrade.code)} • ${esc(npc.civilGrade.cEquiv)}</span>${npc.networkTag ? ` <span class="badge">🔗 ${esc(npc.networkTag)}</span>` : ''}</div>` : (npc.networkTag ? `<div style="margin-top:3px"><b>🔗 สายรุ่น/เครือข่าย:</b> <span class="badge">${esc(npc.networkTag)}</span></div>` : '')}
           ${npc.appointment ? `<div style="margin-top:3px;color:#93c5fd"><b>📌 ที่มา / ผู้แต่งตั้ง:</b> ${esc(npc.appointment.appointedBy)}${npc.appointment.termYears ? ` (วาระ ${num(npc.appointment.termYears)} ปี)` : ''}${npc.appointment.appointerNpcId ? ` • ผู้เคาะชื่อ: <a href="#" data-npc="${sId(npc.appointment.appointerNpcId)}">${esc(npc.appointment.appointerNpcName)}</a> <span class="badge">${esc(npc.appointment.selectionStyle || '')}</span>` : ''}<div class="muted" style="font-size:11px">${esc(npc.appointment.processTh)}</div></div>` : ''}
           ${facets ? `<div><b>สายตัวละคร:</b> ${esc(facets.archetypeLabel)} | <b>สมรรถนะ:</b> ${pct(facets.competence)} | <b>ซื่อสัตย์สุทธิ:</b> ${pct(facets.effectiveIntegrity)}${npc.mind && npc.mind.locks && npc.mind.locks.integrity !== undefined ? ' 🔒' : ''} | <b>เสี่ยงทุจริต:</b> ${pct(facets.corruptionRisk)}%</div>` : ''}
-          ${npc.mind ? `<div><b>สภาพจิตใจ:</b> อารมณ์ ${num(npc.mind.affect.mood)} | ความเครียด ${pct(npc.mind.affect.stress)} | ความลำพอง ${pct(npc.mind.affect.hubris)} | ห้องเสียงสะท้อน ${pct(npc.mind.echoChamberPct)}%</div>
+          ${npc.mind ? `<div><b>สภาพจิตใจ:</b> อารมณ์ ${num(npc.mind.affect && npc.mind.affect.mood)} | ความเครียด ${pct(npc.mind.affect && npc.mind.affect.stress)} | ความลำพอง ${pct(npc.mind.affect && npc.mind.affect.hubris)} | ห้องเสียงสะท้อน ${pct(npc.mind.echoChamberPct)}%</div>
           <div><b>เส้นแดง:</b> ${(npc.mind.redLines || []).map((r) => esc(TH26.Mind.RED_LINE_LABELS[r] || r)).join(', ')}</div>` : ''}
           <div style="margin-top:4px;color:var(--gold-hi)"><b>ความคิดล่าสุด:</b> "${esc(npc.humanThought)}"</div>
         </div>
@@ -13085,10 +13648,10 @@
     }
     const catMap = {
       ALL: 'ทั้งหมด', ELECTION: 'เลือกตั้ง', DEBATE: 'อภิปราย', SCANDAL: 'ทุจริต',
-      POLITICS: 'การเมือง', PARLIAMENT: 'รัฐสภา', ECONOMY: 'เศรษฐกิจ',
-      SOCIETY: 'สังคม', EXTERNAL: 'ต่างประเทศ', CLIMATE: 'ภัยพิบัติ', SYSTEM: 'ระบบ'
+      POLITICS: 'การเมือง', PARLIAMENT: 'รัฐสภา', LAW: 'กฎหมาย', ECONOMY: 'เศรษฐกิจ',
+      SOCIETY: 'สังคม', PROTEST: 'ชุมนุม', SECURITY: 'ความมั่นคง', EXTERNAL: 'ต่างประเทศ', CLIMATE: 'ภัยพิบัติ', SYSTEM: 'ระบบ'
     };
-    const cats = ['ALL', 'ELECTION', 'DEBATE', 'SCANDAL', 'POLITICS', 'PARLIAMENT', 'ECONOMY', 'SOCIETY', 'EXTERNAL', 'CLIMATE', 'SYSTEM'];
+    const cats = ['ALL', 'ELECTION', 'DEBATE', 'SCANDAL', 'POLITICS', 'PARLIAMENT', 'LAW', 'ECONOMY', 'SOCIETY', 'PROTEST', 'SECURITY', 'EXTERNAL', 'CLIMATE', 'SYSTEM'];
     const filtered = w.chronicle.filter((c) => {
       if (state.chronicleFilter !== 'ALL' && c.category !== state.chronicleFilter) return false;
       if (state.chronicleTier === 'headline' && c.tier !== 'headline') return false;
@@ -13121,14 +13684,14 @@
     const w = state.world;
     const pm = w.npcById[w.parliament && w.parliament.pmNpcId];
     const br = (w.pillars && w.pillars.brass) || {};
-    const ecoP = (w.pillars && w.pillars.economic) || {};
+    const botP = (w.pillars && w.pillars.bot) || {};
     const spk = (w.pillars && w.pillars.speakers) || {};
     const rawNodes = [
       { id: pm && pm.id, label: 'นายกฯ: ' + (pm ? pm.name.split(' ')[0] : '-'), x: 220, y: 145, col: '#f59e0b', r: 19 },
       { id: spk.oppLeaderId, label: 'ผู้นำฝ่ายค้าน', x: 75, y: 55, col: '#ef4444', r: 13 },
       { id: spk.houseSpeakerId, label: 'ประธานสภา', x: 155, y: 40, col: '#38bdf8', r: 12 },
       { id: spk.senateSpeakerId, label: 'ประธาน สว.', x: 285, y: 40, col: '#a855f7', r: 12 },
-      { id: ecoP.botGovId, label: 'ผู้ว่าฯ ธปท.', x: 370, y: 55, col: '#10b981', r: 13 },
+      { id: botP.govId, label: 'ผู้ว่าฯ ธปท.', x: 370, y: 55, col: '#10b981', r: 13 },
       { id: br.cdfId, label: 'ผบ.สส.', x: 85, y: 235, col: '#64748b', r: 12 },
       { id: w.security && w.security.armyChiefId, label: 'ผบ.ทบ.', x: 160, y: 255, col: '#22c55e', r: 12 },
       { id: w.security && w.security.policeChiefId, label: 'ผบ.ตร.', x: 245, y: 255, col: '#3b82f6', r: 12 },
@@ -13149,7 +13712,7 @@
       <text x="${n.x}" y="${n.y + n.r + 11}" text-anchor="middle" fill="#f3f4f6" font-size="9.5" font-weight="600">${esc(n.label)}</text>
     </g>`).join('');
 
-    const hallRows = (w.pmHallOfFame || []).map((h, idx) => `<tr>
+    const hallRows = (w.pmHallOfFame || []).filter(Boolean).map((h, idx) => `<tr>
       <td>${idx + 1}</td>
       <td><a href="#" data-npc="${sId(h.npcId)}"><b>${esc(h.name)}</b></a></td>
       <td>${esc(h.partyName)}</td>
@@ -13166,10 +13729,7 @@
         <h3>🏛️ ทำเนียบนายกรัฐมนตรี &amp; ฉายาประจำยุค</h3>
         <div class="table-wrap"><table><thead><tr><th>#</th><th>นายกรัฐมนตรี</th><th>พรรค</th><th>ฉายาประจำยุค</th><th>วาระ</th></tr></thead><tbody>${hallRows}</tbody></table></div>
       </div>
-    </div>`
-
-    el.querySelectorAll('[data-cflt]').forEach((b) => { b.onclick = () => { state.chronicleFilter = b.dataset.cflt; renderChronicleTab(el); }; });
-    el.querySelectorAll('[data-ctier]').forEach((b) => { b.onclick = () => { state.chronicleTier = b.dataset.ctier; renderChronicleTab(el); }; });
+    </div>`;
   }
 
   // ============================================================================
@@ -13177,18 +13737,19 @@
   // ============================================================================
   function renderWatchlistTab(el) {
     const w = state.world;
-    const npcCards = w.watchlist.npcIds.map((id) => {
+    const npcCards = getWatchList(w, 'npcIds').map((id) => {
       const n = w.npcById[id];
       if (!n) return '';
-      const f = TH26.Mind.deriveFacets(n);
+      const f = n.mind ? TH26.Mind.deriveFacets(n) : null;
+      const mood = (n.mind && n.mind.affect) ? num(n.mind.affect.mood) : 0;
       return `<div class="subbox">
         <div class="toolbar"><a href="#" data-npc="${sId(n.id)}"><b>${esc(n.name)}</b></a><button class="btn-sm" data-watch-npc="${sId(n.id)}">เอาออก</button></div>
-        <div class="muted">${esc(n.roleTitle)} | ซื่อสัตย์สุทธิ ${pct(f.effectiveIntegrity)} | อารมณ์ ${num(n.mind.affect.mood)}</div>
+        <div class="muted">${esc(n.roleTitle)} | ซื่อสัตย์สุทธิ ${f ? pct(f.effectiveIntegrity) : '-'} | อารมณ์ ${mood}</div>
         <div style="font-size:12px">"${esc(n.humanThought)}"</div>
       </div>`;
     }).join('') || '<div class="muted">ยังไม่มีบุคคลที่ติดตาม</div>';
 
-    const provCards = w.watchlist.provinceIds.map((id) => {
+    const provCards = getWatchList(w, 'provinceIds').map((id) => {
       const p = w.provinceById[id];
       if (!p) return '';
       return `<div class="subbox">
@@ -13197,7 +13758,7 @@
       </div>`;
     }).join('') || '<div class="muted">ยังไม่มีจังหวัดที่ติดตาม</div>';
 
-    const partyCards = (w.watchlist.partyIds || []).map((id) => {
+    const partyCards = getWatchList(w, 'partyIds').map((id) => {
       const p = getParty(id);
       if (!p) return '';
       return `<div class="subbox">
@@ -13206,7 +13767,7 @@
       </div>`;
     }).join('') || '<div class="muted">ยังไม่มีพรรคการเมืองที่ติดตาม (กด ☆ ในแท็บเลือกตั้ง &amp; พรรค)</div>';
 
-    const corpCards = (w.watchlist.corpIds || []).map((id) => {
+    const corpCards = getWatchList(w, 'corpIds').map((id) => {
       const c = w.economy.corporations.find((x) => x.id === id);
       if (!c) return '';
       return `<div class="subbox">

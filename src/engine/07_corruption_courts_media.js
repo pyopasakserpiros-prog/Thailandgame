@@ -34,10 +34,17 @@
     const list = world.corruption.auditTrails;
     list.push(trail);
     while (list.length > 35) {
+      // R3-01: Always evict oldest exposed/null tombstone first so trails never permanently clog!
+      const expIdx = list.findIndex((t) => !t || t.exposed);
+      if (expIdx >= 0) {
+        list.splice(expIdx, 1);
+        continue;
+      }
+      // INST-04: When all entries are unexposed, drop lowest-amount unexposed trail
       let dropIdx = -1;
       let minAmt = Infinity;
       for (let i = 0; i < list.length; i++) {
-        if (!list[i].exposed && (list[i].amountM || 0) < minAmt) {
+        if ((list[i].amountM || 0) < minAmt) {
           minAmt = list[i].amountM || 0;
           dropIdx = i;
         }
@@ -180,6 +187,8 @@
       if (rng.chance(detectChance)) {
         const trail = rng.pick(unexposed);
         trail.exposed = true;
+        const tIdx = world.corruption.auditTrails.indexOf(trail);
+        if (tIdx >= 0) world.corruption.auditTrails.splice(tIdx, 1);
         // BUG-11 & NEW-12: Strict agency jurisdiction routing (never send procurement/border bribery to ECT or CC!)
         let agency;
         if (trail.scope === 'SECURITY') {
@@ -463,9 +472,10 @@
       pr.unrest = TH26.round1(TH26.clamp(100 - pr.approval - 18 + localPenalty * 0.6, 2, 95));
     }
 
-    // Spawn organic protest if any group approval < 47 (or severe inflation/unrest)
+    // Spawn organic protest if any group approval < 43 (suppressed during active 14-day Emergency Decree)
+    const decreeOn = !!(world.defense && world.defense.emergencyDecreeDaysLeft > 0);
     const angryGroups = world.society.groups.filter((g) => g.approval < 43);
-    if (angryGroups.length > 0 && world.society.activeProtests.length < 3 && rng.chance(0.16)) {
+    if (angryGroups.length > 0 && world.society.activeProtests.length < 3 && rng.chance(decreeOn ? 0.05 : 0.16)) {
       const g = rng.pick(angryGroups);
       // v0.5.2: Spread protests realistically across 7 distressed/hub provinces instead of only BKK
       let prov = world.provinceById.BKK;
@@ -551,7 +561,7 @@
 
         if (dec.chosen.id === 'CONCEDE') {
           if (g) g.approval = TH26.round1(TH26.clamp(g.approval + 9, 10, 95));
-          world.economy.publicDebtPct = TH26.round1(TH26.clamp(world.economy.publicDebtPct + 0.35, 42, 94));
+          TH26.addPublicDebtDelta(world, 0.35);
           world.society.activeProtests.splice(i, 1);
           TH26.addChronicle(world, 'SOCIETY', `รัฐบาลยอมถอยอนุมัติมาตรการเยียวยา — ม็อบ${pt.groupName}ยุติชุมนุม`, `${pm.name} ตัดสินใจตอบรับข้อเรียกร้อง (${dec.reasonTh})`, pm.id, 'major', 'การตัดสินใจตอบรับข้อเรียกร้องของนายกรัฐมนตรี');
           continue;
@@ -568,7 +578,11 @@
         }
       }
 
-      if ((g && g.approval > 46) || pt.daysActive > 49 || rng.chance(0.18)) {
+      if (decreeOn) {
+        pt.intensity = Math.max(10, pt.intensity - 6);
+      }
+
+      if ((g && g.approval > 46) || pt.daysActive > 49 || rng.chance(decreeOn ? 0.35 : 0.18)) {
         world.society.activeProtests.splice(i, 1);
         TH26.addChronicle(
           world, 'SOCIETY',

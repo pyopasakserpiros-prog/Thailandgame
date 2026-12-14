@@ -121,10 +121,13 @@
     );
     sec.greyCapitalIndex = TH26.round1(TH26.clamp(sec.greyCapitalIndex * 0.86 + greyTarget * 0.14 + rng.float(-2.0, 2.5), 12, 94));
 
-    for (let i = 0; i < sec.armyAreas.length; i++) {
-      const a = sec.armyAreas[i];
-      a.borderAlert = Math.round(TH26.clamp(a.borderAlert * 0.85 + (borderPressure + (a.id === 'ARMY4' ? 14 : 6)) * 0.15 + rng.float(-3, 4), 8, 92));
-      a.securityScore = Math.round(TH26.clamp(a.securityScore * 0.90 + (85 - a.borderAlert * 0.35) * 0.10 + rng.float(-1.5, 1.5), 35, 95));
+    if (Array.isArray(sec.armyAreas)) {
+      for (let i = 0; i < sec.armyAreas.length; i++) {
+        const a = sec.armyAreas[i];
+        if (!a) continue;
+        a.borderAlert = Math.round(TH26.clamp(a.borderAlert * 0.85 + (borderPressure + (a.id === 'ARMY4' ? 14 : 6)) * 0.15 + rng.float(-3, 4), 8, 92));
+        a.securityScore = Math.round(TH26.clamp(a.securityScore * 0.90 + (85 - a.borderAlert * 0.35) * 0.10 + rng.float(-1.5, 1.5), 35, 95));
+      }
     }
 
     // 2. APRIL CONSCRIPTION SEASON (ฤดูเกณฑ์ทหาร เม.ย. ทุกปี — impacts Youth approval!)
@@ -235,35 +238,40 @@
     }
 
     // Rotate any Army Area Commander aged >= 60
-    for (let i = 0; i < sec.armyAreas.length; i++) {
-      const a = sec.armyAreas[i];
-      const cmd = world.npcById[a.commanderId];
-      if (cmd && cmd.age >= 60) {
-        cmd.retired = true;
-        cmd.roleTitle = `อดีตแม่ทัพ${a.name} (เกษียณ)`;
-        const nm = TH26.genThaiName(rng, null, usedNames);
-        const rep = {
-          id: TH26.nextNpcId ? TH26.nextNpcId(world, `NPC_CMD_${a.id}`) : `NPC_CMD_${a.id}_${dt.year}_${world.tick}`,
-          name: nm.name, gender: 'M', age: rng.int(54, 58),
-          alive: true, roleType: 'SECURITY', roleTitle: `แม่ทัพ${a.name}`,
-          partyId: null, provinceId: cmd.provinceId,
-          mind: TH26.Mind.createMind(rng, rng.pick(['BUREAUCRAT', 'TECHNOCRAT', 'BAAN_YAI'])),
-          humanThought: `รับหน้าที่ดูแล${a.focus}`
-        };
-        if (TH26.CIVIL_SERVICE_GRADES) rep.civilGrade = Object.assign({ key: 'MILITARY' }, TH26.CIVIL_SERVICE_GRADES.MILITARY);
-        if (TH26.assignNetworkTag) TH26.assignNetworkTag(rep, rng);
-        if (TH26.makeAppMeta) rep.appointment = TH26.makeAppMeta('ผบ.ทบ. เสนอ + สภากลาโหมอนุมัติ', 'โผแต่งตั้งโยกย้ายกองทัพบกประจำปีเดือนกันยายน (เกษียณอายุ 60 ปี)', 2, world.tick, modNpc);
-        world.npcs.push(rep);
-        world.npcById[rep.id] = rep;
-        a.commanderId = rep.id;
-        a.commanderName = rep.name;
+    if (Array.isArray(sec.armyAreas)) {
+      for (let i = 0; i < sec.armyAreas.length; i++) {
+        const a = sec.armyAreas[i];
+        if (!a) continue;
+        const cmd = world.npcById[a.commanderId];
+        if (cmd && cmd.age >= 60) {
+          cmd.retired = true;
+          cmd.roleTitle = `อดีตแม่ทัพ${a.name} (เกษียณ)`;
+          const nm = TH26.genThaiName(rng, null, usedNames);
+          const rep = {
+            id: TH26.nextNpcId ? TH26.nextNpcId(world, `NPC_CMD_${a.id}`) : `NPC_CMD_${a.id}_${dt.year}_${world.tick}`,
+            name: nm.name, gender: 'M', age: rng.int(54, 58),
+            alive: true, roleType: 'SECURITY', roleTitle: `แม่ทัพ${a.name}`,
+            partyId: null, provinceId: cmd.provinceId,
+            mind: TH26.Mind.createMind(rng, rng.pick(['BUREAUCRAT', 'TECHNOCRAT', 'BAAN_YAI'])),
+            humanThought: `รับหน้าที่ดูแล${a.focus}`
+          };
+          if (TH26.CIVIL_SERVICE_GRADES) rep.civilGrade = Object.assign({ key: 'MILITARY' }, TH26.CIVIL_SERVICE_GRADES.MILITARY);
+          if (TH26.assignNetworkTag) TH26.assignNetworkTag(rep, rng);
+          if (TH26.makeAppMeta) rep.appointment = TH26.makeAppMeta('ผบ.ทบ. เสนอ + สภากลาโหมอนุมัติ', 'โผแต่งตั้งโยกย้ายกองทัพบกประจำปีเดือนกันยายน (เกษียณอายุ 60 ปี)', 2, world.tick, modNpc);
+          world.npcs.push(rep);
+          world.npcById[rep.id] = rep;
+          a.commanderId = rep.id;
+          a.commanderName = rep.name;
+        }
       }
     }
   }
 
   function runBorderAndGreyCapitalOp(world, rng) {
     const sec = world.security;
+    if (!sec || !Array.isArray(sec.armyAreas) || !sec.armyAreas.length) return;
     const area = rng.pick(sec.armyAreas);
+    if (!area) return;
     const polChief = world.npcById[sec.policeChiefId];
     const cmd = world.npcById[area.commanderId];
     const actor = rng.chance(0.55) ? polChief : cmd;
@@ -296,6 +304,7 @@
       sec.greyCapitalIndex = TH26.round1(TH26.clamp(sec.greyCapitalIndex - rng.float(4, 9), 12, 94));
       sec.policeTrust = TH26.round1(TH26.clamp(sec.policeTrust + 3, 20, 92));
       world.external.tourismIndex = TH26.round1(TH26.clamp(world.external.tourismIndex + 2.5, 48, 160));
+      if (!Array.isArray(sec.recentOps)) sec.recentOps = [];
       sec.recentOps.unshift({ type: 'CRACKDOWN', dateTh: dt.th, area: area.name, actorName: actor.name, summary: `ทลายทุนสีเทา/สแกมเมอร์ ยึดทรัพย์ ${seizedM} ล้านบาท` });
       if (sec.recentOps.length > 12) sec.recentOps.length = 12;
       TH26.addChronicle(

@@ -36,7 +36,7 @@ function assert(cond, msg) {
 console.log('=== THAILAND 2026 v1.0.0 DEFENSE, SPACE, CYBER & POWER-WEB SUITE ===');
 
 // 1. Version & Catalog Integrity
-assert(TH26.VERSION === '1.0.0', `TH26.VERSION is 1.0.0 (got ${TH26.VERSION})`);
+assert(Number(TH26.VERSION.split('.')[0]) >= 1, `TH26.VERSION >= 1.0.0 (got ${TH26.VERSION})`);
 const w0 = TH26.createWorld(20261001);
 const arms = TH26.Defense && TH26.Defense.ARMS_CATALOG ? TH26.Defense.ARMS_CATALOG : [];
 assert(arms.length === 12, `Exact 12 reconciled arms systems in ARMS_CATALOG (got ${arms.length})`);

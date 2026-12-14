@@ -241,6 +241,26 @@
     }
   }
 
+  const NON_PARLIAMENTARY_ROLES = new Set([
+    'PAO', 'GOVERNOR', 'LOCAL_EXEC', 'WATCHDOG', 'JUDICIARY', 'JUDGE',
+    'SECURITY', 'MILITARY', 'BOT_REG', 'BUREAUCRAT', 'SPEAKER', 'SENATOR'
+  ]);
+
+  function isNonParliamentaryRole(world, npc) {
+    if (!npc) return true;
+    if (NON_PARLIAMENTARY_ROLES.has(npc.roleType)) return true;
+    if (world && world.clusters && world.clusters.pattayaMayorId === npc.id) return true;
+    const spk = world && world.pillars && world.pillars.speakers;
+    if (spk && (spk.houseSpeakerId === npc.id || spk.senateSpeakerId === npc.id)) return true;
+    if (world && Array.isArray(world.provinces)) {
+      for (let i = 0; i < world.provinces.length; i++) {
+        const pr = world.provinces[i];
+        if (pr && (pr.governorId === npc.id || pr.paoId === npc.id)) return true;
+      }
+    }
+    return false;
+  }
+
   function allocateCabinet(world, rng, forcedLeadPartyId) {
     // 1. Cleanly restore previous ministers' roleTitles & preserve scandalHeat for continuing ministers (Trap #10)
     const oldCab = world.parliament.cabinet || [];
@@ -260,14 +280,37 @@
     const leadParty = (prefId && govParties.find((p) => p.id === prefId)) || govParties[0];
     world.parliament.coalitionLeadPartyId = leadParty.id;
 
-    // Ensure PM candidate is alive, not disqualified, and has not hit Constitutional pmTermLimitYears
+    // Ensure PM candidate is alive, not disqualified, not banned, not non-parliamentary, and has not hit pmTermLimitYears
+    const isBanned = (n) => !!(n && n.ministerBanUntilTick && world.tick < n.ministerBanUntilTick);
     let pmNpc = world.npcById[leadParty.leaderId];
-    if (!pmNpc || !pmNpc.alive || pmNpc.disqualified || pmNpc.retired || pmNpc.pmTermLimitReached || pmNpc.partyId !== leadParty.id) {
-      const alt = world.npcs
-        .filter((n) => n.alive && !n.disqualified && !n.retired && !n.pmTermLimitReached && n.partyId === leadParty.id && n.roleType !== 'PAO' && n.roleType !== 'GOVERNOR')
+    if (!pmNpc || !pmNpc.alive || pmNpc.disqualified || pmNpc.retired || pmNpc.pmTermLimitReached || isBanned(pmNpc) || pmNpc.partyId !== leadParty.id || isNonParliamentaryRole(world, pmNpc)) {
+      const govPartyIds = new Set(govParties.map((p) => p.id));
+      let alt = world.npcs
+        .filter((n) => n.alive && !n.disqualified && !n.retired && !n.pmTermLimitReached && !isBanned(n) && n.partyId === leadParty.id && !isNonParliamentaryRole(world, n))
         .sort((a, b) => TH26.Mind.deriveFacets(b).competence - TH26.Mind.deriveFacets(a).competence)[0];
+      if (!alt) {
+        alt = world.npcs
+          .filter((n) => n.alive && !n.disqualified && !n.retired && !n.pmTermLimitReached && !isBanned(n) && govPartyIds.has(n.partyId) && !isNonParliamentaryRole(world, n))
+          .sort((a, b) => TH26.Mind.deriveFacets(b).competence - TH26.Mind.deriveFacets(a).competence)[0];
+      }
+      if (!alt) {
+        const nm = TH26.genThaiName(rng);
+        alt = {
+          id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_LDR') : ('NPC_LDR_' + world.tick + '_' + rng.int(10, 999)),
+          name: nm.name, gender: nm.gender, age: rng.int(42, 60),
+          alive: true, roleType: 'LEADER', roleTitle: `หัวหน้า${leadParty.name}`,
+          partyId: leadParty.id, provinceId: 'BKK',
+          mind: TH26.Mind.createMind(rng, 'REFORMER', leadParty.ideology6),
+          humanThought: `ก้าวขึ้นนำ${leadParty.name}ในช่วงเปลี่ยนผ่านทางการเมือง`
+        };
+        if (TH26.assignNetworkTag) TH26.assignNetworkTag(alt, rng);
+        if (TH26.CIVIL_SERVICE_GRADES) alt.civilGrade = Object.assign({ key: 'POLITICAL' }, TH26.CIVIL_SERVICE_GRADES.POLITICAL);
+        world.npcs.push(alt);
+        world.npcById[alt.id] = alt;
+      }
       if (alt) {
-        if (!pmNpc || !pmNpc.alive || pmNpc.disqualified || pmNpc.retired || pmNpc.partyId !== leadParty.id) leadParty.leaderId = alt.id;
+        const oldInvalidLeader = !pmNpc || !pmNpc.alive || pmNpc.disqualified || pmNpc.retired || pmNpc.partyId !== leadParty.id || isNonParliamentaryRole(world, pmNpc);
+        if (oldInvalidLeader && alt.partyId === leadParty.id) leadParty.leaderId = alt.id;
         pmNpc = alt;
       }
     }
@@ -343,7 +386,7 @@
       const sittingMpIds = new Set(world.constituencies.filter((c) => c.partyId === chosenParty.id).map((c) => c.mpId));
       const eligible = world.npcs
         .filter((n) => n.alive && !n.retired && !n.disqualified && !(n.ministerBanUntilTick && world.tick < n.ministerBanUntilTick) && !usedIds.has(n.id) &&
-          n.partyId === chosenParty.id && (n.id === chosenParty.leaderId || sittingMpIds.has(n.id)))
+          !isNonParliamentaryRole(world, n) && n.partyId === chosenParty.id && (n.id === chosenParty.leaderId || sittingMpIds.has(n.id)))
         .sort((a, b) => {
           const sa = TH26.Mind.deriveFacets(a).competence + (a.id === chosenParty.leaderId ? 25 : 0) + (a.mind ? a.mind.traits.ambition * 0.25 : 0);
           const sb = TH26.Mind.deriveFacets(b).competence + (b.id === chosenParty.leaderId ? 25 : 0) + (b.mind ? b.mind.traits.ambition * 0.25 : 0);
@@ -379,10 +422,10 @@
         }
       }
 
-      // NEW-02 / BUG-07: Never seat dead, retired, disqualified, banned, or duplicate ministers!
-      if (!minister || !minister.alive || minister.retired || minister.disqualified || usedIds.has(minister.id)) {
+      // NEW-02 / BUG-07: Never seat dead, retired, disqualified, banned, non-parliamentary, or duplicate ministers!
+      if (!minister || !minister.alive || minister.retired || minister.disqualified || usedIds.has(minister.id) || isNonParliamentaryRole(world, minister)) {
         const govPartyIds = new Set(govParties.map((p) => p.id));
-        const safeCoalitionMp = world.npcs.find((n) => n.alive && !n.retired && !n.disqualified && !(n.ministerBanUntilTick && world.tick < n.ministerBanUntilTick) && !usedIds.has(n.id) && govPartyIds.has(n.partyId) && (n.roleType === 'MP' || n.roleType === 'LEADER'));
+        const safeCoalitionMp = world.npcs.find((n) => n.alive && !n.retired && !n.disqualified && !(n.ministerBanUntilTick && world.tick < n.ministerBanUntilTick) && !usedIds.has(n.id) && !isNonParliamentaryRole(world, n) && govPartyIds.has(n.partyId) && (n.roleType === 'MP' || n.roleType === 'LEADER'));
         minister = safeCoalitionMp || spawnTechnocrat();
       }
       if (minister) {
@@ -406,6 +449,7 @@
       });
     }
     world.parliament.cabinet = cabinet;
+    if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
     if (TH26.FactionsPromises) TH26.FactionsPromises.syncFactionCabinetQuotas(world);
   }
 
@@ -706,7 +750,7 @@
     if (ef.devHealth) dev.health = TH26.round1(TH26.clamp(dev.health + ef.devHealth, 10, 96));
     if (ef.devClimate) dev.climate = TH26.round1(TH26.clamp(dev.climate + ef.devClimate, 10, 96));
     if (ef.gdpBoost) eco.gdpGrowthPct = TH26.round2(TH26.clamp(eco.gdpGrowthPct + ef.gdpBoost, -5, 7.5));
-    if (ef.debtDelta) eco.publicDebtPct = TH26.round1(TH26.clamp(eco.publicDebtPct + ef.debtDelta, 35, 98));
+    if (ef.debtDelta) TH26.addPublicDebtDelta(world, ef.debtDelta);
     if (ef.hhDebtDelta) eco.householdDebtPct = TH26.round1(TH26.clamp(eco.householdDebtPct + ef.hhDebtDelta, 52, 110));
     if (ef.inflationDelta) eco.inflationPct = TH26.round2(TH26.clamp(eco.inflationPct + ef.inflationDelta, -1.5, 10));
     if (ef.smeHealthBoost) eco.smeHealth = TH26.round1(TH26.clamp(eco.smeHealth + ef.smeHealthBoost, 15, 95));
@@ -1012,6 +1056,7 @@
     seat.mpId = newMp.id;
     seat.mpName = newMp.name;
     recountSeats(world);
+    if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
     TH26.addChronicle(
       world, 'ELECTION',
       `ผลเลือกตั้งซ่อม ${seat.provinceName} เขต ${seat.districtNo}: ${newMp.name} (${bestP.name}) คว้าชัย`,
@@ -1076,8 +1121,8 @@
             recountSeats(world);
             if (clanMinMoved) {
               allocateCabinet(world, rng);
-              if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
             }
+            if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
             world.parliament.floorCrossings.unshift({
               tick: world.tick, dateTh: TH26.tickToDateObj(world.tick).th,
               mpId: clanHead.id, mpName: `บ้านใหญ่ ${clan.headName} (${provSeats.length} เขต)`,
@@ -1148,8 +1193,8 @@
         // NEW-03: Defector minister loses cabinet seat immediately!
         if ((world.parliament.cabinet || []).some((c) => c && c.ministerId === mp.id)) {
           allocateCabinet(world, rng);
-          if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
         }
+        if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
         world.parliament.floorCrossings.unshift({
           tick: world.tick, dateTh: TH26.tickToDateObj(world.tick).th,
           mpId: mp.id, mpName: mp.name, provinceName: seat.provinceName,
@@ -1196,8 +1241,8 @@
         // NEW-03: Minister founding an opposition party loses cabinet seat immediately!
         if ((world.parliament.cabinet || []).some((c) => c && c.ministerId === founder.id)) {
           allocateCabinet(world, rng);
-          if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
         }
+        if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
         TH26.addChronicle(
           world, 'POLITICS',
           `เปิดตัวพรรคการเมืองใหม่! "${newName}" นำโดย ${founder.name}`,
@@ -1262,7 +1307,7 @@
 
     if (winningLead.leaderId === oustedPmId) {
       const alt = world.npcs
-        .filter((n) => n.alive && !n.retired && !n.disqualified && n.partyId === winningLead.id && n.id !== oustedPmId)
+        .filter((n) => n.alive && !n.retired && !n.disqualified && !n.pmTermLimitReached && !(n.ministerBanUntilTick && world.tick < n.ministerBanUntilTick) && !isNonParliamentaryRole(world, n) && n.partyId === winningLead.id && n.id !== oustedPmId)
         .sort((x, y) => TH26.Mind.deriveFacets(y).competence - TH26.Mind.deriveFacets(x).competence)[0];
       if (alt) winningLead.leaderId = alt.id;
     }
@@ -1297,6 +1342,7 @@
   TH26.BILL_CATALOG = BILL_CATALOG;
   TH26.ANNUAL_BUDGET_BILL = ANNUAL_BUDGET_BILL;
   TH26.recountSeats = recountSeats;
+  TH26.isNonParliamentaryRole = isNonParliamentaryRole;
   TH26.allocateCabinet = allocateCabinet;
   TH26.electNewPmInSittingHouse = electNewPmInSittingHouse;
   TH26.stepParliamentWeekly = stepParliamentWeekly;

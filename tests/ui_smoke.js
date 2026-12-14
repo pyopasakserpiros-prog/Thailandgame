@@ -97,10 +97,62 @@ async function run() {
     btn.click();
     const txt = (mainView.textContent || '').trim();
     if (txt.length < 30) tabEmpty.push(tab);
-    if (/undefined|NaN/.test(txt)) tabBadText.push(tab);
+    if (/undefined|NaN|\[object Object\]/.test(txt)) tabBadText.push(tab);
   }
   check('All 15 tabs render non-empty content cleanly', tabEmpty.length === 0, tabEmpty.join(','));
-  check('Zero "undefined" or "NaN" leaked across all 15 tabs', tabBadText.length === 0, tabBadText.join(','));
+  check('Zero "undefined", "NaN", or "[object Object]" leaked across all 15 tabs', tabBadText.length === 0, tabBadText.join(','));
+
+  // R4-10: Exercise all 7 nested sub-tabs, Power-Web BOT Gov node, and Chronicle filters
+  const subTabChecks = [
+    ['parliament', '[data-parl-sub="constitution"]', '[data-parl-sub="overview"]'],
+    ['elections', '[data-elec-sub="factions"]', '[data-elec-sub="overview"]'],
+    ['economy', '[data-econ-sub="sovereign"]', '[data-econ-sub="overview"]'],
+    ['clusters', '[data-cluster-sub="megaprojects"]', '[data-cluster-sub="overview"]'],
+    ['security', '[data-sec-sub="defense"]', '[data-sec-sub="overview"]'],
+    ['security', '[data-sec-sub="space"]', '[data-sec-sub="overview"]'],
+    ['chronicle', '[data-chron-sub="powerweb"]', '[data-chron-sub="feed"]']
+  ];
+  const subBad = [];
+  let botGovPowerWebValid = false;
+  for (const [parentTab, subSel, backSel] of subTabChecks) {
+    const pBtn = document.querySelector(`.nav-btn[data-tab="${parentTab}"]`);
+    if (pBtn) pBtn.click();
+    const sBtn = mainView.querySelector(subSel);
+    if (!sBtn) {
+      subBad.push(`${parentTab}:${subSel}(missing)`);
+      continue;
+    }
+    sBtn.click();
+    const txt = (mainView.textContent || '').trim();
+    if (txt.length < 30 || /undefined|NaN|\[object Object\]/.test(txt)) subBad.push(`${parentTab}:${subSel}(bad)`);
+    if (subSel.includes('powerweb')) {
+      const botNode = Array.from(mainView.querySelectorAll('g[data-npc]')).find((g) => (g.textContent || '').includes('ธปท.'));
+      botGovPowerWebValid = Boolean(botNode && botNode.getAttribute('data-npc'));
+    }
+    const bBtn = mainView.querySelector(backSel);
+    if (bBtn) bBtn.click();
+  }
+  check('All 7 nested sub-tabs reachable & render cleanly (incl. Economy -> Sovereign)', subBad.length === 0, subBad.join(', '));
+  check('Power-Web BOT Governor node links to valid non-empty NPC ID', botGovPowerWebValid);
+
+  // Chronicle filter click tests (R4-02)
+  document.querySelector('.nav-btn[data-tab="chronicle"]').click();
+  const tierBtn = mainView.querySelector('[data-ctier="headline"]');
+  const catBtn = mainView.querySelector('[data-cflt="SECURITY"]');
+  let chronFilterWorks = false;
+  if (tierBtn && catBtn) {
+    tierBtn.click();
+    const tierActive = Boolean(mainView.querySelector('[data-ctier="headline"].active'));
+    const catBtn2 = mainView.querySelector('[data-cflt="SECURITY"]');
+    if (catBtn2) catBtn2.click();
+    const catActive = Boolean(mainView.querySelector('[data-cflt="SECURITY"].active'));
+    chronFilterWorks = tierActive && catActive;
+    const resetTier = mainView.querySelector('[data-ctier="ALL"]');
+    const resetCat = mainView.querySelector('[data-cflt="ALL"]');
+    if (resetTier) resetTier.click();
+    if (resetCat) resetCat.click();
+  }
+  check('Chronicle tier & category filter buttons work cleanly (incl. SECURITY)', chronFilterWorks);
 
   // Test time progression buttons (+30D and +1Y)
   const beforeDate = hdrDate.textContent;
@@ -141,19 +193,25 @@ async function run() {
   const activeNav = document.querySelector('.nav-btn.active');
   check('Clicking NPC link navigates to NPC Brain Inspector tab', Boolean(npcLink && activeNav && activeNav.getAttribute('data-tab') === 'npcs'));
 
-  // Test Edit Hub intervention
+  // Test Edit Hub intervention + Undo
   const editBtn = document.querySelector('.nav-btn[data-tab="edit"]');
   editBtn.click();
   const edBoom = document.getElementById('edBoom');
   if (edBoom) edBoom.click();
-  check('Edit Hub intervention button executes cleanly', Boolean(edBoom));
+  const edUndo = document.getElementById('edUndo');
+  if (edUndo) edUndo.click();
+  check('Edit Hub intervention & Undo buttons execute cleanly', Boolean(edBoom && edUndo));
 
-  // Test New World creation with custom seed
+  // Test New World creation with numeric & alphanumeric seeds (R4-07)
   const inpSeed = document.getElementById('inpSeed');
-  const expectedSeed = String(new window.TH26.SeededRNG('20269999').initialSeed);
   inpSeed.value = '20269999';
   document.getElementById('btnNewWorld').click();
-  check('New World resets cleanly to 1 ม.ค. 2569 with deterministic custom seed', hdrDate.textContent.includes('1 ม.ค. 2569') && inpSeed.value === expectedSeed, `${hdrDate.textContent} / seed=${inpSeed.value}`);
+  const numericOk = hdrDate.textContent.includes('1 ม.ค. 2569') && inpSeed.value === '20269999';
+  const expectedAlpha = String(new window.TH26.SeededRNG('siam2026').initialSeed);
+  inpSeed.value = 'siam2026';
+  document.getElementById('btnNewWorld').click();
+  const alphaOk = hdrDate.textContent.includes('1 ม.ค. 2569') && inpSeed.value === expectedAlpha;
+  check('New World preserves numeric seed (20269999) and hashes alphanumeric seed deterministically', numericOk && alphaOk, `num=${numericOk}, alpha=${inpSeed.value}`);
 
   // Test Save button triggers download without error
   document.getElementById('btnSave').click();

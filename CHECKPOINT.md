@@ -1,30 +1,31 @@
-# THAILAND 2026 — Project Checkpoint (v1.0.0)
+# THAILAND 2026 — Project Checkpoint (v1.0.1)
 
-- **Current Version:** `1.0.0` (Milestone 7 — **กลาโหม-อาวุธ, อวกาศ-ไซเบอร์ & Creative Observer UX** — **All 7 Milestones Complete**)
-- **Built Bundle:** `index.html` (`791.3 KB`, 20 engine modules `01_..20_` + `src/ui.js`)
-- **Verification Status:** **297 / 297 PASS, 0 FAIL** across all 14 `npm run verify` suites + **17 / 17 PASS** on `npm run long-run` (12 seeds × 20Y at `0.079 ms/day`, `avgDebt=69.6%`, `0.000%` SET clamp, `Transparency avg=48.0`, `GovStability avg=67.4`, `pmM151=154 / ousted=6`; 5 seeds × 30Y torture test + `15/15` bit-exact Save/Load `+1,000d`, `maxSave=2.71 MB`).
-- **Hard Locks Verified:** Zero `Math.random()`, zero `NaN`/`Infinity`, exact 77 real Thai provinces (`CMI` Chiang Mai, `TAK` in `FRONTIER_NORTH_WEST`), exact **400 constituency + 100 party-list = 500 MPs**, 200 default Senators, 20 official ministries (`MOIND`), 22 SET corps, 8 citizen groups, 6 global blocs, exact 15 top-level `.nav-btn` tabs (`360px+` mobile).
+- **Current Version:** `1.0.1` (**Wave 1 — Emergency Hotfix, Core Stability, Save/Load & Security Hardening**, addressing all 8 P0s + Crash/Security/Determinism P1s from 4-Round Audit)
+- **Built Bundle:** `index.html` (`826.2 KB` / `846,029 bytes`, 20 engine modules `01_..20_` + `src/ui.js`, locked with strict offline SHA-256 `<meta http-equiv="Content-Security-Policy">`)
+- **Verification Status:** **356 / 356 PASS, 0 FAIL, ESLint 0 errors** across `npm run verify:full` (`10/10` invariants, `312/312` engine regression tests across 14 suites including `tests/v101_wave1_hotfix.js`, `17/17` JSDOM UI smoke tests across all 15 top-level tabs & 7 nested sub-tabs, `17/17` 12-seed × 20Y `long-run` at `0.107 ms/day`, `avgDebt=76.7%`, `0.000%` SET clamp, `Transparency avg=47.8`, `GovStability avg=61.8`, `pmM151=161 / ousted=11`) + `tools/dev_server.js` HTTP 200.
+- **Hard Locks Verified:** Zero `Math.random()`, zero `NaN`/`Infinity`, 100% Day-0 & Y5/Y15/Y30 `exactJson` + `+1,000d` bit-exact Save/Load, exact 77 real Thai provinces (`MSN` Mae Hong Son, `SSK` Si Sa Ket, `TAK` in `FRONTIER_NORTH_WEST`), exact **400 constituency + 100 party-list = 500 MPs**, 200 default Senators, 20 official ministries, 22 SET corps, 8 citizen groups, 6 global blocs, exact 15 top-level `.nav-btn` tabs (`360px+` mobile).
 
-## What Shipped in v1.0.0 (Milestone 7 — Final Release)
-1. **New Engine Module `src/engine/19_defense_procurement_conflict.js`:**
-   - **12 Reconciled Defense Arms Systems (`ARMS_CATALOG`):** Air, Naval, Armor/Land, and Air-Defense procurement (`ARM_SATELLITE_RECON` strictly separated into module `20`), wired to the 6 external global blocs (`TH26.getBlocRelation`) + `world.defense.nonAlignedVendors.RUS`.
-   - **3 Frontier Security Zones (`FRONTIER_ZONES`):** Including `FRONTIER_NORTH_WEST` (`['CMI', 'CRI', 'MHS', 'TAK', 'KRI']`), driven dynamically by defense readiness and `infoWarfareMult` from module `20`.
-   - **Human Core & Watchdog Integrity:** Autonomous `DEFENSE_PROCUREMENT` and `BORDER_CRISIS` decisions via `world.pillars.brass`, watchdog integrity audit flagging, and 14-day `proclaimEmergencyDecree()`.
-2. **New Engine Module `src/engine/20_space_satellite_cyber.js`:**
-   - **Recon Satellite & Spaceport (`TH_SPACEPORT_SOUTH` in `CPN`):** `launchReconSatellite()` (`ARM_SATELLITE_RECON` boosting `infoWarfareMult` `1.05x -> 1.20x`) and `startOrAdvanceSpaceport()` (`PLANNING -> CONSTRUCTION -> OPERATIONAL` across ~30 months, generating commercial space revenue & GDP/FDI uplift).
-   - **Cyber Defense Shield (`CYBER_INCIDENTS` & `CYBER_RESPONSE`):** Organic state/telecom/banking cyber incidents mitigated via Human Core cyber responses.
-   - **PM Hall of Fame & Era Epithets (`world.pmHallOfFame`):** Wired into `04_parliament_cabinet.js` `allocateCabinet()` (`pmNpcId` transitions) to record PM terms with dynamic Thai era epithets (capped safely at 25 entries).
-3. **Engine Integration (`04_parliament_cabinet.js`, `09_world_gen_loop_save.js`) & Observer UI (`src/ui.js`):**
-   - Hooked `TH26.Defense` and `TH26.SpaceCyber` into `createWorld()`, `stepDay()` daily/monthly loops, and `deserializeWorld()` sanitization.
-   - Added Sub-Tabs **`⚔️ จัดซื้ออาวุธ & ชายแดน`** (`data-sec-sub="defense"`) & **`🛰️ อวกาศ & ไซเบอร์`** (`data-sec-sub="space"`) under `🛡️ ความมั่นคง & 4 ภาค`, and Sub-Tab **`🕸️ ผังใยอำนาจ & ทำเนียบนายกฯ`** (`data-chron-sub="powerweb"`) with clickable Power-Web SVG + PM Hall of Fame table under `📜 พงศาวดาร`, preserving exact 15 top-level tabs.
-   - Localized `DEFENSE_PROCUREMENT`, `BORDER_CRISIS`, `SPACE_PROGRAM`, and `CYBER_RESPONSE` to Thai in `DOMAIN_LABELS_TH`.
-4. **Automated QA:** Added `tests/v100_defense_space_full.js` (**22/22 PASS**) and updated SemVer regexes in `v052`/`v060`/`v070` for `1.0.0+`.
+## What Shipped in v1.0.1 (Wave 1 — Emergency Hotfix & Hardening)
+1. **UI Boot, Chronicle Filters, Power-Web, Controls & CSP (`src/ui.js`, `tools/build.js`, `tools/check_invariants.js`, `package.json`, `tests/ui_smoke.js`):**
+   - **`R4-01`:** Removed undeclared `${econSubBar}` boot crash from `renderMapTab` (`src/ui.js:757`), restored `${econSubBar}` in `renderEconomyTab` (`src/ui.js:1078`) making `Economy -> Sovereign` reachable, and wired `ui-smoke` + `lint` directly into `npm run verify`.
+   - **`R4-02`:** Fixed all 14 dead Chronicle tier/category filter buttons via global delegated click handlers, added `SECURITY`/`LAW`/`PROTEST` Thai categories, fixed Power-Web BOT Governor node (`w.pillars.bot.govId`), and guarded empty `data-npc` links.
+   - **`R4-07` & `R4-10`:** Preserved numeric string seeds (`<= 0xffffffff`) in `SeededRNG` & `#inpSeed`, made `stepSafe()` return boolean so errors never overwrite autosave, fixed `5x`/`15x` Play-loop autosave & exact-day `autoPauseHeadline`, added `getWatchList()` & `npc.mind` defensive guards, enforced 20 MB `inpLoadFile` cap + `reader.onerror`, and expanded `tests/ui_smoke.js` to verify all 15 tabs + 7 nested sub-tabs + filters + seeds + Undo.
+   - **`R4-16`:** Added strict offline SHA-256 `<meta http-equiv="Content-Security-Policy">` + `<!--` escaping in `tools/build.js`, verified CSP script hashes in `tools/check_invariants.js`, and added one-time `QuotaExceededError` alert + corrupted autosave cleanup in `src/ui.js`.
+2. **Core Politics, Lifecycle & Determinism (`01_`, `03_`, `04_`, `05_`, `09_`, `13_`):**
+   - **`R1-01`, `R1-06`, `R1-15`:** Fixed non-leader PM retirement Zombie PM bug, removed premature `pmNpcId` overwrite so retiring leader PMs are recorded in `pmHallOfFame`, protected faction leaders in `pruneInactiveNpcs`, and triggered immediate faction leader rotation on retirement.
+   - **`R1-02`:** Fixed `resolveElectionDay()` to replace dead/retired/disqualified constituency MPs even when the same party retains the seat, preserving `networkTag` & `civilGrade`.
+   - **`R1-03`:** Wrapped `SeededRNG.next()` & `createWorld()` `rngState` with `>>> 0` and initialized `world.nextNpcSeq` on Tick 0 for 100% Day-0 `exactJson` & bit-exact Save/Load determinism.
+   - **`R1-07`, `R1-08`, `R1-09`:** Exported `TH26.isNonParliamentaryRole(world, npc)` blocking Speakers, `LOCAL_EXEC` (Pattaya Mayor), `PAO`, `GOVERNOR`, M.151 banned ministers, and 8Y term-limited PMs from PM/Cabinet/M.159 election; ensured immediate `allocateCabinet()` + `syncSpeakersOnly()` transitions.
+3. **Unified Public Debt Pipeline & Anti-Corruption / Frontier Defense Loops (`01_`, `04_`, `06_`, `07_`, `11_`, `13_`, `14_`, `15_`, `16_`, `18_`, `19_`):**
+   - **`R2-01` & `R2-02` (+ `R2-14` cliff):** Introduced `TH26.round4` + `TH26.addPublicDebtDelta(world, deltaPct)` backed by `economy.pendingDebtDelta` and unified `TH26.LIMITS` (`38..95%`), fixing zero-debt megaprojects/arms (`gdpBillionThb` bug + `round1` truncation) and eliminating conflicting `[42, 86]`/`[35, 98]` clamps across `04_`, `06_`, `07_`, `11_`, `13_`, `14_`, `15_`, `19_`.
+   - **`R3-01`:** Fixed `pushAuditTrailCapped` tombstone clog by evicting exposed tombstones first and splicing exposed trails on discovery (preserving `INST-04`).
+   - **`R3-02` (+ `R2-06` `unrest` & `R1-17` `MSN`/`SSK`):** Initialized `world.society.unrest = 18`, enforced 90-day Emergency Decree cooldown (`lastEmergencyDecreeTick`), wired real diplomatic/border/grey-capital drivers + episodic flashpoints so Frontier Skirmishes trigger organically (`3/3` test seeds), and wired `emergencyDecreeDaysLeft` into protests (`07_`), 10Y bond risk (`18_`), and NHRC statements (`14_`).
+4. **Save/Load & Partial Sub-Object Hardening (`09_`, `10_`, `13_`, `14_`, `19_`, `20_`):**
+   - **`R1-04`, `R1-16`, `R3-03`, `R4-09`:** Added 25 MB input guard + Prototype Pollution reviver, `chronicleSeq` validation, `Megaprojects.ensureState`, `society.media` + `watchlist` + `chronicle` guards, deep-merge backfill for partial `{}` `security`/`pillars`/`regulatorsState`, `lastMpcMonth` clamping, and `exactJson`-safe XSS/schema sanitization across all v0.6–v1.0 subtrees (`pmHallOfFame`, `defense`, `spaceCyber`, `sovereign`, `megaprojects`, `constitution.charterName`, `parliament` MOU/pledges, `memories.summaryTh`).
 
-## Complete Milestone History (`v0.5.1` → `v1.0.0`)
-- **v0.5.1** (Milestone 1): Core Hardening & Bug-Fixes (`180/180 PASS`)
-- **v0.5.2** (Milestone 2): Human Core v4.0, Quantitative Macro & Calendar Engine (`204/204 PASS`)
-- **v0.6.0** (Milestone 3): Constitutional Amendment Engine & 77-Province Referendum (`222/222 PASS`)
-- **v0.7.0** (Milestone 4): Intra-Party Factions, Coalition MOU & 1.6x/0.30 Promise Tracker (`239/239 PASS`)
-- **v0.8.0** (Milestone 5): National Megaprojects & Spatial Corridors (`269/269 PASS`)
-- **v0.9.0** (Milestone 6): Sovereign 10Y Bond Yield, Credit Rating & 8 Policy Regimes (`292/292 PASS`)
-- **v1.0.0** (Milestone 7): Defense Procurement, Spaceport, Cyber Shield, Power-Web SVG & PM Hall of Fame (`297/297 PASS + 17/17 long-run`)
+## Unified Audit Fix Roadmap Progress (`v1.0.1` → `v1.1.0`)
+- ✅ **Wave 1 (`v1.0.1`)**: Emergency Hotfix, All 8 P0s, Save/Load & CSP Hardening (`356/356 PASS`, ESLint 0 errors)
+- ⏳ **Wave 2 (`v1.0.2`)**: Politics, Human Core & Institutional Integrity (`R1-05/10/11`, `R3-04..09`)
+- ⏳ **Wave 3 (`v1.0.3`)**: Macro Economy, Sovereign, Megaprojects, Defense & Space/Cyber Loop Wiring (`R1-12..14`, `R2-03..12`, `R3-10..12`, `R4-08/11`)
+- ⏳ **Wave 4 (`v1.0.4`)**: Mobile 360px, Map/Power-Web SVG & Observer UX Overhaul (`R1-17..19`, `R4-03..06/13..15/17`)
+- ⏳ **Wave 5 (`v1.1.0`)**: Realism Balancing, Thai Localization & Final Polish (`R1-20/21`, `R2-13..20`, `R3-13..20`, `R4-12/18..20`)

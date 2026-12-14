@@ -6,11 +6,11 @@
   'use strict';
 
   const TH26 = (root.TH26 = root.TH26 || {});
-  TH26.VERSION = '1.0.0';
+  TH26.VERSION = '1.0.1';
   TH26.LIMITS = {
     SET_MIN: 650,
     SET_MAX: 5200,
-    DEBT_MIN: 40,
+    DEBT_MIN: 38,
     DEBT_MAX: 95,
     FAIR_PRICE_MIN: 10,
     FAIR_PRICE_MAX: 550,
@@ -47,6 +47,25 @@
 
   function round2(v) {
     return Math.round(finiteNum(v, 0) * 100) / 100;
+  }
+
+  function round4(v) {
+    return Math.round(finiteNum(v, 0) * 10000) / 10000;
+  }
+
+  function addPublicDebtDelta(world, deltaPct) {
+    if (!world || !world.economy || !Number.isFinite(deltaPct) || deltaPct === 0) return;
+    const eco = world.economy;
+    const lo = TH26.LIMITS ? TH26.LIMITS.DEBT_MIN : 38;
+    const hi = TH26.LIMITS ? TH26.LIMITS.DEBT_MAX : 95;
+    const acc = finiteNum(eco.pendingDebtDelta, 0) + deltaPct;
+    const step = Math.trunc(acc * 10) / 10;
+    if (step !== 0) {
+      eco.publicDebtPct = round1(clamp(finiteNum(eco.publicDebtPct, 64) + step, lo, hi));
+      eco.pendingDebtDelta = (eco.publicDebtPct === lo || eco.publicDebtPct === hi) ? 0 : round4(acc - step);
+    } else {
+      eco.pendingDebtDelta = round4(acc);
+    }
   }
 
   // Strict XSS / HTML sanitization helpers (used in UI & deserializeWorld)
@@ -109,19 +128,25 @@
       if (typeof seed === 'number' && Number.isFinite(seed)) {
         s = (seed >>> 0) || 20260101;
       } else if (typeof seed === 'string' && seed.length > 0) {
-        let h = 2166136261 >>> 0;
-        for (let i = 0; i < seed.length; i++) {
-          h ^= seed.charCodeAt(i);
-          h = Math.imul(h, 16777619) >>> 0;
+        const trimmed = seed.trim();
+        if (/^\d{1,10}$/.test(trimmed) && Number(trimmed) <= 0xffffffff) {
+          s = (Number(trimmed) >>> 0) || 20260101;
+        } else if (trimmed.length > 0) {
+          let h = 2166136261 >>> 0;
+          for (let i = 0; i < trimmed.length; i++) {
+            h ^= trimmed.charCodeAt(i);
+            h = Math.imul(h, 16777619) >>> 0;
+          }
+          s = h || 20260101;
         }
-        s = h || 20260101;
       }
       this.state = s >>> 0;
       this.initialSeed = this.state;
     }
 
     next() {
-      let t = (this.state += 0x6d2b79f5);
+      this.state = (this.state + 0x6d2b79f5) >>> 0;
+      let t = this.state;
       t = Math.imul(t ^ (t >>> 15), t | 1);
       t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
@@ -354,6 +379,8 @@
   TH26.finiteNum = finiteNum;
   TH26.round1 = round1;
   TH26.round2 = round2;
+  TH26.round4 = round4;
+  TH26.addPublicDebtDelta = addPublicDebtDelta;
   TH26.escapeHtml = escapeHtml;
   TH26.safeColor = safeColor;
   TH26.safeId = safeId;

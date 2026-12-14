@@ -27,8 +27,8 @@
 
   // Reconciled Frontier Zones by exact province ID (explicitly includes TAK even though region === 'NORTH')
   const FRONTIER_ZONES = [
-    { id: 'FRONTIER_NORTH_WEST', name: 'แนวชายแดนตะวันตก-เหนือ (เมียนมา)', provIds: ['CMI', 'CRI', 'MHS', 'TAK', 'KRI'], baseTension: 44 },
-    { id: 'BORDER_EAST', name: 'แนวชายแดนบูรพา (กัมพูชา-ลาว)', provIds: ['SKW', 'TRT', 'SRI', 'UBN', 'NKI'], baseTension: 34 },
+    { id: 'FRONTIER_NORTH_WEST', name: 'แนวชายแดนตะวันตก-เหนือ (เมียนมา)', provIds: ['CMI', 'CRI', 'MSN', 'TAK', 'KRI'], baseTension: 44 },
+    { id: 'BORDER_EAST', name: 'แนวชายแดนบูรพา (กัมพูชา-ลาว)', provIds: ['SKW', 'TRT', 'SSK', 'UBN', 'NKI'], baseTension: 34 },
     { id: 'DEEP_SOUTH_MARITIME', name: 'ชายแดนใต้และน่านน้ำอันดามัน-อ่าวไทย', provIds: ['PTN', 'YLA', 'NWT', 'SKA', 'RNG'], baseTension: 52 }
   ];
 
@@ -43,6 +43,7 @@
         procurementLog: [],
         frontiers: FRONTIER_ZONES.map((z) => ({ id: z.id, name: z.name, provIds: z.provIds.slice(), tension: z.baseTension })),
         emergencyDecreeDaysLeft: 0,
+        lastEmergencyDecreeTick: -999,
         lastProcureTick: -999,
         lastSkirmishTick: -999
       };
@@ -52,11 +53,27 @@
     if (!df.nonAlignedVendors || typeof df.nonAlignedVendors !== 'object') df.nonAlignedVendors = { RUS: 62 };
     if (typeof df.nonAlignedVendors.RUS !== 'number' || !Number.isFinite(df.nonAlignedVendors.RUS)) df.nonAlignedVendors.RUS = 62;
     if (!Array.isArray(df.arsenal)) df.arsenal = [];
+    else if (df.arsenal.some((x) => typeof x !== 'string')) df.arsenal = df.arsenal.filter((x) => typeof x === 'string');
     if (!Array.isArray(df.procurementLog)) df.procurementLog = [];
+    else if (df.procurementLog.some((x) => !x || typeof x !== 'object')) df.procurementLog = df.procurementLog.filter((x) => x && typeof x === 'object');
     if (!Array.isArray(df.frontiers) || df.frontiers.length !== 3) {
       df.frontiers = FRONTIER_ZONES.map((z) => ({ id: z.id, name: z.name, provIds: z.provIds.slice(), tension: z.baseTension }));
+    } else {
+      for (let i = 0; i < 3; i++) {
+        const z = FRONTIER_ZONES[i];
+        const fr = df.frontiers[i];
+        if (!fr || typeof fr !== 'object') {
+          df.frontiers[i] = { id: z.id, name: z.name, provIds: z.provIds.slice(), tension: z.baseTension };
+        } else {
+          if (typeof fr.id !== 'string' || !fr.id) fr.id = z.id;
+          if (typeof fr.name !== 'string' || !fr.name) fr.name = z.name;
+          if (!Array.isArray(fr.provIds)) fr.provIds = z.provIds.slice();
+          if (typeof fr.tension !== 'number' || !Number.isFinite(fr.tension)) fr.tension = z.baseTension;
+        }
+      }
     }
     if (typeof df.emergencyDecreeDaysLeft !== 'number' || !Number.isFinite(df.emergencyDecreeDaysLeft)) df.emergencyDecreeDaysLeft = 0;
+    if (typeof df.lastEmergencyDecreeTick !== 'number' || !Number.isFinite(df.lastEmergencyDecreeTick)) df.lastEmergencyDecreeTick = -999;
     if (typeof df.lastProcureTick !== 'number' || !Number.isFinite(df.lastProcureTick)) df.lastProcureTick = -999;
     if (typeof df.lastSkirmishTick !== 'number' || !Number.isFinite(df.lastSkirmishTick)) df.lastSkirmishTick = -999;
     return df;
@@ -100,10 +117,10 @@
       if (b) b.relation = TH26.round1(TH26.clamp(b.relation + 3.2, 10, 96));
     }
 
-    // Gentle fiscal bump
+    // Gentle fiscal bump via unified debt accumulator (R2-01)
     if (world.economy) {
-      const gdpB = Math.max(15000, world.economy.gdpBillionThb || 18500);
-      world.economy.publicDebtPct = TH26.round1(TH26.clamp(world.economy.publicDebtPct + (arm.costB * 0.25 / gdpB) * 100, 38, 92));
+      const gdpB = Math.max(12000, (world.economy.gdpTrillionThb || 18.5) * 1000);
+      TH26.addPublicDebtDelta(world, (arm.costB * 0.25 / gdpB) * 100);
     }
 
     // Watchdog commission check if decider has low effective integrity
@@ -137,14 +154,22 @@
   function proclaimEmergencyDecree(world, rng, reasonTh) {
     const df = ensureDefenseState(world);
     if (df.emergencyDecreeDaysLeft > 0) return false;
+    if ((world.tick - df.lastEmergencyDecreeTick) < 90) return false;
     const pm = world.parliament && world.parliament.pmNpcId ? world.npcById[world.parliament.pmNpcId] : null;
     df.emergencyDecreeDaysLeft = 14;
+    df.lastEmergencyDecreeTick = world.tick;
 
     if (world.society) {
-      world.society.unrest = TH26.round1(TH26.clamp(world.society.unrest - 8.5, 0, 100));
+      const baseUnrest = TH26.finiteNum(world.society.unrest, 18);
+      world.society.unrest = TH26.round1(TH26.clamp(baseUnrest - 8.5, 0, 100));
+      const youth = Array.isArray(world.society.groups) && world.society.groups.find((g) => g && g.id === 'youth');
+      if (youth) youth.approval = TH26.round1(TH26.clamp(youth.approval - 3.0, 10, 95));
     }
     if (world.economy) {
       world.economy.setIndex = TH26.round1(TH26.clamp(world.economy.setIndex * 0.992, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
+    }
+    if (world.sovereign && typeof world.sovereign.bondYield10YPct === 'number') {
+      world.sovereign.bondYield10YPct = TH26.round2(TH26.clamp(world.sovereign.bondYield10YPct + 0.10, 1.10, 8.20));
     }
     TH26.addChronicle(
       world, 'SECURITY',
@@ -166,23 +191,45 @@
     // Natural readiness drift
     df.readiness = TH26.round1(TH26.clamp(df.readiness * 0.994 + 58 * 0.006, 30, 98));
 
-    // Update 3 Frontier tensions using infoWarfareMult from 20_space_satellite_cyber.js!
+    // Update 3 Frontier tensions with cross-system drivers + episodic flashpoints (R3-02)
     const infoMult = (TH26.SpaceCyber && TH26.SpaceCyber.getInfoWarfareMult) ? TH26.SpaceCyber.getInfoWarfareMult(world) : 1.0;
+    const aseanRel = getVendorRelation(world, 'ASEAN');
+    const chnRel = getVendorRelation(world, 'CHN');
+    const dipPressure = Math.max(0, 68 - aseanRel) * 0.45 + Math.max(0, 62 - chnRel) * 0.15;
+    const greyBoost = world.security ? Math.max(0, TH26.finiteNum(world.security.greyCapitalIndex, 45) - 45) * 0.22 : 0;
+    const stabSpill = (world.parliament && world.parliament.govStability < 45) ? (45 - world.parliament.govStability) * 0.15 : 0;
+    const areaMap = { FRONTIER_NORTH_WEST: 'ARMY3', BORDER_EAST: 'ARMY2', DEEP_SOUTH_MARITIME: 'ARMY4' };
+    const areas = (world.security && Array.isArray(world.security.armyAreas)) ? world.security.armyAreas : [];
     for (let i = 0; i < df.frontiers.length; i++) {
       const fr = df.frontiers[i];
+      if (!fr) continue;
       const base = FRONTIER_ZONES[i] ? FRONTIER_ZONES[i].baseTension : 35;
-      const damp = (df.readiness - 60) * 0.14 + (infoMult - 1.0) * 18;
-      fr.tension = TH26.round1(TH26.clamp(fr.tension * 0.82 + (base - damp) * 0.18 + rng.float(-3.5, 4.2), 10, 95));
+      const area = areas.find((a) => a && a.id === areaMap[fr.id]);
+      const areaBoost = area ? Math.max(0, TH26.finiteNum(area.borderAlert, 30) - 30) * 0.25 : 0;
+      const damp = TH26.clamp((df.readiness - 62) * 0.08 + (infoMult - 1.0) * 10, -4, 8);
+      const targetT = TH26.clamp(base + dipPressure + greyBoost + areaBoost + stabSpill - damp, 18, 88);
+      const spikeMag = rng.float(11, 20);
+      const flashSpike = rng.chance(aseanRel < 58 ? 0.11 : 0.07) ? spikeMag : 0;
+      fr.tension = TH26.round1(TH26.clamp(fr.tension * 0.80 + targetT * 0.20 + rng.float(-4.5, 5.2) + flashSpike, 10, 95));
 
-      if (fr.tension >= 72 && (world.tick - df.lastSkirmishTick) >= 180 && rng.chance(0.35)) {
+      if (fr.tension >= 68 && (world.tick - df.lastSkirmishTick) >= 180 && rng.chance(0.45)) {
         df.lastSkirmishTick = world.tick;
         const nsc = world.pillars && world.pillars.brass ? world.npcById[world.pillars.brass.nscId] : null;
         const dec = TH26.Mind.evaluateOptions(world, nsc, 'BORDER_CRISIS', [
-          { id: 'INTEL_SURGE', label: 'ใช้ดาวเทียม/ข่าวกรองและกำลังพลตรึงพื้นที่จำกัดวง', baseScore: 54, values: { order: 1.0 }, risk: 15 },
-          { id: 'ESCALATE', label: 'ยกระดับตอบโต้เข้มข้นและเสนอประกาศ พ.ร.ก. ฉุกเฉิน 14 วัน', baseScore: 36, values: { glory: 0.7 }, drives: { power: 0.9 }, risk: 38 }
+          { id: 'INTEL_SURGE', label: 'ใช้ดาวเทียม/ข่าวกรองและกำลังพลตรึงพื้นที่จำกัดวง', baseScore: 50, values: { order: 1.0 }, risk: 16 },
+          { id: 'ESCALATE', label: 'ยกระดับตอบโต้เข้มข้นและเสนอประกาศ พ.ร.ก. ฉุกเฉิน 14 วัน', baseScore: 38 + Math.max(0, fr.tension - 68) * 0.9, values: { glory: 0.7, order: 0.6 }, drives: { power: 0.9 }, boldness: 0.8, harsh: 0.7, risk: 30 }
         ], rng);
         if (dec.chosen.id === 'ESCALATE') {
-          proclaimEmergencyDecree(world, rng, fr.name);
+          const decreed = proclaimEmergencyDecree(world, rng, fr.name);
+          fr.tension = TH26.round1(Math.max(35, fr.tension - (decreed ? 15 : 8)));
+          if (!decreed) {
+            TH26.addChronicle(
+              world, 'SECURITY',
+              `ยกระดับคุมเข้มชายแดน "${fr.name}"`,
+              `${nsc ? nsc.name : 'สมช.'} เสริมกำลังตอบโต้เหตุตึงเครียด (${dec.reasonTh})`,
+              nsc ? nsc.id : null, 'major', `ความตึงเครียดลดเหลือ ${fr.tension}%`
+            );
+          }
         } else {
           fr.tension = TH26.round1(Math.max(30, fr.tension - 12 * infoMult));
           TH26.addChronicle(

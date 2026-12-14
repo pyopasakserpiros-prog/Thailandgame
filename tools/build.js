@@ -3,15 +3,23 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const ROOT = path.resolve(__dirname, '..');
 const ENGINE_DIR = path.join(ROOT, 'src', 'engine');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-const APP_VER = String(pkg.version || '0.5.1');
+const APP_VER = String(pkg.version || '1.0.1');
 const engineFiles = fs.readdirSync(ENGINE_DIR).filter((f) => f.endsWith('.js')).sort();
 
 function escapeInlineScript(code) {
-  return code.replace(/<\/script/gi, '<\\/script');
+  return code
+    .replace(/\r\n/g, '\n')
+    .replace(/<\/script/gi, '<\\/script')
+    .replace(/<!--/g, '<\\!--');
+}
+
+function sha256Source(text) {
+  return "'sha256-" + crypto.createHash('sha256').update(text, 'utf8').digest('base64') + "'";
 }
 
 const engineBundle = escapeInlineScript(
@@ -20,12 +28,26 @@ const engineBundle = escapeInlineScript(
     .join('\n\n')
 );
 const uiCode = escapeInlineScript(fs.readFileSync(path.join(ROOT, 'src', 'ui.js'), 'utf8'));
+const engineScriptBody = `\n${engineBundle}\n`;
+const uiScriptBody = `\n${uiCode}\n`;
+const cspContent = [
+  "default-src 'none'",
+  `script-src ${sha256Source(engineScriptBody)} ${sha256Source(uiScriptBody)}`,
+  "style-src 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'none'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'"
+].join('; ');
 
 const html = `<!DOCTYPE html>
 <html lang="th">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="${cspContent}" />
 <title>THAILAND 2026 — Living Nation Sandbox (v${APP_VER})</title>
 <style>
   /* Warm Dark Gold/Amber Observer Theme (Inspired by Sonnet + TH26 Deep Sandbox) */
@@ -161,12 +183,8 @@ const html = `<!DOCTYPE html>
 
   <main id="mainView"></main>
 
-<script>
-${engineBundle}
-</script>
-<script>
-${uiCode}
-</script>
+<script>${engineScriptBody}</script>
+<script>${uiScriptBody}</script>
 </body>
 </html>
 `;
