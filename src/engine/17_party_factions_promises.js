@@ -343,7 +343,7 @@
       }
       if (pr.clan && gradeAPartyPower[pr.clan.partyId]) alignScore += gradeAPartyPower[pr.clan.partyId] * 1.5;
 
-      const porkB = TH26.round1(alignScore > 0 ? Math.min(48, 3.5 + alignScore * 2.1 + (rng ? rng.float(0, 3) : 1)) : 1.2);
+      const porkB = TH26.round1(alignScore > 0 ? Math.min(8.0, 1.2 + alignScore * 0.45 + (rng ? rng.float(0, 0.8) : 0.3)) : 0.5);
       pr.porkBudgetB = porkB;
       totalPorkB += porkB;
 
@@ -354,6 +354,12 @@
       } else {
         pr.approval = TH26.round1(TH26.clamp((pr.approval || 50) - 0.7, 8, 95));
       }
+    }
+
+    if (world.tick > 0 && TH26.addPublicDebtDelta && world.economy) {
+      const gdpB = Math.max(12000, (world.economy.gdpTrillionThb || 18.5) * 1000);
+      const fiscalImpactPct = TH26.clamp((totalPorkB / gdpB) * 100 * 0.22, 0.05, 0.42);
+      TH26.addPublicDebtDelta(world, TH26.round4(fiscalImpactPct));
     }
 
     world.parliament.lastPorkSummary = {

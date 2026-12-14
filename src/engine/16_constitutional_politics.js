@@ -675,6 +675,15 @@
           world.npcs[i].roleTitle = 'อดีตสมาชิกวุฒิสภา (ยุบสภาสูงตาม รธน.)';
         }
       }
+      if (world.pillars && world.pillars.speakers && world.pillars.speakers.senateSpeakerId) {
+        const senSpk = world.npcById[world.pillars.speakers.senateSpeakerId];
+        if (senSpk && !senSpk.retired) {
+          senSpk.retired = true;
+          senSpk.roleTitle = 'อดีตประธานวุฒิสภา (ยุบสภาสูงตาม รธน.)';
+        }
+        world.pillars.speakers.senateSpeakerId = null;
+        world.pillars.speakers.senateSpeakerName = '';
+      }
     } else if (pat.id === 'CA_DEBT_BRAKE') {
       world.economy.setIndex = TH26.round1(TH26.clamp(world.economy.setIndex * 1.018, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
       if (world.sovereign && typeof world.sovereign.bondYield10YPct === 'number') {

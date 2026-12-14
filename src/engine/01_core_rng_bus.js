@@ -6,7 +6,7 @@
   'use strict';
 
   const TH26 = (root.TH26 = root.TH26 || {});
-  TH26.VERSION = '1.0.3';
+  TH26.VERSION = '1.0.4';
   TH26.LIMITS = {
     SET_MIN: 650,
     SET_MAX: 5200,
@@ -195,8 +195,17 @@
       this._handlers = Object.create(null);
     }
     on(topic, fn) {
+      if (typeof fn !== 'function') return;
       if (!this._handlers[topic]) this._handlers[topic] = [];
-      this._handlers[topic].push(fn);
+      if (!this._handlers[topic].includes(fn)) {
+        this._handlers[topic].push(fn);
+      }
+    }
+    off(topic, fn) {
+      const list = this._handlers[topic];
+      if (!list || !list.length) return;
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
     }
     emit(topic, world, payload, rng) {
       const list = this._handlers[topic];

@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-u4l6ox1gII9Hr3Jl8n5ipuEA+7CBphxPjCsZR8ke/T8=' 'sha256-eAbyxulqZk3Ay5SV4FCxjURUNSoA/UHRJc6xH4hmzBA='; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
-<title>THAILAND 2026 — Living Nation Sandbox (v1.0.3)</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-gYvhK6NU0xzbegtGHUb/3/yZ1401Ub50zFde3PI88oI=' 'sha256-LoT5cZAvI6kbqYOe+RienXOp9tmUpt//DEJmY5yN4WU='; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+<title>THAILAND 2026 — Living Nation Sandbox (v1.0.4)</title>
 <style>
   /* Warm Dark Gold/Amber Observer Theme (Inspired by Sonnet + TH26 Deep Sandbox) */
   :root {
@@ -24,38 +24,30 @@
   .time-bar { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
   .btn, .btn-sm, .nav-btn, .btn-act { border:1px solid var(--border); background:var(--card); color:var(--text); border-radius:7px; cursor:pointer; font-size:12px; padding:5px 9px; transition:background .15s, border-color .15s; }
   .btn:hover, .btn-sm:hover, .nav-btn:hover, .btn-act:hover { background:var(--card2); border-color:#574832; }
+  .btn:disabled, .btn-sm:disabled, .btn-act:disabled { opacity:0.45; cursor:not-allowed; pointer-events:none; }
   .btn-play { background:linear-gradient(135deg,#d97706,#f59e0b); border-color:#fbbf24; color:#110d07; font-weight:800; }
   .btn.active, .btn-sm.active, .nav-btn.active { background:var(--gold); border-color:var(--gold-hi); color:#110d07; font-weight:800; }
+  .watch-star { min-width:32px; min-height:32px; padding:2px 6px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .arms-row-btn { flex-shrink:0; }
   .hdr-stats { display:flex; flex-wrap:wrap; gap:10px; font-size:12px; color:var(--muted); margin-top:6px; max-width:1480px; margin-left:auto; margin-right:auto; }
   .nav-bar { display:flex; flex-wrap:wrap; gap:5px; padding:8px 10px; background:#120f0a; border-bottom:1px solid var(--border); max-width:1480px; margin:0 auto; }
   main { max-width:1480px; margin:0 auto; padding:10px; }
-  .card { background:var(--panel); border:1px solid var(--border); border-radius:11px; padding:12px; }
-  .grid-map { display:grid; grid-template-columns:minmax(310px, 560px) 1fr; gap:12px; align-items:start; }
-  .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-  @media (max-width: 900px) { .grid-map, .grid-2 { grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:11px; padding:12px; min-width:0; max-width:100%; }
+  .grid-map { display:grid; grid-template-columns:minmax(0, 560px) minmax(0, 1fr); gap:12px; align-items:start; }
+  .grid-2 { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:12px; }
+  @media (max-width: 900px) { .grid-map, .grid-2, .soc-layout, .news-grid { grid-template-columns:1fr; } }
   .npc-filter-row { display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
   .npc-filter-row #inpNpcSearch { flex:1 1 140px; min-width:0; }
   .npc-filter-row #selNpcRole { flex:1 1 120px; min-width:0; max-width:100%; }
-  @media (max-width: 600px) {
-    body { overflow-x:hidden; }
-    main { padding:8px; }
-    .card { padding:10px; }
-    .nav-bar { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; padding:6px 8px; }
-    .nav-bar::-webkit-scrollbar { display:none; }
-    .nav-btn { flex:0 0 auto; white-space:nowrap; }
-    .npc-filter-row { width:100%; }
-    .bar-row { grid-template-columns:118px 1fr 40px; gap:6px; font-size:11px; }
-    .hdr-stats { gap:6px; font-size:11px; }
-  }
   .toolbar { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px; }
   .kpi-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; margin-bottom:10px; }
   .kpi-4grid { display:grid; grid-template-columns:repeat(2, 1fr); gap:8px; margin-bottom:10px; }
   @media (min-width: 900px) { .kpi-4grid { grid-template-columns:repeat(4, 1fr); } }
-  .kpi { background:var(--card); border:1px solid var(--border); border-radius:9px; padding:9px 10px; }
+  .kpi { background:var(--card); border:1px solid var(--border); border-radius:9px; padding:9px 10px; min-width:0; }
   .kpi-l { font-size:11px; color:var(--muted); }
   .kpi-v { font-size:15px; font-weight:800; margin-top:2px; color:var(--text); }
-  .subbox { background:var(--card); border:1px solid var(--border); border-radius:9px; padding:9px 11px; margin-bottom:8px; }
-  .alert-box { background:rgba(239,68,68,0.14); border:1px solid #ef4444; border-radius:9px; padding:10px; margin-bottom:10px; }
+  .subbox { background:var(--card); border:1px solid var(--border); border-radius:9px; padding:9px 11px; margin-bottom:8px; min-width:0; }
+  .alert-box { background:rgba(239,68,68,0.14); border:1px solid #ef4444; border-radius:9px; padding:10px; margin-bottom:10px; min-width:0; }
   .table-wrap { overflow-x:auto; max-height:430px; overflow-y:auto; }
   table { width:100%; border-collapse:collapse; font-size:12px; }
   th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--border); }
@@ -86,6 +78,46 @@
   .prov-node:hover { opacity:0.85; }
   .cause-tag { font-size:11px; color:#fcd34d; margin-top:3px; opacity:0.9; }
   h2, h3, h4 { margin:0 0 8px 0; color:var(--text); }
+
+  /* Living Thai Social Media & Newsroom Windows (v1.0.4) */
+  .soc-layout { display:grid; grid-template-columns:minmax(0, 300px) minmax(0, 1fr); gap:12px; align-items:start; }
+  .trend-item { background:var(--card); border:1px solid var(--border); border-radius:9px; padding:8px 10px; margin-bottom:7px; cursor:pointer; transition:border-color .15s, background .15s; }
+  .trend-item:hover, .trend-item.active { border-color:var(--gold); background:var(--card2); }
+  .trend-top { display:flex; justify-content:space-between; align-items:center; gap:6px; }
+  .trend-tag { font-weight:800; color:var(--gold-hi); font-size:13px; }
+  .social-card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:11px; margin-bottom:9px; }
+  .social-head { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px; }
+  .social-page { display:flex; align-items:center; gap:8px; min-width:0; }
+  .social-avatar { width:34px; height:34px; border-radius:50%; background:var(--card2); border:1px solid var(--border); display:flex; align-items:center; justify-content:center; font-size:16px; flex-shrink:0; }
+  .social-voices { background:#110e09; border-left:2px solid var(--gold); border-radius:0 7px 7px 0; padding:6px 9px; margin:7px 0; font-size:11.5px; color:#e5dccb; }
+  .social-stats { display:flex; flex-wrap:wrap; gap:10px; font-size:11px; color:var(--muted); margin-top:6px; align-items:center; }
+  .hashtag { display:inline-block; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.35); color:#7dd3fc; border-radius:999px; padding:1px 8px; font-size:11px; cursor:pointer; margin-right:4px; margin-top:3px; }
+  .hashtag:hover { border-color:var(--gold); color:var(--gold-hi); }
+  .source-strip { background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.25); border-radius:7px; padding:5px 8px; font-size:11px; color:#bae6fd; margin-top:6px; }
+  .impact-strip { background:rgba(52,211,153,0.08); border:1px solid rgba(52,211,153,0.28); border-radius:7px; padding:5px 8px; font-size:11px; color:#a7f3d0; margin-top:4px; }
+  .news-ticker { background:linear-gradient(90deg, rgba(239,68,68,0.20), rgba(245,158,11,0.12)); border:1px solid rgba(239,68,68,0.55); border-radius:9px; padding:7px 11px; margin-bottom:10px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; }
+  .news-hero { background:linear-gradient(135deg, #241b10, #19130b); border:1px solid var(--gold); border-radius:11px; padding:12px; margin-bottom:10px; }
+  .news-grid { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:10px; }
+  .news-card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:10px; display:flex; flex-direction:column; justify-content:space-between; }
+  .news-meta { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; font-size:11px; margin-bottom:5px; }
+  .verify-ok { background:rgba(16,185,129,0.16); border-color:#10b981; color:#6ee7b7; }
+  .verify-warn { background:rgba(245,158,11,0.18); border-color:#f59e0b; color:#fde68a; }
+  .verify-fake { background:rgba(239,68,68,0.18); border-color:#ef4444; color:#fca5a5; }
+
+  @media (max-width: 600px) {
+    body { overflow-x:hidden; }
+    header { position:static; padding:6px 8px; }
+    .hdr-top { gap:6px; }
+    .hdr-stats { gap:6px; font-size:11px; margin-top:4px; }
+    main { padding:8px; }
+    .card { padding:10px; }
+    .btn, .btn-sm, .nav-btn { min-height:36px; padding:6px 10px; }
+    .nav-bar { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; padding:6px 20px 6px 8px; mask-image:linear-gradient(to right,#000 90%,transparent 100%); -webkit-mask-image:linear-gradient(to right,#000 90%,transparent 100%); }
+    .nav-bar::-webkit-scrollbar { display:none; }
+    .nav-btn { flex:0 0 auto; white-space:nowrap; }
+    .npc-filter-row { width:100%; }
+    .bar-row { grid-template-columns:116px 1fr 44px; gap:6px; font-size:11px; }
+  }
 </style>
 </head>
 <body>
@@ -94,7 +126,7 @@
       <div class="brand">
         <span class="logo">TH26</span>
         <span>THAILAND 2026</span>
-        <span class="badge" id="hdrVer">v1.0.3</span>
+        <span class="badge" id="hdrVer">v1.0.4</span>
         <span class="badge" id="hdrDate">1 ม.ค. 2569</span>
       </div>
       <div class="time-bar">
@@ -149,7 +181,7 @@
   'use strict';
 
   const TH26 = (root.TH26 = root.TH26 || {});
-  TH26.VERSION = '1.0.3';
+  TH26.VERSION = '1.0.4';
   TH26.LIMITS = {
     SET_MIN: 650,
     SET_MAX: 5200,
@@ -338,8 +370,17 @@
       this._handlers = Object.create(null);
     }
     on(topic, fn) {
+      if (typeof fn !== 'function') return;
       if (!this._handlers[topic]) this._handlers[topic] = [];
-      this._handlers[topic].push(fn);
+      if (!this._handlers[topic].includes(fn)) {
+        this._handlers[topic].push(fn);
+      }
+    }
+    off(topic, fn) {
+      const list = this._handlers[topic];
+      if (!list || !list.length) return;
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
     }
     emit(topic, world, payload, rng) {
       const list = this._handlers[topic];
@@ -1478,9 +1519,15 @@
       const pil = world.pillars;
       if (pil.speakers) {
         if (pil.speakers.senateSpeakerId === npc.id) {
-          const rep = spawnReplacement('NPC_SENSPK', 54, 65, 'SPEAKER');
-          pil.speakers.senateSpeakerId = rep.id;
-          pil.speakers.senateSpeakerName = rep.name;
+          const senateAlive = !world.constitution || world.constitution.senateSeats !== 0;
+          if (senateAlive) {
+            const rep = spawnReplacement('NPC_SENSPK', 54, 65, 'SPEAKER');
+            pil.speakers.senateSpeakerId = rep.id;
+            pil.speakers.senateSpeakerName = rep.name;
+          } else {
+            pil.speakers.senateSpeakerId = null;
+            pil.speakers.senateSpeakerName = '';
+          }
           replaced = true;
         }
         if (pil.speakers.houseSpeakerId === npc.id || pil.speakers.oppLeaderId === npc.id) {
@@ -2706,15 +2753,22 @@
           ], rng);
 
           if (dec.chosen.id === 'MOVE_CLAN') {
+            const pmNpcIdNow = world.parliament.pmNpcId;
+            const movableSeats = provSeats.filter((s) => s.mpId !== oldParty.leaderId && s.mpId !== pmNpcIdNow);
+            if (!movableSeats.length) return;
             clan.partyId = leadGovParty.id;
             clan.loyalty = 65;
             if (sampleProv.paoPartyId === oldParty.id) sampleProv.paoPartyId = leadGovParty.id;
             leadGovParty.fundsM = Math.max(0, leadGovParty.fundsM - dealM);
             let clanMinMoved = false;
             const curCabIds = new Set((world.parliament.cabinet || []).map((c) => c.ministerId));
-            for (let s = 0; s < provSeats.length; s++) {
-              provSeats[s].partyId = leadGovParty.id;
-              const mp = world.npcById[provSeats[s].mpId];
+            if (clanHead.id !== oldParty.leaderId && clanHead.id !== pmNpcIdNow) {
+              clanHead.partyId = leadGovParty.id;
+              if (curCabIds.has(clanHead.id)) clanMinMoved = true;
+            }
+            for (let s = 0; s < movableSeats.length; s++) {
+              movableSeats[s].partyId = leadGovParty.id;
+              const mp = world.npcById[movableSeats[s].mpId];
               if (mp) {
                 mp.partyId = leadGovParty.id;
                 TH26.Mind.injectAffect(mp, { integrityScar: 4 });
@@ -2728,14 +2782,14 @@
             if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
             world.parliament.floorCrossings.unshift({
               tick: world.tick, dateTh: TH26.tickToDateObj(world.tick).th,
-              mpId: clanHead.id, mpName: `บ้านใหญ่ ${clan.headName} (${provSeats.length} เขต)`,
+              mpId: clanHead.id, mpName: `บ้านใหญ่ ${clan.headName} (${movableSeats.length} เขต)`,
               provinceName: sampleProv.name, districtNo: 'ยกจังหวัด',
               fromParty: oldParty.name, toParty: leadGovParty.name
             });
             if (world.parliament.floorCrossings.length > 25) world.parliament.floorCrossings.length = 25;
             TH26.addChronicle(
               world, 'POLITICS',
-              `ดีลช็อกการเมือง! บ้านใหญ่${sampleProv.name} (${clan.headName}) ขน สส. ${provSeats.length} เขตซบ${leadGovParty.name}`,
+              `ดีลช็อกการเมือง! บ้านใหญ่${sampleProv.name} (${clan.headName}) ขน สส. ${movableSeats.length} เขตซบ${leadGovParty.name}`,
               `${clan.headName} ตัดสินใจย้ายขั้วยกจังหวัดจาก${oldParty.name} (${dec.reasonTh}) เสียงรัฐบาลขยับเป็น ${world.parliament.govSeats} เสียง`,
               clanHead.id, 'headline',
               `อิทธิพลบ้านใหญ่ ${clan.power}/100 และข้อเสนอทุนพื้นที่ ${dealM} ล้านบาท`
@@ -3240,7 +3294,7 @@
       const br = world.pillars.brass;
       if (br) { protectedIds.add(br.cdfId); protectedIds.add(br.navyId); protectedIds.add(br.airId); protectedIds.add(br.nscId); }
       const sp = world.pillars.speakers;
-      if (sp) { if (sp.houseSpeakerId) protectedIds.add(sp.houseSpeakerId); protectedIds.add(sp.senateSpeakerId); if (sp.oppLeaderId) protectedIds.add(sp.oppLeaderId); }
+      if (sp) { if (sp.houseSpeakerId) protectedIds.add(sp.houseSpeakerId); if (sp.senateSpeakerId) protectedIds.add(sp.senateSpeakerId); if (sp.oppLeaderId) protectedIds.add(sp.oppLeaderId); }
       for (let i = 0; i < (world.pillars.bureaucrats || []).length; i++) protectedIds.add(world.pillars.bureaucrats[i].npcId);
       // v0.5.2 + R3-07 + R2-04: Protect & prune sidelined inspectors under statutory civil retirement age in inspectorPool
       if (Array.isArray(world.pillars.inspectorPool)) {
@@ -3282,8 +3336,11 @@
     world.npcById = Object.create(null);
     for (let i = 0; i < kept.length; i++) world.npcById[kept[i].id] = kept[i];
 
-    // Scrub dangling relations and memory targetIds pointing to pruned NPCs (0% dangling!)
+    // Scrub dangling relations, memory targetIds, and appointerNpcId pointing to pruned NPCs (0% dangling!)
     for (let i = 0; i < kept.length; i++) {
+      if (kept[i].appointment && kept[i].appointment.appointerNpcId && !world.npcById[kept[i].appointment.appointerNpcId]) {
+        kept[i].appointment.appointerNpcId = null;
+      }
       const m = kept[i].mind;
       if (!m) continue;
       if (Array.isArray(m.relations) && m.relations.length) {
@@ -3667,6 +3724,38 @@
     const conLoc = world.constitution || {};
     const govMode = conLoc.electedGovernorMode || 'NONE';
     const tier1Set = (TH26.ConstitutionalPolitics && TH26.ConstitutionalPolitics.TIER1_GOVERNOR_PROVINCES) || new Set();
+    const usedNames = new Set(world.npcs.map((n) => n.name));
+    const activeLeaderIds = new Set(activeParties.map((p) => p.leaderId));
+    const cabIds = new Set((world.parliament.cabinet || []).map((c) => c && c.ministerId).filter(Boolean));
+    const spawnLocalWinner = (oldNpc, prefix, roleType, roleTitle, retiredPrefix, ageMin, ageMax, provId, winnerParty, appointerBy, processTh) => {
+      if (oldNpc && oldNpc.alive && !oldNpc.retired && oldNpc.id !== world.parliament.pmNpcId && !activeLeaderIds.has(oldNpc.id) && !cabIds.has(oldNpc.id)) {
+        oldNpc.retired = true;
+        oldNpc.roleTitle = retiredPrefix;
+      }
+      const nm = TH26.genThaiName(rng, null, usedNames);
+      const rep = {
+        id: TH26.nextNpcId ? TH26.nextNpcId(world, prefix) : (prefix + '_' + world.tick + '_' + provId),
+        name: nm.name,
+        gender: nm.gender,
+        age: rng.int(ageMin, ageMax),
+        alive: true,
+        roleType,
+        roleTitle,
+        partyId: winnerParty.id,
+        provinceId: provId,
+        mind: TH26.Mind.createMind(rng, rng.pick(['BAAN_YAI', 'POPULIST', 'TECHNOCRAT', 'REFORMER', 'TYCOON']), winnerParty.ideology6),
+        humanThought: `ได้รับเลือกตั้งเข้าดำรงตำแหน่ง${roleTitle}`
+      };
+      if (TH26.CIVIL_SERVICE_GRADES) rep.civilGrade = Object.assign({ key: 'POLITICAL' }, TH26.CIVIL_SERVICE_GRADES.POLITICAL);
+      if (TH26.assignNetworkTag) TH26.assignNetworkTag(rep, rng);
+      rep.appointment = TH26.makeAppMeta
+        ? TH26.makeAppMeta(appointerBy, processTh, 4, world.tick, null, 'เลือกตั้งโดยตรง')
+        : { method: 'ELECTED', appointedBy: appointerBy, termYears: 4, termEndTick: world.tick + 1460 };
+      world.npcs.push(rep);
+      world.npcById[rep.id] = rep;
+      return rep;
+    };
+
     let changed = 0;
     let electedGovCount = 0;
     let needCabRealloc = false;
@@ -3688,18 +3777,41 @@
       }
       if (winnerP.id !== curPartyId) {
         if (pr.isSpecial) {
-          const gov = world.npcById[pr.governorId];
-          if (gov) gov.partyId = winnerP.id;
+          const oldGov = world.npcById[pr.governorId];
+          const rep = spawnLocalWinner(
+            oldGov, 'NPC_BKKGOV', 'GOVERNOR',
+            'ผู้ว่าราชการกรุงเทพมหานคร (เลือกตั้ง)', 'อดีตผู้ว่าราชการกรุงเทพมหานคร',
+            44, 58, pr.id, winnerP,
+            'ประชาชนชาวกรุงเทพมหานครเลือกตั้งโดยตรง', 'ผู้บริหารท้องถิ่นรูปแบบพิเศษ (ไม่มีซี วาระ 4 ปี)'
+          );
+          pr.governorId = rep.id;
+          pr.governorName = rep.name;
+          if (pr.clan && oldGov && pr.clan.headNpcId === oldGov.id) {
+            pr.clan.headNpcId = rep.id;
+            pr.clan.headName = rep.name;
+            pr.clan.partyId = winnerP.id;
+          }
         } else {
+          const oldPao = world.npcById[pr.paoId];
+          const rep = spawnLocalWinner(
+            oldPao, 'NPC_PAO_EL', 'PAO',
+            `นายก อบจ.${pr.name}`, `อดีตนายก อบจ.${pr.name}`,
+            39, 60, pr.id, winnerP,
+            `ประชาชนจังหวัด${pr.name}เลือกตั้งโดยตรง`, 'ผู้บริหารองค์กรปกครองส่วนท้องถิ่น (ไม่มีซี วาระ 4 ปี)'
+          );
+          pr.paoId = rep.id;
+          pr.paoName = rep.name;
           pr.paoPartyId = winnerP.id;
-          const pao = world.npcById[pr.paoId];
-          if (pao && pao.id !== world.parliament.pmNpcId) pao.partyId = winnerP.id;
-          if (pr.clan && pr.clan.partyId !== winnerP.id && rng.chance(0.35)) {
+          if (pr.clan && oldPao && pr.clan.headNpcId === oldPao.id) {
+            pr.clan.headNpcId = rep.id;
+            pr.clan.headName = rep.name;
+            pr.clan.partyId = winnerP.id;
+          } else if (pr.clan && pr.clan.partyId !== winnerP.id && rng.chance(0.35)) {
             pr.clan.partyId = winnerP.id;
             const head = world.npcById[pr.clan.headNpcId];
-            if (head) {
+            if (head && head.id !== world.parliament.pmNpcId && !activeLeaderIds.has(head.id)) {
               head.partyId = winnerP.id;
-              if ((world.parliament.cabinet || []).some((c) => c && c.ministerId === head.id)) {
+              if (cabIds.has(head.id)) {
                 needCabRealloc = true;
               }
             }
@@ -3707,11 +3819,19 @@
         }
         changed++;
       }
-      // R1-12: Apply direct governor election to ALL eligible provinces (not only where PAO party flipped!)
+      // R1-12 & R1-19: Apply direct governor election to ALL eligible provinces (replace incumbent when civil-service or party flipped!)
       if (hasElectedGov) {
         const gov = world.npcById[pr.governorId];
-        if (gov) {
-          gov.partyId = winnerP.id;
+        if (!gov || !gov.partyId || gov.partyId !== winnerP.id) {
+          const repGov = spawnLocalWinner(
+            gov, 'NPC_ELGOV', 'GOVERNOR',
+            `ผู้ว่าราชการจังหวัด${pr.name} (เลือกตั้งโดยตรง)`, `อดีตผู้ว่าราชการจังหวัด${pr.name}`,
+            42, 58, pr.id, winnerP,
+            `ประชาชนจังหวัด${pr.name}เลือกตั้งโดยตรง`, 'ผู้ว่าราชการจังหวัดที่มาจากการเลือกตั้งโดยตรงตามรัฐธรรมนูญ (วาระ 4 ปี)'
+          );
+          pr.governorId = repGov.id;
+          pr.governorName = repGov.name;
+        } else {
           gov.roleTitle = `ผู้ว่าราชการจังหวัด${pr.name} (เลือกตั้งโดยตรง)`;
           if (TH26.CIVIL_SERVICE_GRADES) {
             gov.civilGrade = Object.assign({ key: 'POLITICAL' }, TH26.CIVIL_SERVICE_GRADES.POLITICAL);
@@ -3719,8 +3839,8 @@
           gov.appointment = TH26.makeAppMeta
             ? TH26.makeAppMeta(`ประชาชนจังหวัด${pr.name}เลือกตั้งโดยตรง`, 'ผู้ว่าราชการจังหวัดที่มาจากการเลือกตั้งโดยตรงตามรัฐธรรมนูญ (วาระ 4 ปี)', 4, world.tick, null, 'เลือกตั้งโดยตรง')
             : { method: 'ELECTED', appointedBy: `ประชาชนจังหวัด${pr.name}เลือกตั้งโดยตรง`, termYears: 4, termEndTick: world.tick + 1460 };
-          electedGovCount++;
         }
+        electedGovCount++;
       }
     }
     if (needCabRealloc && TH26.allocateCabinet) TH26.allocateCabinet(world, rng);
@@ -3735,7 +3855,6 @@
       if (oldMayor && (oldMayor.age >= 64 || rng.chance(0.45))) {
         oldMayor.retired = true;
         oldMayor.roleTitle = 'อดีตนายกเมืองพัทยา';
-        const usedNames = new Set(world.npcs.map((n) => n.name));
         const nm = TH26.genThaiName(rng, null, usedNames);
         const newMayor = {
           id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_PATTAYA') : ('NPC_PATTAYA_' + world.tick),
@@ -3993,8 +4112,8 @@
     const effectiveAging = Math.max(15, rawAgingStrain - (sovEff.agingRelief || 0));
     const agingDrag = Math.max(0, effectiveAging - 42) * 0.024;
     const cycleWave = Math.sin((world.tick / 365) * 0.85 + (world.seed % 7)) * 1.15;
-    if (!eco.recessionMonthsLeft && rng.chance(0.011)) {
-      eco.recessionMonthsLeft = rng.int(4, 9);
+    if (!eco.recessionMonthsLeft && rng.chance(0.014)) {
+      eco.recessionMonthsLeft = rng.int(5, 9);
       TH26.addChronicle(
         world, 'ECONOMY',
         `สัญญาณเศรษฐกิจชะลอตัว/ถดถอย! กำลังซื้อและคำสั่งซื้อส่งออกหดตัวพร้อมกัน`,
@@ -4002,7 +4121,7 @@
         null, 'headline', 'วัฏจักรเศรษฐกิจโลกและหนี้ครัวเรือนสะสม'
       );
     }
-    const recessionHit = (eco.recessionMonthsLeft && eco.recessionMonthsLeft > 0) ? (eco.recessionMonthsLeft--, -2.6) : 0;
+    const recessionHit = (eco.recessionMonthsLeft && eco.recessionMonthsLeft > 0) ? (eco.recessionMonthsLeft--, -3.2) : 0;
     const globalPulse = ((ext.globalGrowthPct !== undefined ? ext.globalGrowthPct : 2.7) - 2.7) * 0.24;
     const megaGdpBoost = (world.megaprojects && typeof world.megaprojects.structuralGdpBoost === 'number') ? world.megaprojects.structuralGdpBoost : 0;
     const gdpBNow = Math.max(12000, (eco.gdpTrillionThb || 18.5) * 1000);
@@ -4144,7 +4263,8 @@
       const disasterDrag = (pr.floodSeverity * 0.04) + (pr.droughtSeverity * 0.03) + (pr.pm25 > 65 ? 0.4 : 0);
       const hubObj = tourHubsMap && tourHubsMap[pr.id];
       const tourTilt = hubObj ? ((TH26.finiteNum(hubObj.idx, 100) - 100) * 0.00010) : 0;
-      const localBonus = (eecSet.has(pr.id) ? eecTilt : 0) + (!pr.isSpecial ? localExtra * 0.00008 : 0) + tourTilt;
+      const porkTilt = pr.porkBudgetB ? TH26.clamp((pr.porkBudgetB - 2.0) * 0.00015, -0.0003, 0.0012) : 0;
+      const localBonus = (eecSet.has(pr.id) ? eecTilt : 0) + (!pr.isSpecial ? localExtra * 0.00008 : 0) + tourTilt + porkTilt;
       const spaceGppAdd = (spProvId && pr.id === spProvId) ? (spaceRevB / 12) * 0.25 : 0;
       let nextGpp = Math.max(5, pr.gppB * (1 + (eco.gdpGrowthPct - disasterDrag * 0.45) / 1200 + localBonus) + spaceGppAdd);
       if (pr.baseGppShare > 0) {
@@ -4665,6 +4785,9 @@
 
     // 4. Update 8 Citizen Groups & Organic Protests with PM Human-Core Response
     stepCitizenGroupsAndProtests(world, rng);
+
+    // 5. Wave 4 Living Thai Social Media, Trending #Hashtags, National Sports & Multi-Category Newsroom
+    MediaEngine.stepWeekly(world, rng);
   }
 
   function stepCitizenGroupsAndProtests(world, rng) {
@@ -4847,8 +4970,1028 @@
     }
   }
 
+  // ============================================================================
+  // LIVING THAI SOCIAL MEDIA, TRENDING #HASHTAGS, NATIONAL SPORTS & NEWSROOM
+  // Every report is computed from live simulation metrics AND applies real effects!
+  // ============================================================================
+  const SOCIAL_PAGES = [
+    { id: 'JUBTA', name: 'เพจจับตาทำเนียบ', handle: '@JubTaThamniab', avatar: '🏛️', badge: 'เกาะติดการเมือง', category: 'POLITICS', verified: true },
+    { id: 'SALARY_SME', name: 'เพจมนุษย์เงินเดือน & SME 2026', handle: '@SalarySME26', avatar: '💼', badge: 'ปากท้อง & SME', category: 'ECONOMY', verified: true },
+    { id: 'SIAN_HOON', name: 'เพจเซียนหุ้นกระดานทอง', handle: '@SianHoonSET', avatar: '📈', badge: 'ตลาดทุน SET', category: 'ECONOMY', verified: true },
+    { id: 'WEATHER_77', name: 'เพจฝุ่น-ฝน-ไฟ 77 จังหวัด', handle: '@ThaiWeather77', avatar: '🌤️', badge: 'ภูมิภาค & ภัยพิบัติ', category: 'SOCIETY', verified: true },
+    { id: 'CHAE_KADEE', name: 'เพจแฉทุนเทา & คดีดัง', handle: '@ChaeKadee26', avatar: '🕵️', badge: 'ขุดคุ้ย & เช็กชัวร์', category: 'FACTCHECK', verified: true },
+    { id: 'CHEER_THAI', name: 'เพจเชียร์ไทยสปอร์ตคลับ', handle: '@CheerThaiSport', avatar: '⚽', badge: 'กีฬา & Soft Power', category: 'SPORTS', verified: true },
+    { id: 'TREND_PULSE', name: 'เพจกระแสโซเชียลไทย', handle: '@ThaiTrendPulse', avatar: '🔥', badge: 'ไวรัล & โซเชียล', category: 'SOCIETY', verified: true }
+  ];
+  const PAGE_BY_ID = Object.create(null);
+  SOCIAL_PAGES.forEach((p) => { PAGE_BY_ID[p.id] = p; });
+
+  const NEWS_CATEGORIES = [
+    { id: 'ALL', label: '📰 หน้าแรก (ทั้งหมด)' },
+    { id: 'POLITICS', label: '🏛️ การเมือง' },
+    { id: 'ECONOMY', label: '📈 เศรษฐกิจ & หุ้น' },
+    { id: 'SPORTS', label: '⚽ กีฬา & Soft Power' },
+    { id: 'SOCIETY', label: '🌤️ สังคม & ภัยพิบัติ' },
+    { id: 'WORLD_SEC', label: '🌍 ต่างประเทศ & ความมั่นคง' },
+    { id: 'FACTCHECK', label: '🛡️ เช็กชัวร์ / Fact Check' }
+  ];
+
+  const NEWS_OUTLETS = [
+    { id: 'SIAM_NEWS', name: 'สยามนิวส์ออนไลน์', category: 'POLITICS', categoryTh: 'การเมือง' },
+    { id: 'PRACHA_ECON', name: 'ประชาเศรษฐกิจเดลี่', category: 'ECONOMY', categoryTh: 'เศรษฐกิจ & หุ้น' },
+    { id: 'THAI_SPORT', name: 'ไทยสปอร์ตทูเดย์', category: 'SPORTS', categoryTh: 'กีฬา & Soft Power' },
+    { id: 'REGION_77', name: 'ภูมิภาคไทมส์ 77', category: 'SOCIETY', categoryTh: 'สังคม & ภัยพิบัติ' },
+    { id: 'SEC_WORLD', name: 'ความมั่นคง & โลกรีพอร์ต', category: 'WORLD_SEC', categoryTh: 'ต่างประเทศ & ความมั่นคง' },
+    { id: 'VERIFY_26', name: 'ศูนย์เช็กชัวร์ไทย (Verify 26)', category: 'FACTCHECK', categoryTh: 'เช็กชัวร์' }
+  ];
+  const OUTLET_BY_ID = Object.create(null);
+  NEWS_OUTLETS.forEach((o) => { OUTLET_BY_ID[o.id] = o; });
+
+  const SPORTS_TOURNAMENTS = [
+    { id: 'FOOTBALL', tag: '#ช้างศึกทีมชาติ', event: 'ฟุตบอลชิงแชมป์อาเซียน/คัดเอเชีย', winTitle: 'ช้างศึกเฉือนเดือดคู่แข่งสุดมันส์ คว้าชัยสะใจแฟนบอลทั้งประเทศ', drawTitle: 'ช้างศึกเจ๊าเดือดท้ายเกม แบ่งแต้มสุดระทึกต่อหน้าแฟนบอล', lossTitle: 'ช้างศึกฟอร์มรูดพ่ายท้ายเกม ทัวร์ลงแท็กติกโค้ชยับ' },
+    { id: 'VOLLEYBALL', tag: '#วอลเลย์บอลหญิงไทย', event: 'ลูกยางสาวไทยศึกเนชันส์ลีก', winTitle: 'นักตบสาวไทยพลิกล็อกโค่นทีมเต็ง 3-2 เซต เฮลั่นทั้งโซเชียล!', drawTitle: 'นักตบสาวไทยสู้สุดใจ 5 เซตเต็ม เกือบพลิกเชือดทีมแกร่งโลก', lossTitle: 'ลูกยางสาวไทยต้านไม่ไหวพ่าย 1-3 เซต ชาวเน็ตเสียงแตกแนะเร่งฟื้นฟอร์ม' },
+    { id: 'BADMINTON', tag: '#แบดมินตันไทย', event: 'ขนไก่ทีมชาติศึกเวิลด์ทัวร์ซูเปอร์ซีรีส์', winTitle: 'ขนไก่ไทยเชือดมือวางผงาดคว้าแชมป์เวิลด์ทัวร์สำเร็จ!', drawTitle: 'ขนไก่ไทยจอดป้ายรอบรองฯ หลังดวลแรลลี่มาราธอน 3 เกมสุดสูสี', lossTitle: 'ขนไก่ไทยฟอร์มสะดุดตกรอบแรก พลาดแต้มสะสมอันดับโลก' },
+    { id: 'MUAYTHAI', tag: '#มวยไทยSoftPower', event: 'ศึกมวยไทยชิงแชมป์โลก & เทศกาล Soft Power', winTitle: 'ทัพนักชกมวยไทยผงาดเวทีโลก ดันกระแส Soft Power ไทยพุ่งทะยาน!', drawTitle: 'ศึกมวยไทยนานาชาติคึกคัก เสมอกันสุดสูสีเรียกเสียงปรบมือลั่นเวที', lossTitle: 'นักชกไทยพ่ายคะแนนเฉียดฉิว แฟนมวยจี้ปรับเกณฑ์ให้คะแนน' },
+    { id: 'ESPORTS', tag: '#อีสปอร์ตไทย', event: 'เอเชียนอีสปอร์ตแชมเปียนชิพ', winTitle: 'ทีมชาติอีสปอร์ตไทยเชือดคู่ปรับคว้าเหรียญทอง คนรุ่นใหม่แชร์ว่อนเน็ต!', drawTitle: 'ทัพอีสปอร์ตไทยคว้าอันดับ 3 ท่ามกลางเสียงเชียร์เจน Z', lossTitle: 'ทีมชาติอีสปอร์ตไทยพ่ายรอบชิงหวุดหวิด ดับฝันแชมป์สมัยใหม่' },
+    { id: 'MULTISPORT', tag: '#ซีเกมส์เอเชียนเกมส์', event: 'มหกรรมกีฬาภูมิภาคและเอเชีย', winTitle: 'ทัพนักกีฬาไทยกวาดเหรียญทองทะลุเป้า ปลุกความหวังภาคท่องเที่ยว & กีฬา!', drawTitle: 'นักกีฬาไทยประคองอันดับเหรียญรางวัลตามเป้ากลางตาราง', lossTitle: 'ผลงานทัพกีฬาไทยต่ำกว่าเป้า กกท. เร่งทบทวนงบวิทยาศาสตร์การกีฬา' }
+  ];
+
+  function ensureMediaStreams(world) {
+    if (!world) return null;
+    if (!world.society) world.society = { overallApproval: 54, unrest: 18, groups: [], activeProtests: [], media: {} };
+    if (!world.society.media || typeof world.society.media !== 'object') {
+      world.society.media = { mainstreamBias: 0, investigativeStrength: 65, socialViralTemp: 48, fakeNewsHeat: 25, mediaTrust: 62 };
+    }
+    const m = world.society.media;
+    if (!Array.isArray(m.trends)) m.trends = [];
+    if (!Array.isArray(m.socialFeed)) m.socialFeed = [];
+    if (!Array.isArray(m.newsroom)) m.newsroom = [];
+    if (!Array.isArray(m.sportsLog)) m.sportsLog = [];
+    if (typeof m.lastSportsTick !== 'number' || !Number.isFinite(m.lastSportsTick)) m.lastSportsTick = -40;
+    if (typeof m.lastMediaChronicleId !== 'string') m.lastMediaChronicleId = '';
+    if (typeof m.mediaSeq !== 'number' || !Number.isFinite(m.mediaSeq)) m.mediaSeq = 1;
+    return m;
+  }
+
+  function nudgeCitizenGroup(world, groupId, delta) {
+    const groups = world.society && Array.isArray(world.society.groups) ? world.society.groups : [];
+    const g = groups.find((x) => x && x.id === groupId);
+    if (g) g.approval = TH26.round1(TH26.clamp(TH26.finiteNum(g.approval, 52) + delta, 10, 95));
+  }
+
+  function getGroupApproval(world, groupId, fb = 52) {
+    const groups = world.society && Array.isArray(world.society.groups) ? world.society.groups : [];
+    const g = groups.find((x) => x && x.id === groupId);
+    return g ? TH26.finiteNum(g.approval, fb) : fb;
+  }
+
+  function buildNetizenVoices(world, category, tone, rng) {
+    const pick = (arr) => (rng ? rng.pick(arr) : arr[0]);
+    const smeApp = getGroupApproval(world, 'sme', 52);
+    const youthApp = getGroupApproval(world, 'youth', 52);
+    const middleApp = getGroupApproval(world, 'middle', 52);
+    const laborApp = getGroupApproval(world, 'labor', 52);
+
+    if (category === 'SPORTS') {
+      if (tone === 'POS') {
+        return [
+          pick(['แฟนกีฬาเจน Z: "เอาปากกามาวงเลยจังหวะนี้! ฟอร์มโหดมาก เชียร์ไทยสู้สุดใจ"', 'ชาวเน็ตสายเชียร์: "น้ำตาจะไหล เฮลั่นบ้านเลยวันนี้ Soft Power ของแทร่!"']),
+          pick(['พ่อค้าตลาดนัด: "คืนนี้ร้านคึกคักแน่นอน บอลชนะคนออกมาฉลองกันเต็มซอย"'])
+        ];
+      }
+      return [
+        pick(['ชาวเน็ตเสียงแตก: "นักกีฬาสู้เต็มที่แล้ว แต่อยากให้สมาคมฯ ทบทวนแผนระยะยาวด้วย"', 'แฟนคลับกีฬา: "เสียดายมาก นัดหน้าเอาใหม่ ยังเกาะติดเชียร์เหมือนเดิม"'])
+      ];
+    }
+    if (category === 'ECONOMY') {
+      if (tone === 'POS' || (smeApp >= 56 && middleApp >= 55)) {
+        return [
+          pick(['มนุษย์เงินเดือน: "พอได้หายใจหายคอบ้างครับ ลุ้นให้ดัชนีหุ้นกับกำลังซื้อฟื้นยาวๆ"', 'ผู้ประกอบการ SME: "ออเดอร์เริ่มขยับแล้ว หวังว่าต้นทุนพลังงานจะทรงตัวแบบนี้"'])
+        ];
+      }
+      return [
+        pick([
+          laborApp < 48 ? 'แรงงานโรงงาน: "ค่าครองชีพกับค่าน้ำค่าไฟขยับเร็วกว่าเงินเดือนอีก เหนื่อยใจเลย"' : 'เจ้าของร้าน SME: "ยอดขายยังตึงมือ แบกต้นทุนค่าไฟกับดอกเบี้ยไม่ค่อยไหวแล้ว"',
+          'นักลงทุนรายย่อย: "นั่งเฝ้ากระดาน SET มือสั่น รอดูมาตรการพยุงความเชื่อมั่นจากคลัง-ธปท."'
+        ])
+      ];
+    }
+    if (category === 'SOCIETY') {
+      return [
+        pick(['คนในพื้นที่: "ออกนอกบ้านต้องสวมหน้ากากและเช็กเรดาร์ฝนทุกเช้า วอนส่วนกลางเร่งแก้เชิงโครงสร้าง"', 'ชาวเน็ตสายเกาะติด: "แชร์ว่อนทั้งจังหวัด ฝากหน่วยงานท้องถิ่นลงพื้นที่ด่วนเลย"'])
+      ];
+    }
+    if (category === 'FACTCHECK') {
+      return [
+        pick(['ทีมอาสาเช็กชัวร์: "อย่าเพิ่งแชร์ต่อนะครับ เช็กตัวเลขต้นทางจากหน่วยงานรัฐและงบจริงก่อน"', 'ชาวเน็ตสายวิเคราะห์: "ช่วงนี้ IO ปั่นหนักจริง ขอบคุณที่เอาหลักฐานมาเทียบให้ดูชัดๆ"'])
+      ];
+    }
+    if (youthApp < 46 || tone === 'NEG') {
+      return [
+        pick(['คนรุ่นใหม่บน X: "ชาวเน็ตเสียงแตกยับ จับตาดูโหวตในสภารอบนี้ อย่าให้มีดีลลับ!"', 'เสียงจากฐานเสียง: "เกาะติดไม่กะพริบตา ทัวร์ลงหนักขนาดนี้รัฐบาลจะชี้แจงยังไง?"'])
+      ];
+    }
+    return [
+      pick(['ชาวโซเชียล: "รอดูผลงานเป็นรูปธรรมมากกว่าคำแถลงครับ วัดกันที่ปากท้องและตัวเลขจริง"', 'ผู้สังเกตการณ์: "สถานการณ์การเมืองยังต้องจับตาใกล้ชิด เปลี่ยนขั้วได้ทุกเมื่อ"'])
+    ];
+  }
+
+  function pushSocialPost(world, post, rng) {
+    const med = ensureMediaStreams(world);
+    const viral = TH26.finiteNum(med.socialViralTemp, 48);
+    const mult = 0.7 + viral / 55;
+    const baseLikes = rng ? rng.float(2.4, 18.5) : 6.2;
+    const likesK = TH26.round1(baseLikes * mult * (post.heatBoost || 1.0));
+    const repostsK = TH26.round1(likesK * (post.tone === 'NEG' ? 0.58 : 0.42));
+    const commentsK = TH26.round1(likesK * (post.tone === 'NEG' ? 0.36 : 0.22));
+    const page = PAGE_BY_ID[post.pageId] || SOCIAL_PAGES[0];
+    const id = 'SOC_' + world.tick + '_' + (med.mediaSeq++);
+
+    const entry = {
+      id,
+      tick: world.tick,
+      dateTh: TH26.tickToDateObj(world.tick).th,
+      pageId: page.id,
+      pageName: page.name,
+      handle: page.handle,
+      avatar: page.avatar,
+      badge: post.badge || page.badge,
+      verified: post.verified !== undefined ? Boolean(post.verified) : page.verified,
+      category: post.category || page.category,
+      tone: post.tone || 'NEU',
+      headline: post.headline,
+      body: post.body,
+      hashtags: Array.isArray(post.hashtags) ? post.hashtags.slice(0, 3) : [],
+      netizenVoices: Array.isArray(post.netizenVoices) ? post.netizenVoices : buildNetizenVoices(world, post.category || page.category, post.tone || 'NEU', rng),
+      likesK,
+      repostsK,
+      commentsK,
+      sourceTh: post.sourceTh,
+      impactTh: post.impactTh,
+      npcId: post.npcId || null,
+      provId: post.provId || null
+    };
+    med.socialFeed.unshift(entry);
+    if (med.socialFeed.length > 24) med.socialFeed.length = 24;
+    return entry;
+  }
+
+  function pushNewsArticle(world, art) {
+    const med = ensureMediaStreams(world);
+    const outlet = OUTLET_BY_ID[art.outletId] || NEWS_OUTLETS[0];
+    const cat = art.category || outlet.category;
+    const catMeta = NEWS_CATEGORIES.find((c) => c.id === cat) || NEWS_CATEGORIES[1];
+    const id = 'NWS_' + world.tick + '_' + (med.mediaSeq++);
+    const baseCred = TH26.finiteNum(med.mediaTrust, 62) * 0.6 + TH26.finiteNum(med.investigativeStrength, 65) * 0.4 - Math.max(0, TH26.finiteNum(med.fakeNewsHeat, 25) - 45) * 0.35;
+    const credibilityPct = Math.round(TH26.clamp(art.credibilityPct != null ? art.credibilityPct : baseCred, 18, 96));
+
+    const entry = {
+      id,
+      tick: world.tick,
+      dateTh: TH26.tickToDateObj(world.tick).th,
+      outletId: outlet.id,
+      outletName: outlet.name,
+      category: cat,
+      categoryTh: catMeta.label.replace(/^[^\s]+\s/, ''),
+      isBreaking: Boolean(art.isBreaking),
+      headline: art.headline,
+      lead: art.lead,
+      sourceMetricTh: art.sourceMetricTh,
+      impactTh: art.impactTh,
+      credibilityPct,
+      factStatus: art.factStatus || 'VERIFIED',
+      npcId: art.npcId || null,
+      provId: art.provId || null
+    };
+    med.newsroom.unshift(entry);
+    if (med.newsroom.length > 30) med.newsroom.length = 30;
+    return entry;
+  }
+
+  function computeLiveTrends(world, rng, applyFeedback) {
+    const med = ensureMediaStreams(world);
+    const eco = world.economy || {};
+    const ext = world.external || {};
+    const cl = world.clusters || {};
+    const cli = world.climate || {};
+    const parl = world.parliament || {};
+    const con = world.constitution || {};
+    const viral = TH26.finiteNum(med.socialViralTemp, 48);
+    const beYear = String(TH26.tickToDateObj(world.tick).year + 543).slice(-2);
+
+    const candidates = [];
+    if (parl.activeNoConfidence) {
+      const ev = TH26.finiteNum(parl.activeNoConfidence.evidenceScore, 55);
+      candidates.push({
+        tag: '#ซักฟอกรัฐบาล',
+        category: 'POLITICS',
+        sentiment: 'NEG',
+        heatScore: Math.round(TH26.clamp(76 + ev * 0.2, 50, 99)),
+        sourceTh: `คำนวณจากญัตติ ม.151 (${parl.activeNoConfidence.targetName}) หลักฐาน ${Math.round(ev)}/100`,
+        impactTh: 'กดดันเสถียรภาพรัฐบาล -0.5 จุด • คะแนนนิยมเยาวชน/ชนชั้นกลาง -0.5%'
+      });
+    }
+    if (world.election && world.election.active) {
+      candidates.push({
+        tag: `#เลือกตั้ง${beYear}`,
+        category: 'POLITICS',
+        sentiment: 'NEU',
+        heatScore: Math.round(TH26.clamp(82 + (45 - (world.election.daysLeft || 0)) * 0.35, 60, 99)),
+        sourceTh: `เหลืออีก ${world.election.daysLeft || 0} วันก่อนเข้าคูหาเลือกตั้ง สส. 500 เขต+บัญชี`,
+        impactTh: 'ปลุกการมีส่วนร่วมทางการเมือง • แรงเหวี่ยงโพลรายวันขยับแรงขึ้น'
+      });
+    }
+    if (world.society && Array.isArray(world.society.activeProtests) && world.society.activeProtests.length > 0) {
+      const topP = world.society.activeProtests[0];
+      candidates.push({
+        tag: `#ม็อบ${String(topP.groupName || 'ประชาชน').split('และ')[0].slice(0, 14)}`,
+        category: 'SOCIETY',
+        sentiment: 'NEG',
+        heatScore: Math.round(TH26.clamp(65 + TH26.finiteNum(topP.intensity, 40) * 0.32, 45, 98)),
+        sourceTh: `การชุมนุมที่ จ.${topP.provinceName} ความร้อนแรง ${topP.intensity}/100 (${topP.daysActive} วัน)`,
+        impactTh: 'ฉุดเสถียรภาพรัฐบาล -0.5 จุด • เพิ่มกระแสไวรัลโซเชียล +1.5 จุด'
+      });
+    }
+    if (world.corruption && Array.isArray(world.corruption.activeCases) && world.corruption.activeCases.length > 0) {
+      const topC = world.corruption.activeCases[0];
+      candidates.push({
+        tag: `#ตรวจสอบ${topC.agencyId || 'NACC'}`,
+        category: 'FACTCHECK',
+        sentiment: 'NEG',
+        heatScore: Math.round(TH26.clamp(58 + world.corruption.activeCases.length * 8 + TH26.finiteNum(topC.evidenceStrength, 55) * 0.2, 45, 97)),
+        sourceTh: `${world.corruption.activeCases.length} คดีทุจริตค้างสอบ (วงเงินสูงสุด ${topC.amountM} ล. • หลักฐาน ${topC.evidenceStrength}/100)`,
+        impactTh: 'กดดันพรรคที่ถูกพาดพิง • กระตุ้นความสนใจภาคตรวจสอบ (+ความโปร่งใสเมื่อสื่อเกาะติด)'
+      });
+    }
+    if (con && con.activeAmendment) {
+      candidates.push({
+        tag: con.activeAmendment.stage === 'REFERENDUM' ? '#ประชามติ77จังหวัด' : '#แก้รัฐธรรมนูญ',
+        category: 'POLITICS',
+        sentiment: 'NEU',
+        heatScore: Math.round(TH26.clamp(56 + TH26.finiteNum(con.activeAmendment.publicHeat, 50) * 0.36, 40, 96)),
+        sourceTh: `ร่าง "${con.activeAmendment.shortTitle}" (${con.activeAmendment.stageLabelTh})`,
+        impactTh: 'เร่งความตื่นตัวเชิงโครงสร้าง 77 จังหวัดก่อนลงมติ/ประชามติ'
+      });
+    }
+    const ftRate = TH26.finiteNum(cl.ftRateBaht, 4.18);
+    if (ftRate >= 4.28 || ftRate <= 3.92) {
+      const high = ftRate >= 4.28;
+      candidates.push({
+        tag: high ? '#ค่าไฟแพง' : '#ลดค่าไฟFt',
+        category: 'ECONOMY',
+        sentiment: high ? 'NEG' : 'POS',
+        heatScore: Math.round(TH26.clamp(52 + Math.abs(ftRate - 4.10) * 45, 42, 95)),
+        sourceTh: `อัตราค่าไฟ Ft จริงอยู่ที่ ${ftRate.toFixed(2)} บ./หน่วย | สุขภาพ SME ${eco.smeHealth}/100`,
+        impactTh: high ? 'กดดันความพอใจกลุ่ม SME/แรงงาน -0.5%' : 'หนุนความพอใจกลุ่ม SME & มนุษย์เงินเดือน +0.5%'
+      });
+    }
+    const setChg = TH26.finiteNum(eco.setChangePct, 0);
+    if (Math.abs(setChg) >= 0.45) {
+      const up = setChg > 0;
+      candidates.push({
+        tag: up ? '#หุ้นไทยพุ่ง' : '#หุ้นไทยดิ่ง',
+        category: 'ECONOMY',
+        sentiment: up ? 'POS' : 'NEG',
+        heatScore: Math.round(TH26.clamp(50 + Math.abs(setChg) * 18, 40, 95)),
+        sourceTh: `ดัชนี SET ปิด ${eco.setIndex} (${setChg >= 0 ? '+' : ''}${setChg}%) เทียบมูลค่าตลาด 22 บจ. ใหญ่`,
+        impactTh: up ? 'หนุนแรงซื้อสินทรัพย์เสี่ยง +0.10% ต่อดัชนี SET' : 'กดดันจิตวิทยาการลงทุนในกระดาน -0.12% ต่อดัชนี SET'
+      });
+    }
+    if (TH26.finiteNum(cli.peakPm25, 35) >= 55) {
+      candidates.push({
+        tag: '#ฝุ่นPM25',
+        category: 'SOCIETY',
+        sentiment: 'NEG',
+        heatScore: Math.round(TH26.clamp(48 + (cli.peakPm25 - 45) * 0.55, 40, 96)),
+        sourceTh: `ค่าฝุ่นสูงสุด ${cli.peakPm25} มคก./ลบ.ม. (นโยบายห้ามเผาอ้อย: ${cl.sugarcaneBurningBanned ? 'บังคับแล้ว' : 'ยังไม่บังคับ'})`,
+        impactTh: 'กดดันคะแนนภาคเกษตร -0.4% • กระตุ้นงบสิ่งแวดล้อม +0.12 เมื่อความโปร่งใส ≥ 48'
+      });
+    }
+    if (TH26.finiteNum(cli.floodIndex, 0) >= 16 || TH26.finiteNum(cli.droughtIndex, 0) >= 18) {
+      const isFl = TH26.finiteNum(cli.floodIndex, 0) >= TH26.finiteNum(cli.droughtIndex, 0);
+      candidates.push({
+        tag: isFl ? '#น้ำท่วม77จังหวัด' : '#ภัยแล้งเกษตร',
+        category: 'SOCIETY',
+        sentiment: 'NEG',
+        heatScore: Math.round(TH26.clamp(50 + Math.max(cli.floodIndex || 0, cli.droughtIndex || 0) * 0.65, 42, 97)),
+        sourceTh: `ดัชนี${isFl ? 'น้ำท่วม ' + cli.floodIndex : 'ภัยแล้ง ' + cli.droughtIndex}/100 จากสภาพอากาศ 77 จังหวัด`,
+        impactTh: 'ฉุดคะแนนความพอใจภาคเกษตร -0.4% และเพิ่มความต้องการงบเยียวยา'
+      });
+    }
+    if (TH26.finiteNum(med.fakeNewsHeat, 25) >= 54) {
+      candidates.push({
+        tag: '#เช็กชัวร์ก่อนแชร์',
+        category: 'FACTCHECK',
+        sentiment: 'NEG',
+        heatScore: Math.round(TH26.clamp(46 + (med.fakeNewsHeat - 40) * 0.65, 38, 94)),
+        sourceTh: `ดัชนีข่าวปลอม/IO อยู่ที่ ${med.fakeNewsHeat}/100 | ความเชื่อมั่นสื่อ ${med.mediaTrust}/100`,
+        impactTh: 'กดดันความเชื่อมั่นสื่อ หากไม่ถูกศูนย์เช็กชัวร์โต้กลับ'
+      });
+    }
+    if (world.defense && world.defense.emergencyDecreeDaysLeft > 0) {
+      candidates.push({
+        tag: '#พ.ร.ก.ฉุกเฉิน',
+        category: 'WORLD_SEC',
+        sentiment: 'NEG',
+        heatScore: Math.round(TH26.clamp(70 + world.defense.emergencyDecreeDaysLeft * 0.8, 55, 96)),
+        sourceTh: `บังคับใช้ พ.ร.ก.ฉุกเฉิน เหลืออีก ${world.defense.emergencyDecreeDaysLeft} วัน`,
+        impactTh: 'ชะลอม็อบถนน แต่เพิ่มแรงวิจารณ์เรื่องสิทธิเสรีภาพในกลุ่มคนรุ่นใหม่'
+      });
+    }
+    if ((med.lastSportsTick || -40) >= 0 && (world.tick - med.lastSportsTick) <= 21 && med.sportsLog.length > 0) {
+      const sp = med.sportsLog[0];
+      candidates.push({
+        tag: '#เชียร์ไทยสู้สุดใจ',
+        category: 'SPORTS',
+        sentiment: sp.result === 'LOSS' ? 'NEU' : 'POS',
+        heatScore: sp.result === 'WIN' ? 76 : 62,
+        sourceTh: `ผล ${sp.title}: ${sp.scoreTh} (คำนวณโอกาสชนะ ${sp.winProbPct}%)`,
+        impactTh: sp.impactTh
+      });
+    }
+
+    // Baseline state-computed trends so Top 6 is always rich & 100% engine-backed
+    candidates.push(
+      {
+        tag: '#เสถียรภาพรัฐบาล',
+        category: 'POLITICS',
+        sentiment: TH26.finiteNum(parl.govStability, 60) >= 55 ? 'NEU' : 'NEG',
+        heatScore: Math.round(TH26.clamp(38 + Math.max(0, 72 - TH26.finiteNum(parl.govStability, 60)) * 0.85, 32, 85)),
+        sourceTh: `รัฐบาล ${parl.govSeats || 0} เสียง • เสถียรภาพ ${parl.govStability}% • ความพอใจรวม ${world.society ? world.society.overallApproval : 54}%`,
+        impactTh: 'สะท้อนแรงกระเพื่อมการปรับ ครม. และโอกาสเกิดงูเห่าในสภา'
+      },
+      {
+        tag: '#ปากท้องSME2569',
+        category: 'ECONOMY',
+        sentiment: TH26.finiteNum(eco.smeHealth, 55) >= 56 ? 'POS' : 'NEG',
+        heatScore: Math.round(TH26.clamp(36 + Math.max(0, 68 - TH26.finiteNum(eco.smeHealth, 55)) * 0.85 + Math.max(0, (eco.inflationPct || 1.8) - 2) * 5, 30, 84)),
+        sourceTh: `สุขภาพ SME ${eco.smeHealth}/100 | เงินเฟ้อ ${eco.inflationPct}% | หนี้ครัวเรือน ${eco.householdDebtPct}%`,
+        impactTh: 'เชื่อมโยงความพอใจกลุ่ม SME/แรงงาน และการเคาะดอกเบี้ย กนง.'
+      },
+      {
+        tag: '#กระดานSET26',
+        category: 'ECONOMY',
+        sentiment: setChg >= 0 ? 'POS' : 'NEG',
+        heatScore: Math.round(TH26.clamp(35 + Math.abs(setChg) * 10 + (eco.gdpGrowthPct || 2.5) * 2, 28, 82)),
+        sourceTh: `SET ${eco.setIndex} จุด | GDP โต ${eco.gdpGrowthPct}% | ดอกเบี้ย กนง. ${eco.policyRatePct}%`,
+        impactTh: 'สะท้อนกระแสเงินทุนต่างชาติและผลตอบแทนตลาดทุนไทย'
+      },
+      {
+        tag: '#SoftPowerไทย',
+        category: 'SPORTS',
+        sentiment: TH26.finiteNum(cl.softPowerIndex, 58) >= 60 ? 'POS' : 'NEU',
+        heatScore: Math.round(TH26.clamp(34 + TH26.finiteNum(cl.softPowerIndex, 58) * 0.38, 28, 80)),
+        sourceTh: `ดัชนี Soft Power ${cl.softPowerIndex || 58}/100 | ท่องเที่ยว ${ext.tourismIndex || 100}`,
+        impactTh: 'ช่วยหนุนภาคท่องเที่ยว +0.4 จุด และเพิ่มความนิยมกลุ่มคนรุ่นใหม่ +0.5%'
+      },
+      {
+        tag: '#ภูมิอากาศ77จังหวัด',
+        category: 'SOCIETY',
+        sentiment: TH26.finiteNum(cli.peakPm25, 35) > 50 ? 'NEG' : 'NEU',
+        heatScore: Math.round(TH26.clamp(32 + TH26.finiteNum(cli.peakPm25, 35) * 0.25 + TH26.finiteNum(cli.floodIndex, 0) * 0.3, 26, 78)),
+        sourceTh: `ฝุ่นสูงสุด ${cli.peakPm25 || 35} • ดัชนีท่วม ${cli.floodIndex || 0} • แล้ง ${cli.droughtIndex || 0}`,
+        impactTh: 'สะท้อนแรงกดดันงบสิ่งแวดล้อมและรายได้ภาคเกษตรใน 77 จังหวัด'
+      },
+      {
+        tag: '#ความโปร่งใสภาครัฐ',
+        category: 'FACTCHECK',
+        sentiment: (world.corruption && world.corruption.transparencyIndex >= 55) ? 'POS' : 'NEU',
+        heatScore: Math.round(TH26.clamp(30 + Math.max(0, 62 - (world.corruption ? world.corruption.transparencyIndex : 50)) * 0.8, 26, 76)),
+        sourceTh: `ดัชนีโปร่งใส ${world.corruption ? world.corruption.transparencyIndex : 50}/100 • คดีค้าง ${(world.corruption && world.corruption.activeCases ? world.corruption.activeCases.length : 0)} คดี`,
+        impactTh: 'กำหนดโอกาสตรวจสอบร่องรอยเงินทอนขององค์กรอิสระทั้ง 7 แห่ง'
+      }
+    );
+
+    const seen = new Set();
+    const unique = [];
+    for (let i = 0; i < candidates.length; i++) {
+      if (!seen.has(candidates[i].tag)) {
+        seen.add(candidates[i].tag);
+        unique.push(candidates[i]);
+      }
+    }
+    unique.sort((a, b) => b.heatScore - a.heatScore);
+    const top6 = unique.slice(0, 6).map((t, idx) => {
+      const jitter = rng ? rng.float(0.92, 1.08) : 1.0;
+      const postCountK = TH26.round1(t.heatScore * (0.75 + viral / 75) * jitter * Math.max(0.65, 1.15 - idx * 0.08));
+      return {
+        rank: idx + 1,
+        tag: t.tag,
+        category: t.category,
+        sentiment: t.sentiment,
+        heatScore: t.heatScore,
+        postCountK,
+        sourceTh: t.sourceTh,
+        impactTh: t.impactTh
+      };
+    });
+
+    // REAL FEEDBACK LOOP FROM #1 TRENDING TOPIC (bounded safely so no ceiling pin)
+    if (applyFeedback && top6[0]) {
+      const t1 = top6[0];
+      if (t1.category === 'POLITICS' && t1.sentiment === 'NEG') {
+        parl.govStability = TH26.round1(TH26.clamp(TH26.finiteNum(parl.govStability, 60) - 0.5, 8, 96));
+        nudgeCitizenGroup(world, 'youth', -0.5);
+        nudgeCitizenGroup(world, 'middle', -0.5);
+        med.socialViralTemp = Math.round(TH26.clamp(viral + 1.5, 18, 88));
+      } else if (t1.category === 'ECONOMY' && t1.sentiment === 'NEG') {
+        nudgeCitizenGroup(world, 'sme', -0.5);
+        nudgeCitizenGroup(world, 'labor', -0.4);
+        eco.setIndex = TH26.round1(TH26.clamp(eco.setIndex * 0.9988, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
+      } else if (t1.sentiment === 'POS') {
+        nudgeCitizenGroup(world, 'middle', 0.5);
+        nudgeCitizenGroup(world, 'youth', 0.5);
+        if (t1.category === 'ECONOMY') {
+          eco.setIndex = TH26.round1(TH26.clamp(eco.setIndex * 1.001, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
+        } else if (ext) {
+          ext.tourismIndex = TH26.round1(TH26.clamp(TH26.finiteNum(ext.tourismIndex, 100) + 0.4, 45, 165));
+        }
+      } else if (t1.category === 'SOCIETY' && t1.sentiment === 'NEG') {
+        nudgeCitizenGroup(world, 'farmer', -0.4);
+        if (world.corruption && world.corruption.transparencyIndex >= 48 && eco.development) {
+          eco.development.climate = TH26.round1(TH26.clamp(eco.development.climate + 0.12, 20, 94));
+        }
+      }
+    }
+
+    med.trends = top6;
+    return top6;
+  }
+
+  function stepSportsTournament(world, rng, force) {
+    const med = ensureMediaStreams(world);
+    if (!force && (world.tick - (med.lastSportsTick || -40)) < 56) return null;
+    med.lastSportsTick = world.tick;
+
+    const eco = world.economy || {};
+    const dev = eco.development || { education: 50, health: 62 };
+    const ext = world.external || {};
+    const cl = world.clusters || { softPowerIndex: 58 };
+    const motsCab = (world.parliament && Array.isArray(world.parliament.cabinet))
+      ? world.parliament.cabinet.find((c) => c && c.ministryId === 'MOTS') : null;
+    const motsPerf = motsCab ? TH26.finiteNum(motsCab.performance, 55) : 55;
+    const softP = TH26.finiteNum(cl.softPowerIndex, 58);
+
+    const readinessScore = TH26.round1(dev.education * 0.30 + dev.health * 0.30 + softP * 0.25 + motsPerf * 0.15);
+    const winProb = TH26.clamp(0.28 + (readinessScore - 50) * 0.0085, 0.22, 0.78);
+    const winProbPct = Math.round(winProb * 100);
+    const spSpec = rng.pick(SPORTS_TOURNAMENTS);
+
+    const roll = rng.next();
+    let result = 'LOSS';
+    let headline = spSpec.lossTitle;
+    let scoreTh = spSpec.id === 'VOLLEYBALL' ? 'พ่าย 1-3 เซต' : 'พ่ายคะแนน/สกอร์หวุดหวิด';
+    let impactTh = '';
+
+    if (roll < winProb) {
+      result = 'WIN';
+      headline = spSpec.winTitle;
+      scoreTh = spSpec.id === 'VOLLEYBALL' ? 'ชนะสุดมันส์ 3-2 เซต' : spSpec.id === 'FOOTBALL' ? `เฉือนชนะ ${rng.int(1, 3)}-${rng.int(0, 1)}` : 'คว้าชัยชนะ/เหรียญทอง';
+      const spAdd = softP > 82 ? 0.5 : 1.5;
+      if (world.clusters) cl.softPowerIndex = TH26.round1(TH26.clamp(softP + spAdd, 25, 92));
+      ext.tourismIndex = TH26.round1(TH26.clamp(TH26.finiteNum(ext.tourismIndex, 100) + 1.1, 45, 165));
+      nudgeCitizenGroup(world, 'youth', 1.0);
+      nudgeCitizenGroup(world, 'middle', 0.8);
+      if (world.society) world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) - 1.0, 5, 95));
+      impactTh = `Soft Power +${spAdd} (เป็น ${cl.softPowerIndex}) • ท่องเที่ยว +1.1 • เยาวชน/ชนชั้นกลาง +1%`;
+    } else if (roll < winProb + 0.16) {
+      result = 'DRAW';
+      headline = spSpec.drawTitle;
+      scoreTh = spSpec.id === 'FOOTBALL' ? `เสมอ ${rng.int(1, 2)}-${rng.int(1, 2)}` : 'ผลงานเสมอตัวตามเป้า';
+      const spAdd = softP > 82 ? 0.2 : 0.4;
+      if (world.clusters) cl.softPowerIndex = TH26.round1(TH26.clamp(softP + spAdd, 25, 92));
+      nudgeCitizenGroup(world, 'youth', 0.3);
+      impactTh = `Soft Power +${spAdd} • ความนิยมคนรุ่นใหม่ +0.3%`;
+    } else {
+      result = 'LOSS';
+      if (world.clusters) cl.softPowerIndex = TH26.round1(TH26.clamp(softP - 1.1, 25, 92));
+      nudgeCitizenGroup(world, 'youth', -0.8);
+      med.socialViralTemp = Math.round(TH26.clamp(TH26.finiteNum(med.socialViralTemp, 48) + 1.5, 18, 88));
+      impactTh = `Soft Power -1.1 (เหลือ ${cl.softPowerIndex}) • เยาวชน -0.8% • ไวรัลวิจารณ์ +1.5`;
+    }
+
+    const formulaTh = `โอกาสชนะ ${winProbPct}% คำนวณจาก: การศึกษา ${dev.education} + สาธารณสุข ${dev.health} + Soft Power ${softP} + ผลงาน ก.ท่องเที่ยวฯ ${motsPerf}`;
+    const logItem = {
+      tick: world.tick,
+      dateTh: TH26.tickToDateObj(world.tick).th,
+      sportId: spSpec.id,
+      title: spSpec.event,
+      result,
+      scoreTh,
+      winProbPct,
+      sourceFormulaTh: formulaTh,
+      impactTh
+    };
+    med.sportsLog.unshift(logItem);
+    if (med.sportsLog.length > 10) med.sportsLog.length = 10;
+
+    pushNewsArticle(world, {
+      outletId: 'THAI_SPORT',
+      category: 'SPORTS',
+      isBreaking: result === 'WIN',
+      headline,
+      lead: `${spSpec.event} (${scoreTh}) — ผลการแข่งขันสอดคล้องกับความพร้อมด้านวิทยาศาสตร์การกีฬาและดัชนี Soft Power ของประเทศ (${readinessScore}/100)`,
+      sourceMetricTh: formulaTh,
+      impactTh,
+      credibilityPct: 88,
+      factStatus: 'VERIFIED',
+      npcId: motsCab ? motsCab.ministerId : null
+    });
+
+    pushSocialPost(world, {
+      pageId: 'CHEER_THAI',
+      category: 'SPORTS',
+      tone: result === 'WIN' ? 'POS' : result === 'DRAW' ? 'NEU' : 'NEG',
+      badge: result === 'WIN' ? '🏆 ชัยชนะทีมชาติ!' : result === 'LOSS' ? '💔 สรุปผลแข่งขัน' : '🤝 สู้สุดใจ',
+      headline,
+      body: `สรุปผล${spSpec.event}: ${scoreTh} | ด้านคนไทยในโลกออนไลน์แห่ติดแฮชแท็ก ${spSpec.tag} ถกผลงานการเตรียมทีมชาติและงบกีฬา`,
+      hashtags: [spSpec.tag, '#เชียร์ไทยสู้สุดใจ', '#SoftPowerไทย'],
+      heatBoost: result === 'WIN' ? 1.55 : 1.15,
+      sourceTh: formulaTh,
+      impactTh,
+      npcId: motsCab ? motsCab.ministerId : null
+    }, rng);
+
+    return logItem;
+  }
+
+  function stepFactCheckAndInvestigativeLoop(world, rng) {
+    const med = ensureMediaStreams(world);
+    const activeCases = (world.corruption && world.corruption.activeCases) || [];
+
+    // A. Investigative journalism digs into open corruption cases -> accelerates progress & transparency!
+    if (activeCases.length > 0 && rng.chance(0.45)) {
+      const topCase = activeCases[0];
+      topCase.progress = Math.min(98, Math.round(TH26.finiteNum(topCase.progress, 25) + 3));
+      world.corruption.transparencyIndex = TH26.round1(TH26.clamp(TH26.finiteNum(world.corruption.transparencyIndex, 50) + 0.4, 15, 88));
+      const srcTxt = `ความแรงสื่อสืบสวน ${med.investigativeStrength}/100 แกะรอยหลักฐาน ${topCase.evidenceStrength}/100 (${topCase.agencyId})`;
+      const impTxt = `เร่งความคืบหน้าคดี ${topCase.agencyId} +3% (เป็น ${topCase.progress}%) • ดัชนีโปร่งใส +0.4`;
+
+      pushSocialPost(world, {
+        pageId: 'CHAE_KADEE',
+        category: 'FACTCHECK',
+        tone: 'NEG',
+        badge: '🕵️ เกาะติดคดีดัง',
+        headline: `ขุดต่อไม่พัก! เปิดไทม์ไลน์เงินทอน ${topCase.amountM.toLocaleString()} ล้าน พาดพิง ${topCase.ministryShort}`,
+        body: `เพจจี้ ${topCase.agencyName} เร่งสรุปสำนวนคดี ${topCase.ministerName} หลังสื่อสืบสวนพบข้อมูลจัดซื้อจัดจ้าง "${topCase.projectTitle}" เพิ่มเติม ชาวเน็ตเกาะติดแน่น!`,
+        hashtags: [`#ตรวจสอบ${topCase.agencyId}`, '#แฉเงินทอน', '#เช็กชัวร์'],
+        heatBoost: 1.4,
+        sourceTh: srcTxt,
+        impactTh: impTxt,
+        npcId: topCase.ministerId || null
+      }, rng);
+
+      pushNewsArticle(world, {
+        outletId: 'SIAM_NEWS',
+        category: 'POLITICS',
+        isBreaking: false,
+        headline: `สื่อสืบสวนจี้ ${topCase.agencyName} เร่งปิดสำนวนคดี "${topCase.projectTitle}" วงเงิน ${topCase.amountM} ล.`,
+        lead: `แรงกดดันจากรายงานเชิงลึกทำให้ความคืบหน้าการไต่สวน ${topCase.ministerName} ขยับสู่ ${topCase.progress}% ท่ามกลางการจับตาของภาคประชาชน`,
+        sourceMetricTh: srcTxt,
+        impactTh: impTxt,
+        factStatus: 'VERIFIED',
+        npcId: topCase.ministerId || null
+      });
+    }
+
+    // B. Fake News vs Verify 26 Fact-Check Clash!
+    const fakeHeat = TH26.finiteNum(med.fakeNewsHeat, 25);
+    if (fakeHeat >= 48 || rng.chance(0.28)) {
+      const verifyProb = TH26.clamp(
+        0.35 + (TH26.finiteNum(med.investigativeStrength, 65) - 50) * 0.008 +
+        (TH26.finiteNum(med.mediaTrust, 62) - 50) * 0.006 - (fakeHeat - 50) * 0.005,
+        0.25, 0.85
+      );
+      const verifyPct = Math.round(verifyProb * 100);
+      const isDebunked = rng.chance(verifyProb);
+
+      if (isDebunked) {
+        med.fakeNewsHeat = TH26.round1(TH26.clamp(fakeHeat - 4.2, 5, 95));
+        med.mediaTrust = TH26.round1(TH26.clamp(TH26.finiteNum(med.mediaTrust, 62) + 1.0, 22, 84));
+        med.socialViralTemp = Math.round(TH26.clamp(TH26.finiteNum(med.socialViralTemp, 48) - 2, 18, 88));
+        const srcTxt = `โอกาสสกัดสำเร็จ ${verifyPct}% (สื่อสืบสวน ${med.investigativeStrength} + เชื่อมั่นสื่อ ${med.mediaTrust} vs ข่าวปลอม ${fakeHeat})`;
+        const impTxt = `สกัดข่าวปลอม -4.2 จุด • ความเชื่อมั่นสื่อ +1.0% • ลดอุณหภูมิไวรัล -2`;
+
+        pushNewsArticle(world, {
+          outletId: 'VERIFY_26',
+          category: 'FACTCHECK',
+          isBreaking: false,
+          headline: `เช็กชัวร์แล้ว! ข่าวลืออ้างวิกฤตการคลัง-ปรับ ครม. ว่อนโซเชียล "ไม่เป็นความจริง"`,
+          lead: `ศูนย์เช็กชัวร์ไทยเทียบข้อมูลราชกิจจานุเบกษาและตัวเลขคลังจริง (หนี้สาธารณะ ${world.economy ? world.economy.publicDebtPct : 64}%) ยืนยันเป็นข่าวตัดต่อปลุกปั่น`,
+          sourceMetricTh: srcTxt,
+          impactTh: impTxt,
+          credibilityPct: 91,
+          factStatus: 'VERIFIED'
+        });
+
+        pushSocialPost(world, {
+          pageId: 'TREND_PULSE',
+          category: 'FACTCHECK',
+          tone: 'NEU',
+          badge: '✓ ชัวร์ก่อนแชร์',
+          headline: `เบรกเอี๊ยด! แฉโพสต์ปั่นข่าวลือเศรษฐกิจที่แชร์ว่อนเน็ต ที่แท้ข้อมูลปลอม`,
+          body: `เตือนชาวโซเชียลอย่าหลงเชื่อบัญชีอวตาร! ตัวเลขจริงและมติราชการไม่ตรงกับที่แชร์กันในไลน์กลุ่ม ช่วยกันรีพอร์ตลดทัวร์ลงผิดเป้าหมาย`,
+          hashtags: ['#เช็กชัวร์ก่อนแชร์', '#ต้านข่าวปลอม'],
+          heatBoost: 1.15,
+          sourceTh: srcTxt,
+          impactTh: impTxt
+        }, rng);
+      } else {
+        med.mediaTrust = TH26.round1(TH26.clamp(TH26.finiteNum(med.mediaTrust, 62) - 1.4, 22, 84));
+        med.fakeNewsHeat = TH26.round1(TH26.clamp(fakeHeat + 2.2, 5, 95));
+        nudgeCitizenGroup(world, 'elderly', -0.5);
+        nudgeCitizenGroup(world, 'middle', -0.4);
+        const srcTxt = `กระแส IO รุนแรง ${fakeHeat}/100 เจาะเกราะตรวจสอบ (ความแม่นยำ ${verifyPct}%)`;
+        const impTxt = `ความเชื่อมั่นสื่อ -1.4% • ข่าวปลอม +2.2 • ความพอใจผู้สูงอายุ/ชนชั้นกลาง -0.5%`;
+
+        pushNewsArticle(world, {
+          outletId: 'VERIFY_26',
+          category: 'FACTCHECK',
+          isBreaking: fakeHeat >= 70,
+          headline: `เตือนภัย! คลิป-ข่าวบิดเบือน IO แพร่สะพัดเร็วกว่าการชี้แจง กดความเชื่อมั่นสื่อลงเหลือ ${med.mediaTrust}%`,
+          lead: `ศูนย์เช็กชัวร์ไทยพบเครือข่ายปั่นแฮชแท็กพุ่งเป้ารัฐบาลและตลาดทุน สร้างความสับสนในโลกออนไลน์อย่างหนัก`,
+          sourceMetricTh: srcTxt,
+          impactTh: impTxt,
+          credibilityPct: 76,
+          factStatus: 'FAKE_IO'
+        });
+
+        pushSocialPost(world, {
+          pageId: 'TREND_PULSE',
+          category: 'FACTCHECK',
+          tone: 'NEG',
+          badge: '⚠️ ข่าวลือ/IO ว่อนเน็ต',
+          verified: false,
+          headline: `ว่อนเน็ต! ชาวเน็ตเสียงแตกหนักปมข่าวลือปลุกปั่น ยังไร้คำชี้แจงทางการ`,
+          body: `ข่าวปลอมแพร่กระจายเร็วมากจนแยกจริง-เท็จยาก ความเชื่อมั่นต่อสื่อกระแสหลักถูกกดดันต่อเนื่อง`,
+          hashtags: ['#ข่าวลือว่อนเน็ต', '#เช็กชัวร์ก่อนแชร์'],
+          heatBoost: 1.35,
+          sourceTh: srcTxt,
+          impactTh: impTxt
+        }, rng);
+      }
+    }
+  }
+
+  function stepRotatingBeats(world, rng) {
+    const eco = world.economy || {};
+    const cl = world.clusters || {};
+    const cli = world.climate || {};
+    const ext = world.external || {};
+    const parl = world.parliament || {};
+    const corps = Array.isArray(eco.corporations) ? eco.corporations : [];
+    const corpsSorted = corps.slice().sort((a, b) => (b.changePct || 0) - (a.changePct || 0));
+    const topGain = corpsSorted[0];
+    const topDrop = corpsSorted[corpsSorted.length - 1];
+    const setChg = TH26.finiteNum(eco.setChangePct, 0);
+    const weekSlot = Math.floor(world.tick / 7) % 4;
+
+    if (weekSlot === 0 || Math.abs(setChg) >= 0.8) {
+      // Economy & Stock Market beat
+      const isUp = setChg >= 0;
+      const ft = TH26.finiteNum(cl.ftRateBaht, 4.18);
+      const leaderCorp = isUp ? topGain : topDrop;
+      const tickerNote = leaderCorp ? ` นำโดยหุ้น ${leaderCorp.ticker} (${leaderCorp.changePct >= 0 ? '+' : ''}${leaderCorp.changePct}%)` : '';
+      const hl = isUp
+        ? `หุ้นไทยดีดตัวปิด ${eco.setIndex} (+${setChg}%) นักลงทุนขานรับตัวเลขเศรษฐกิจ${tickerNote}`
+        : `กระดานหุ้น SET ทรุดปิด ${eco.setIndex} (${setChg}%) กดดันจากดอกเบี้ย ${eco.policyRatePct}% และทุนต่างชาติ`;
+      const srcTxt = `ดัชนี SET ${eco.setIndex} • GDP โต ${eco.gdpGrowthPct}% • ดอกเบี้ย ${eco.policyRatePct}% • ค่าไฟ Ft ${ft.toFixed(2)} บ.`;
+      const impTxt = `สะท้อนความเชื่อมั่นกลุ่มทุนใหญ่ (${getGroupApproval(world, 'tycoon')}%) & SME (${eco.smeHealth}/100)`;
+
+      pushNewsArticle(world, {
+        outletId: 'PRACHA_ECON',
+        category: 'ECONOMY',
+        isBreaking: Math.abs(setChg) >= 1.4,
+        headline: hl,
+        lead: `ตลาดทุนไทยเคลื่อนไหวสอดคล้องกับมูลค่า 22 บจ. ใหญ่${tickerNote} ขณะที่ผู้ประกอบการ SME จับตาค่าไฟ Ft (${ft.toFixed(2)} บ./หน่วย) และอัตราเงินเฟ้อ ${eco.inflationPct}%`,
+        sourceMetricTh: srcTxt,
+        impactTh: impTxt,
+        factStatus: 'VERIFIED',
+        npcId: leaderCorp ? leaderCorp.ceoId : null
+      });
+
+      pushSocialPost(world, {
+        pageId: isUp ? 'SIAN_HOON' : 'SALARY_SME',
+        category: 'ECONOMY',
+        tone: isUp ? 'POS' : 'NEG',
+        headline: isUp ? `สแกนกระดาน SET ${eco.setIndex} จุด หุ้นใหญ่พยุงพอร์ตรายย่อย!` : `รายย่อย-SME กุมขมับ! ค่าไฟ Ft ${ft.toFixed(2)} บ. + หุ้นไทยปิด ${eco.setIndex}`,
+        body: isUp
+          ? `ตัวเด่นรอบสัปดาห์ยกให้ ${leaderCorp ? leaderCorp.ticker : 'SET50'} ที่ยังวิ่งตามปัจจัยพื้นฐานและสัญญาณ GDP โต ${eco.gdpGrowthPct}%`
+          : `เสียงบ่นจากพ่อค้าแม่ค้าและมนุษย์เงินเดือนหนาหู ค่าครองชีพ (เงินเฟ้อ ${eco.inflationPct}%) กับหนี้ครัวเรือน ${eco.householdDebtPct}% ยังกดทับกำลังซื้อ`,
+        hashtags: [isUp ? '#หุ้นไทยพุ่ง' : '#ปากท้องSME2569', '#กระดานSET26'],
+        heatBoost: Math.abs(setChg) >= 1 ? 1.35 : 1.0,
+        sourceTh: srcTxt,
+        impactTh: impTxt,
+        npcId: leaderCorp ? leaderCorp.ceoId : null
+      }, rng);
+    }
+
+    if (weekSlot === 1 || TH26.finiteNum(cli.peakPm25, 35) >= 65 || TH26.finiteNum(cli.floodIndex, 0) >= 22) {
+      // Regional Society / Climate beat
+      const provs = Array.isArray(world.provinces) ? world.provinces : [];
+      const worstPm = provs.slice().sort((a, b) => (b.pm25 || 0) - (a.pm25 || 0))[0];
+      const worstFlood = provs.slice().sort((a, b) => (b.floodSeverity || 0) - (a.floodSeverity || 0))[0];
+      const useFlood = worstFlood && (worstFlood.floodSeverity || 0) >= 20;
+      const targetPr = useFlood ? worstFlood : worstPm;
+      if (targetPr) {
+        const headline = useFlood
+          ? `แจ้งเตือน 77 จังหวัด! มวลน้ำจ่อท่วม จ.${targetPr.name} (ระดับ ${Math.round(targetPr.floodSeverity)}/100) ชาวบ้านจี้เร่งระบายน้ำ`
+          : `ฝุ่น PM2.5 จ.${targetPr.name} พุ่งแตะ ${Math.round(targetPr.pm25)} มคก./ลบ.ม.! คนเมืองจี้บังคับใช้กฎหมายอากาศสะอาด`;
+        const srcTxt = `ข้อมูล 77 จังหวัด: จ.${targetPr.name} PM2.5=${Math.round(targetPr.pm25)} | น้ำท่วม=${Math.round(targetPr.floodSeverity)} | พอใจพื้นที่ ${targetPr.approval}%`;
+        const impTxt = `กดความพอใจ จ.${targetPr.name} (และผู้แทน/ผู้ว่าฯ ${targetPr.governorName || ''}) ตามระดับภัยพิบัติจริง`;
+
+        pushNewsArticle(world, {
+          outletId: 'REGION_77',
+          category: 'SOCIETY',
+          isBreaking: useFlood || targetPr.pm25 >= 85,
+          headline,
+          lead: `ผู้ว่าราชการจังหวัด ${targetPr.governorName || '-'} และท้องถิ่นเร่งรับมือผลกระทบต่อภาคเกษตรและท่องเที่ยวในพื้นที่ท่ามกลางแรงกดดันจากโซเชียล`,
+          sourceMetricTh: srcTxt,
+          impactTh: impTxt,
+          factStatus: 'VERIFIED',
+          npcId: targetPr.governorId || null,
+          provId: targetPr.id
+        });
+
+        pushSocialPost(world, {
+          pageId: 'WEATHER_77',
+          category: 'SOCIETY',
+          tone: (useFlood || targetPr.pm25 >= 65) ? 'NEG' : 'NEU',
+          headline: `เช็กเรดาร์-ค่าฝุ่นวันนี้: จ.${targetPr.name} ${useFlood ? 'เฝ้าระวังน้ำท่วมหนัก' : `ค่าฝุ่น ${Math.round(targetPr.pm25)} มคก./ลบ.ม.`}`,
+          body: `ลูกเพจในพื้นที่ส่งเสียงตรงกัน ขอให้เร่งแผนป้องกันน้ำท่วม-จัดการเผาเกษตรจริงจัง ไม่ปล่อยให้กระทบปอดและรายได้ท้องถิ่นซ้ำซาก`,
+          hashtags: [useFlood ? '#น้ำท่วม77จังหวัด' : '#ฝุ่นPM25', '#อากาศ77จังหวัด'],
+          sourceTh: srcTxt,
+          impactTh: impTxt,
+          npcId: targetPr.governorId || null,
+          provId: targetPr.id
+        }, rng);
+      }
+    }
+
+    if (weekSlot === 2) {
+      // Politics & Parliament beat
+      const pm = world.npcById[parl.pmNpcId];
+      const leadOpp = world.parties.filter((p) => p.active && !p.inGovernment).sort((a, b) => b.totalSeats - a.totalSeats)[0];
+      const stab = TH26.finiteNum(parl.govStability, 60);
+      const isFragile = parl.govSeats < 270 || stab < 52;
+      const srcTxt = `สมดุลสภา ${parl.govSeats} vs ${parl.oppSeats} เสียง • เสถียรภาพ ${stab}% • นิยมรวม ${world.society ? world.society.overallApproval : 54}%`;
+      const impTxt = isFragile ? 'เพิ่มความเสี่ยงเกมต่อรองมุ้งพรรคร่วม และญัตติซักฟอก ม.151' : 'หนุนการผ่านร่างกฎหมายหลักและเมกะโปรเจกต์ของรัฐบาล';
+
+      pushNewsArticle(world, {
+        outletId: 'SIAM_NEWS',
+        category: 'POLITICS',
+        isBreaking: false,
+        headline: isFragile
+          ? `ฝ่ายค้าน${leadOpp ? leadOpp.name : ''}เปิดฉากซัดรัฐบาลเสียงปริ่มน้ำ! จี้ ${pm ? pm.name : 'นายกฯ'} เร่งแก้ปัญหาปากท้อง`
+          : `ทำเนียบมั่นใจเสถียรภาพ ${parl.govSeats} เสียงยังปึ้ก! เดินหน้าผลักดันวาระสภา & คุมเกมพรรคร่วม`,
+        lead: `ดัชนีเสถียรภาพรัฐบาลล่าสุดอยู่ที่ ${stab}% ขณะที่สัดส่วนคะแนนนิยมประชาชนเฉลี่ยอยู่ที่ ${world.society ? world.society.overallApproval : 54}%`,
+        sourceMetricTh: srcTxt,
+        impactTh: impTxt,
+        factStatus: 'VERIFIED',
+        npcId: pm ? pm.id : null
+      });
+
+      pushSocialPost(world, {
+        pageId: 'JUBTA',
+        category: 'POLITICS',
+        tone: isFragile ? 'NEG' : 'NEU',
+        headline: isFragile ? `จับตาเก้าอี้ทำเนียบ! เสียงปริ่มน้ำ ${parl.govSeats} เสียง สะเทือนโควตาพรรคร่วม?` : `อัปเดตเกมสภาสัปดาห์นี้: รัฐบาล ${parl.govSeats} เสียง vs ฝ่ายค้าน ${parl.oppSeats} เสียง`,
+        body: `ชาวเน็ตจับตาความเคลื่อนไหวของแกนนำพรรคและบ้านใหญ่หลังตัวเลขความพอใจเฉลี่ยของ 8 กลุ่มประชาชนอยู่ที่ ${world.society ? world.society.overallApproval : 54}%`,
+        hashtags: ['#เสถียรภาพรัฐบาล', '#เกาะติดสภา'],
+        sourceTh: srcTxt,
+        impactTh: impTxt,
+        npcId: pm ? pm.id : null
+      }, rng);
+    }
+
+    if (weekSlot === 3) {
+      // World & Security beat
+      const blocs = Array.isArray(ext.blocs) ? ext.blocs.slice().sort((a, b) => (a.relation || 60) - (b.relation || 60)) : [];
+      const tenseBloc = blocs[0];
+      const sc = world.spaceCyber || { cyberShield: 58, satellitesActive: 1 };
+      const df = world.defense || { readiness: 62 };
+      const srcTxt = `น้ำมันดิบ $${ext.oilPriceUsd}/bbl • จีดีพีโลก ${ext.globalGrowthPct}% • พร้อมรบ ${df.readiness}% • เกราะไซเบอร์ ${sc.cyberShield}%`;
+      const impTxt = `กระทบต้นทุนพลังงาน-ค่าไฟ Ft, FDI (${ext.fdiIndex}) และความมั่นคงชายแดน`;
+
+      pushNewsArticle(world, {
+        outletId: 'SEC_WORLD',
+        category: 'WORLD_SEC',
+        isBreaking: TH26.finiteNum(ext.oilPriceUsd, 78) >= 98,
+        headline: `จับตาภูมิรัฐศาสตร์: น้ำมันโลก $${ext.oilPriceUsd}/bbl • ${tenseBloc ? `สัมพันธ์${tenseBloc.name} ${tenseBloc.relation}/100` : 'สมดุลมหาอำนาจ'} • เกราะไซเบอร์ ${sc.cyberShield}%`,
+        lead: `กระทรวงการต่างประเทศ กห. และ สมช. ประเมินแรงกระเพื่อมการค้าโลก (GDP โลก ${ext.globalGrowthPct}%) ต่อการส่งออกและนักลงทุนต่างชาติในไทย`,
+        sourceMetricTh: srcTxt,
+        impactTh: impTxt,
+        factStatus: 'VERIFIED'
+      });
+    }
+  }
+
+  function coverLatestChronicleEvents(world, rng) {
+    const med = ensureMediaStreams(world);
+    const list = Array.isArray(world.chronicle) ? world.chronicle : [];
+    if (!list.length) return;
+    const stopId = med.lastMediaChronicleId || '';
+    const fresh = [];
+    for (let i = 0; i < list.length && fresh.length < 2; i++) {
+      if (list[i].id === stopId) break;
+      if (list[i].tier === 'headline' || list[i].tier === 'major') fresh.push(list[i]);
+    }
+    med.lastMediaChronicleId = list[0].id;
+
+    for (let i = fresh.length - 1; i >= 0; i--) {
+      const ch = fresh[i];
+      const cat = ch.category;
+      let newsCat = 'POLITICS';
+      let outletId = 'SIAM_NEWS';
+      let pageId = 'JUBTA';
+      let tag = '#ข่าวเด่นไทย';
+      if (cat === 'ECONOMY') { newsCat = 'ECONOMY'; outletId = 'PRACHA_ECON'; pageId = 'SALARY_SME'; tag = '#เศรษฐกิจไทย'; }
+      else if (cat === 'CLIMATE') { newsCat = 'SOCIETY'; outletId = 'REGION_77'; pageId = 'WEATHER_77'; tag = '#ภัยพิบัติ77จังหวัด'; }
+      else if (cat === 'SOCIETY' || cat === 'PROTEST') { newsCat = 'SOCIETY'; outletId = 'REGION_77'; pageId = 'TREND_PULSE'; tag = '#กระแสสังคม'; }
+      else if (cat === 'SECURITY' || cat === 'EXTERNAL') { newsCat = 'WORLD_SEC'; outletId = 'SEC_WORLD'; pageId = 'CHAE_KADEE'; tag = '#ความมั่นคงโลก'; }
+      else if (cat === 'SCANDAL') { newsCat = 'POLITICS'; outletId = 'SIAM_NEWS'; pageId = 'CHAE_KADEE'; tag = '#แฉคดีดัง'; }
+      else if (cat === 'ELECTION') { newsCat = 'POLITICS'; outletId = 'SIAM_NEWS'; pageId = 'JUBTA'; tag = '#เลือกตั้งไทย'; }
+
+      pushNewsArticle(world, {
+        outletId,
+        category: newsCat,
+        isBreaking: ch.tier === 'headline',
+        headline: ch.title,
+        lead: ch.detail,
+        sourceMetricTh: ch.causeTh ? `เหตุปัจจัยจริงในเกม: ${ch.causeTh}` : `เหตุการณ์ระดับ ${ch.tier} จากกลไกจำลองในเกม`,
+        impactTh: 'เชื่อมโยงค่าตัวเลขในกระดานการเมือง/เศรษฐกิจ/77 จังหวัดแบบเรียลไทม์',
+        factStatus: 'VERIFIED',
+        npcId: ch.actorId || null
+      });
+
+      if (ch.tier === 'headline') {
+        pushSocialPost(world, {
+          pageId,
+          category: newsCat === 'WORLD_SEC' ? 'POLITICS' : newsCat,
+          tone: cat === 'SCANDAL' || cat === 'PROTEST' || cat === 'CLIMATE' ? 'NEG' : 'NEU',
+          badge: '🔥 ด่วนพาดหัวใหญ่',
+          headline: ch.title,
+          body: `${ch.detail} — โซเชียลแห่แชร์ว่อนและเกาะติดความเคลื่อนไหวจากทุกฝ่าย`,
+          hashtags: [tag, '#เกาะติดสถานการณ์'],
+          heatBoost: 1.55,
+          sourceTh: ch.causeTh ? `ต้นตอเหตุการณ์: ${ch.causeTh}` : 'เหตุการณ์พาดหัวระดับชาติ',
+          impactTh: 'ดึงความสนใจโซเชียล & กด/หนุนความนิยมกลุ่มประชาชนที่เกี่ยวข้อง',
+          npcId: ch.actorId || null
+        }, rng);
+      }
+    }
+  }
+
+  function makeMediaRng(world, rng) {
+    const base = (rng && typeof rng.state === 'number') ? (rng.state >>> 0) : ((world.rngState >>> 0) || (world.seed >>> 0) || 20260101);
+    const mixed = (base ^ Math.imul((world.tick | 0) + 17, 2654435761)) >>> 0;
+    return new TH26.SeededRNG(mixed || 20260101);
+  }
+
+  function initMediaFeed(world, rng) {
+    const med = ensureMediaStreams(world);
+    const medRng = makeMediaRng(world, rng);
+    med.socialFeed = [];
+    med.newsroom = [];
+    med.sportsLog = [];
+    med.lastSportsTick = -35;
+    med.mediaSeq = 1;
+    med.lastMediaChronicleId = (world.chronicle && world.chronicle[0]) ? world.chronicle[0].id : '';
+
+    computeLiveTrends(world, medRng, false);
+
+    const parl = world.parliament || {};
+    const eco = world.economy || {};
+    const ext = world.external || {};
+    const pm = world.npcById[parl.pmNpcId];
+    const rank1 = world.parties.filter((p) => p.active).sort((a, b) => b.totalSeats - a.totalSeats)[0];
+    const topCorp = (eco.corporations || []).slice().sort((a, b) => b.marketCapB - a.marketCapB)[0];
+    const worstPmProv = (world.provinces || []).slice().sort((a, b) => (b.pm25 || 0) - (a.pm25 || 0))[0];
+    const tenseBloc = (ext.blocs || []).slice().sort((a, b) => (a.relation || 60) - (b.relation || 60))[0];
+
+    // Seed all 6 News Categories + 5 diverse Social Posts on Day 0 from REAL generated initial state!
+    pushNewsArticle(world, {
+      outletId: 'SIAM_NEWS', category: 'POLITICS', isBreaking: true,
+      headline: `เปิดฉากปี 2569! ${pm ? pm.name : 'นายกฯ'} นำ${rank1 ? rank1.name : 'รัฐบาล'}คุมเสียง ${parl.govSeats} ที่นั่ง สู้ศึกฝ่ายค้าน ${parl.oppSeats} เสียง`,
+      lead: `คณะรัฐมนตรี 20 กระทรวงเข้าปฏิบัติหน้าที่ท่ามกลางดัชนีเสถียรภาพ ${parl.govStability}% และความคาดหวังจากประชาชน 8 กลุ่ม (เฉลี่ย ${world.society.overallApproval}%)`,
+      sourceMetricTh: `รัฐบาล ${parl.govSeats} เสียง | เสถียรภาพ ${parl.govStability}% | Seed #${world.seed}`,
+      impactTh: 'กำหนดสมดุลการโหวต พ.ร.บ. และศึกซักฟอก ม.151 ตลอดปีงบประมาณ',
+      factStatus: 'VERIFIED', npcId: pm ? pm.id : null
+    });
+    pushNewsArticle(world, {
+      outletId: 'PRACHA_ECON', category: 'ECONOMY', isBreaking: false,
+      headline: `เปิดศักราชตลาดทุน! ดัชนี SET เปิดที่ ${eco.setIndex} จุด นำทัพโดย ${topCorp ? topCorp.ticker : 'บจ.ใหญ่'} ลุ้น GDP โต ${eco.gdpGrowthPct}%`,
+      lead: `นักวิเคราะห์จับตาอัตราดอกเบี้ย กนง. ${eco.policyRatePct}% ท่ามกลางภาระหนี้ครัวเรือน ${eco.householdDebtPct}% และความท้าทายของกลุ่ม SME (${eco.smeHealth}/100)`,
+      sourceMetricTh: `SET ${eco.setIndex} จุด | GDP ${eco.gdpGrowthPct}% | หนี้สาธารณะ ${eco.publicDebtPct}%`,
+      impactTh: 'เชื่อมโยงความมั่งคั่งตลาดทุนกับความพอใจกลุ่มทุนใหญ่และมนุษย์เงินเดือน',
+      factStatus: 'VERIFIED', npcId: topCorp ? topCorp.ceoId : null
+    });
+    pushNewsArticle(world, {
+      outletId: 'THAI_SPORT', category: 'SPORTS', isBreaking: false,
+      headline: `เช็กความพร้อมทัพกีฬาไทยปี 2569! จับตา Soft Power (${world.clusters ? world.clusters.softPowerIndex : 58}/100) หนุนช้างศึก-ลูกยาง-มวยไทย`,
+      lead: `สมรรถนะด้านการศึกษา (${eco.development ? eco.development.education : 50}) สาธารณสุข (${eco.development ? eco.development.health : 62}) และ Soft Power จะเป็นตัวชี้วัดโอกาสคว้าชัยในทัวร์นาเมนต์ระดับนานาชาติ`,
+      sourceMetricTh: `สูตรโอกาสชนะคำนวณจาก: การศึกษา ${eco.development ? eco.development.education : 50} + สุขภาพ ${eco.development ? eco.development.health : 62} + Soft Power ${world.clusters ? world.clusters.softPowerIndex : 58}`,
+      impactTh: 'ผลการแข่งขันจริงทุก 8 สัปดาห์จะปรับ Soft Power, ท่องเที่ยว และคะแนนคนรุ่นใหม่',
+      factStatus: 'VERIFIED'
+    });
+    pushNewsArticle(world, {
+      outletId: 'REGION_77', category: 'SOCIETY', isBreaking: false,
+      headline: `สำรวจ 77 จังหวัดรับปีใหม่! เฝ้าระวังฝุ่น PM2.5 จ.${worstPmProv ? worstPmProv.name : 'กทม.'} แตะ ${worstPmProv ? worstPmProv.pm25 : 55} มคก./ลบ.ม.`,
+      lead: `ภูมิภาคไทมส์รายงานดัชนีคุณภาพอากาศและความพึงพอใจรายจังหวัด พร้อมจับตางบพัฒนาพื้นที่และพลังบ้านใหญ่ทั้ง 77 จังหวัด`,
+      sourceMetricTh: `ค่าฝุ่นสูงสุด 77 จว.: จ.${worstPmProv ? worstPmProv.name : 'กทม.'} = ${worstPmProv ? worstPmProv.pm25 : 55}`,
+      impactTh: 'ฝุ่น PM2.5 สูงกระทบคะแนนพื้นที่ ภาคเกษตร และดัชนีท่องเที่ยวโดยตรง',
+      factStatus: 'VERIFIED', npcId: worstPmProv ? worstPmProv.governorId : null, provId: worstPmProv ? worstPmProv.id : null
+    });
+    pushNewsArticle(world, {
+      outletId: 'SEC_WORLD', category: 'WORLD_SEC', isBreaking: false,
+      headline: `มอนิเตอร์ 6 ขั้วมหาอำนาจปี 2569: น้ำมันดิบโลกเปิด $${ext.oilPriceUsd}/bbl • จับตา${tenseBloc ? tenseBloc.name : 'ภูมิรัฐศาสตร์'}`,
+      lead: `ความสัมพันธ์การทูต ดัชนีส่งออก (${ext.exportDemandIndex}) และเกราะป้องกันไซเบอร์ (${world.spaceCyber ? world.spaceCyber.cyberShield : 58}/100) เชื่อมโยงตรงต่อต้นทุนพลังงานและ FDI ของไทย`,
+      sourceMetricTh: `น้ำมันโลก $${ext.oilPriceUsd}/bbl | GDP โลก ${ext.globalGrowthPct}% | ดัชนี FDI ${ext.fdiIndex}`,
+      impactTh: 'ราคาน้ำมันโลกที่เปลี่ยนแปลงจะกระทบเงินเฟ้อ ค่าไฟ Ft และห่วงโซ่ส่งออก',
+      factStatus: 'VERIFIED'
+    });
+    pushNewsArticle(world, {
+      outletId: 'VERIFY_26', category: 'FACTCHECK', isBreaking: false,
+      headline: `ศูนย์เช็กชัวร์เปิดระบบตรวจสอบปี 2569: วัดระดับความเชื่อมั่นสื่อไทยเริ่มต้น ${med.mediaTrust}% (ข่าวปลอม ${med.fakeNewsHeat}/100)`,
+      lead: `เมื่อเกิดกระแส IO หรือข่าวบิดเบือน ศูนย์เช็กชัวร์จะเทียบข้อมูลจริงจากฐานข้อมูลรัฐสภา คลัง และ องค์กรอิสระทั้ง 7 แห่ง`,
+      sourceMetricTh: `สื่อสืบสวน ${med.investigativeStrength}/100 | ความเชื่อมั่นสื่อ ${med.mediaTrust}% | IO ${med.fakeNewsHeat}/100`,
+      impactTh: 'การตรวจสอบสำเร็จจะลดข่าวปลอมและฟื้นความเชื่อมั่นสื่อในโลกเกมจริง',
+      factStatus: 'VERIFIED'
+    });
+
+    // Seed 5 authentic initial social posts
+    pushSocialPost(world, {
+      pageId: 'JUBTA', category: 'POLITICS', tone: 'NEU',
+      headline: `ส่องขุมกำลังรัฐบาลใหม่ 2569: ${rank1 ? rank1.name : 'แกนนำ'} คุม ${parl.govSeats} เสียง เก้าอี้รัฐมนตรีลงตัวหรือยัง?`,
+      body: `เปิดเทอมการเมืองวันแรก ชาวโซเชียลจับตา ${pm ? pm.name : 'นายกฯ'} จะประคองเสถียรภาพ (${parl.govStability}%) และดีลมุ้งการเมืองในพรรคร่วมไปได้ตลอดรอดฝั่งหรือไม่`,
+      hashtags: ['#เสถียรภาพรัฐบาล', '#เกาะติดสภา'],
+      sourceTh: `เสียงรัฐบาล ${parl.govSeats} vs ฝ่ายค้าน ${parl.oppSeats} | เสถียรภาพ ${parl.govStability}%`,
+      impactTh: 'สะท้อนแรงกดดันต่อมุ้งการเมืองและตลาดดูด สส.',
+      npcId: pm ? pm.id : null
+    }, medRng);
+    pushSocialPost(world, {
+      pageId: 'SIAN_HOON', category: 'ECONOMY', tone: 'POS',
+      headline: `เปิดกระดาน SET ปีม้า 2569 ที่ ${eco.setIndex} จุด! ตัวท็อป ${topCorp ? topCorp.ticker : 'SET50'} มาร์เก็ตแคป ${topCorp ? Math.round(topCorp.marketCapB) : 500} พันล้าน`,
+      body: `นักลงทุนรายย่อยรอดูทิศทางดอกเบี้ย กนง. ${eco.policyRatePct}% และแผนขับเคลื่อนเศรษฐกิจ SME (${eco.smeHealth}/100) ช่วงไตรมาสแรก`,
+      hashtags: ['#กระดานSET26', '#ปากท้องSME2569'],
+      sourceTh: `SET ${eco.setIndex} | หุ้นนำ ${topCorp ? topCorp.ticker : '-'} ราคา ${topCorp ? topCorp.price.toFixed(2) : '-'} บ.`,
+      impactTh: 'ความเคลื่อนไหวตลาดหุ้นส่งผลต่อความพอใจกลุ่มทุนใหญ่และชนชั้นกลาง',
+      npcId: topCorp ? topCorp.ceoId : null
+    }, medRng);
+    pushSocialPost(world, {
+      pageId: 'WEATHER_77', category: 'SOCIETY', tone: worstPmProv && worstPmProv.pm25 >= 58 ? 'NEG' : 'NEU',
+      headline: `เช้าวันแรกปี 2569! เช็กค่าฝุ่น PM2.5 จ.${worstPmProv ? worstPmProv.name : 'กทม.'} อยู่ที่ ${worstPmProv ? worstPmProv.pm25 : 55} มคก./ลบ.ม.`,
+      body: `เพจติดตามสภาพอากาศ 77 จังหวัดรายงานค่าฝุ่นและสุขภาพเศรษฐกิจระดับจังหวัดแบบเรียลไทม์ พร้อมจุดปักหมุดภัยแล้ง-น้ำท่วมตลอดทั้งปี`,
+      hashtags: ['#ฝุ่นPM25', '#อากาศ77จังหวัด'],
+      sourceTh: `วัดจริงจากฐานข้อมูล จ.${worstPmProv ? worstPmProv.name : 'กทม.'}: PM2.5=${worstPmProv ? worstPmProv.pm25 : 55}`,
+      impactTh: 'ดัชนีภัยพิบัติรายจังหวัดส่งผลต่อ GPP ท้องถิ่นและคะแนนนิยมในพื้นที่',
+      npcId: worstPmProv ? worstPmProv.governorId : null, provId: worstPmProv ? worstPmProv.id : null
+    }, medRng);
+    pushSocialPost(world, {
+      pageId: 'CHEER_THAI', category: 'SPORTS', tone: 'POS',
+      headline: `เปิดปฏิทินเชียร์ไทย 2569! ช้างศึก-ลูกยางสาว-ขนไก่-อีสปอร์ต เตรียมลุยศึกใหญ่ทั้งปี`,
+      body: `แฟนกีฬารอเกาะติด! ผลงานทีมชาติในปีนี้แปรผันตรงกับงบพัฒนาการศึกษา สุขภาพ และดัชนี Soft Power (${world.clusters ? world.clusters.softPowerIndex : 58}/100) ของไทยจริงในเกม`,
+      hashtags: ['#เชียร์ไทยสู้สุดใจ', '#SoftPowerไทย'],
+      sourceTh: `ความพร้อมชาติ: Soft Power ${world.clusters ? world.clusters.softPowerIndex : 58} | การศึกษา ${eco.development ? eco.development.education : 50}`,
+      impactTh: 'ผลแข่งจริงสร้างแรงกระเพื่อมต่อท่องเที่ยวและความนิยมคนรุ่นใหม่',
+      npcId: null
+    }, medRng);
+    const firstWd = world.corruption && Array.isArray(world.corruption.watchdogs) ? world.corruption.watchdogs[0] : null;
+    pushSocialPost(world, {
+      pageId: 'CHAE_KADEE', category: 'FACTCHECK', tone: 'NEU',
+      headline: `ตั้งการ์ดต้านโกงปี 2569! เปิดดัชนีความโปร่งใส ${world.corruption ? world.corruption.transparencyIndex : 50}/100 พร้อมจับตาองค์กรอิสระ 7 แห่ง`,
+      body: `เพจพร้อมเกาะติดจัดซื้อจัดจ้าง 20 กระทรวงและท้องถิ่น 77 จังหวัด หากมีร่องรอยเงินทอนหรือข่าวลือ IO สามารถตรวจสอบหลักฐานเทียบระบบได้ทันที`,
+      hashtags: ['#ความโปร่งใสภาครัฐ', '#เช็กชัวร์ก่อนแชร์'],
+      sourceTh: `ความโปร่งใส ${world.corruption ? world.corruption.transparencyIndex : 50}/100 | สื่อสืบสวน ${med.investigativeStrength}/100`,
+      impactTh: 'ช่วยตรวจสอบหลักฐานและเร่งความคืบหน้าคดีทุจริตเมื่อมีเหตุการณ์เกิดขึ้น',
+      npcId: firstWd ? firstWd.chiefId : null
+    }, medRng);
+  }
+
+  function stepWeekly(world, rng) {
+    ensureMediaStreams(world);
+    const medRng = makeMediaRng(world, rng);
+    computeLiveTrends(world, medRng, true);
+    stepSportsTournament(world, medRng, false);
+    stepFactCheckAndInvestigativeLoop(world, medRng);
+    coverLatestChronicleEvents(world, medRng);
+    stepRotatingBeats(world, medRng);
+  }
+
+  const MediaEngine = {
+    SOCIAL_PAGES,
+    NEWS_OUTLETS,
+    NEWS_CATEGORIES,
+    ensureMediaStreams,
+    initMediaFeed,
+    stepWeekly,
+    stepSportsTournament,
+    computeLiveTrends
+  };
+
   TH26.CITIZEN_GROUPS_TEMPLATE = CITIZEN_GROUPS_TEMPLATE;
   TH26.INDEPENDENT_AGENCIES = INDEPENDENT_AGENCIES;
+  TH26.MediaEngine = MediaEngine;
   TH26.checkProjectKickback = checkProjectKickback;
   TH26.pushAuditTrailCapped = pushAuditTrailCapped;
   TH26.stepCorruptionAndMediaWeekly = stepCorruptionAndMediaWeekly;
@@ -5288,6 +6431,51 @@
           nudgeGrp('middle', 1.5);
           nudgeGrp('tycoon', 1.5);
         }
+      }
+    });
+
+    // R1-17: Zero orphan EventBus topics — deterministic 0-RNG cross-system cascades
+    bus.on('GOVERNMENT_CHANGED', (w) => {
+      if (w.pillars && w.pillars.bot) {
+        w.pillars.bot.mofTension = TH26.round1(TH26.clamp(TH26.finiteNum(w.pillars.bot.mofTension, 25) * 0.90, 8, 92));
+      }
+      if (w.society && w.society.media) {
+        w.society.media.socialViralTemp = Math.round(TH26.clamp(TH26.finiteNum(w.society.media.socialViralTemp, 48) + 3, 18, 88));
+      }
+    });
+    bus.on('AMENDMENT_PROPOSED', (w) => {
+      if (w.society && w.society.media) {
+        w.society.media.socialViralTemp = Math.round(TH26.clamp(TH26.finiteNum(w.society.media.socialViralTemp, 48) + 2, 18, 88));
+      }
+    });
+    bus.on('CONSTITUTION_AMENDED', (w) => {
+      if (w.society && w.society.media) {
+        w.society.media.mediaTrust = TH26.round1(TH26.clamp(TH26.finiteNum(w.society.media.mediaTrust, 62) + 0.8, 22, 84));
+      }
+    });
+    bus.on('MEGAPROJECT_LAUNCHED', (w) => {
+      if (w.economy && Array.isArray(w.economy.corporations)) {
+        for (let i = 0; i < w.economy.corporations.length; i++) {
+          if (w.economy.corporations[i] && w.economy.corporations[i].sectorId === 'PROP') {
+            w.economy.corporations[i].govContractBoost = TH26.round4(TH26.clamp((w.economy.corporations[i].govContractBoost || 0) + 0.004, -0.15, 0.15));
+          }
+        }
+      }
+    });
+    bus.on('MEGAPROJECT_COMPLETED', (w) => {
+      if (w.external) {
+        w.external.tourismIndex = TH26.round1(TH26.clamp(TH26.finiteNum(w.external.tourismIndex, 100) + 0.6, 45, 165));
+      }
+    });
+    bus.on('SATELLITE_LAUNCHED', (w) => {
+      if (w.clusters) {
+        w.clusters.softPowerIndex = TH26.round1(TH26.clamp(TH26.finiteNum(w.clusters.softPowerIndex, 58) + 0.8, 25, 92));
+      }
+    });
+    bus.on('EMERGENCY_DECREE_PROCLAIMED', (w) => {
+      if (w.society && w.society.media) {
+        w.society.media.socialViralTemp = Math.round(TH26.clamp(TH26.finiteNum(w.society.media.socialViralTemp, 48) + 4, 18, 88));
+        w.society.media.fakeNewsHeat = TH26.round1(TH26.clamp(TH26.finiteNum(w.society.media.fakeNewsHeat, 25) + 4, 5, 95));
       }
     });
   }
@@ -5745,6 +6933,8 @@
       pm.id, 'headline', 'จุดเริ่มต้นจำลองสถานการณ์ประเทศไทย ปี พ.ศ. 2569'
     );
 
+    if (TH26.MediaEngine) TH26.MediaEngine.initMediaFeed(world, rng);
+
     world.nextNpcSeq = world.npcs.length + 1000;
     world.rngState = rng.state >>> 0;
     return world;
@@ -5817,8 +7007,8 @@
       if (TH26.SpaceCyber) TH26.SpaceCyber.stepMonthly(world, rng);
     }
 
-    // 4. FIXED-CYCLE ANNUAL HOUSEKEEPING (Every 365 days)
-    if (world.tick % 365 === 0 && TH26.pruneInactiveNpcs) {
+    // 4. CALENDAR-YEAR ANNUAL HOUSEKEEPING (R1-17: year boundary, including leap years)
+    if (prevDt.year !== curDt.year && TH26.pruneInactiveNpcs) {
       TH26.pruneInactiveNpcs(world, false);
     }
 
@@ -6556,6 +7746,88 @@
       w.society.media.socialViralTemp = sPct(w.society.media.socialViralTemp, 45);
       w.society.media.fakeNewsHeat = sPct(w.society.media.fakeNewsHeat, 25);
       w.society.media.mediaTrust = sPct(w.society.media.mediaTrust, 62);
+      const sm = w.society.media;
+      const hadFullMedia = Array.isArray(sm.trends) && Array.isArray(sm.socialFeed) && Array.isArray(sm.newsroom);
+      if (Array.isArray(sm.trends)) {
+        sm.trends = cleanObjArr(sm.trends);
+        sm.trends.forEach((tr) => {
+          tr.tag = sanitizeStr(tr.tag, 60);
+          tr.category = sanitizeStr(tr.category, 32);
+          tr.sentiment = sanitizeStr(tr.sentiment, 16);
+          tr.heatScore = Math.round(sPct(tr.heatScore, 50));
+          tr.postCountK = sNum(tr.postCountK, 1, 0, 1e6);
+          tr.sourceTh = sanitizeStr(tr.sourceTh, 240);
+          tr.impactTh = sanitizeStr(tr.impactTh, 240);
+        });
+      }
+      if (Array.isArray(sm.socialFeed)) {
+        sm.socialFeed = cleanObjArr(sm.socialFeed);
+        sm.socialFeed.forEach((p) => {
+          p.id = TH26.safeId(p.id);
+          p.tick = Math.max(0, Math.round(sNum(p.tick, 0, 0, 1e7)));
+          p.dateTh = sanitizeStr(p.dateTh, 40);
+          p.pageId = TH26.safeId(p.pageId);
+          p.pageName = sanitizeStr(p.pageName, 80);
+          p.handle = sanitizeStr(p.handle, 50);
+          p.avatar = sanitizeStr(p.avatar, 16);
+          p.badge = sanitizeStr(p.badge, 60);
+          p.verified = Boolean(p.verified);
+          p.category = sanitizeStr(p.category, 32);
+          p.tone = sanitizeStr(p.tone, 16);
+          p.headline = sanitizeStr(p.headline, 240);
+          p.body = sanitizeStr(p.body, 500);
+          p.sourceTh = sanitizeStr(p.sourceTh, 240);
+          p.impactTh = sanitizeStr(p.impactTh, 240);
+          p.likesK = sNum(p.likesK, 1, 0, 1e6);
+          p.repostsK = sNum(p.repostsK, 0.5, 0, 1e6);
+          p.commentsK = sNum(p.commentsK, 0.3, 0, 1e6);
+          if (Array.isArray(p.hashtags)) p.hashtags = p.hashtags.map((h) => sanitizeStr(h, 50));
+          if (Array.isArray(p.netizenVoices)) p.netizenVoices = p.netizenVoices.map((v) => sanitizeStr(v, 220));
+          if (p.npcId) p.npcId = TH26.safeId(p.npcId);
+          if (p.provId) p.provId = TH26.safeId(p.provId);
+        });
+      }
+      if (Array.isArray(sm.newsroom)) {
+        sm.newsroom = cleanObjArr(sm.newsroom);
+        sm.newsroom.forEach((a) => {
+          a.id = TH26.safeId(a.id);
+          a.tick = Math.max(0, Math.round(sNum(a.tick, 0, 0, 1e7)));
+          a.dateTh = sanitizeStr(a.dateTh, 40);
+          a.outletId = TH26.safeId(a.outletId);
+          a.outletName = sanitizeStr(a.outletName, 80);
+          a.category = sanitizeStr(a.category, 32);
+          a.categoryTh = sanitizeStr(a.categoryTh, 60);
+          a.isBreaking = Boolean(a.isBreaking);
+          a.headline = sanitizeStr(a.headline, 240);
+          a.lead = sanitizeStr(a.lead, 500);
+          a.sourceMetricTh = sanitizeStr(a.sourceMetricTh, 260);
+          a.impactTh = sanitizeStr(a.impactTh, 240);
+          a.credibilityPct = Math.round(sPct(a.credibilityPct, 65));
+          a.factStatus = sanitizeStr(a.factStatus, 24);
+          if (a.npcId) a.npcId = TH26.safeId(a.npcId);
+          if (a.provId) a.provId = TH26.safeId(a.provId);
+        });
+      }
+      if (Array.isArray(sm.sportsLog)) {
+        sm.sportsLog = cleanObjArr(sm.sportsLog);
+        sm.sportsLog.forEach((sp) => {
+          sp.tick = Math.max(0, Math.round(sNum(sp.tick, 0, 0, 1e7)));
+          sp.dateTh = sanitizeStr(sp.dateTh, 40);
+          sp.sportId = TH26.safeId(sp.sportId);
+          sp.title = sanitizeStr(sp.title, 120);
+          sp.result = sanitizeStr(sp.result, 16);
+          sp.scoreTh = sanitizeStr(sp.scoreTh, 80);
+          sp.winProbPct = Math.round(sPct(sp.winProbPct, 50));
+          sp.sourceFormulaTh = sanitizeStr(sp.sourceFormulaTh, 260);
+          sp.impactTh = sanitizeStr(sp.impactTh, 240);
+        });
+      }
+      if (sm.lastSportsTick != null) sm.lastSportsTick = Math.round(sNum(sm.lastSportsTick, -35, -1000, 1e7));
+      if (sm.lastMediaChronicleId != null) sm.lastMediaChronicleId = TH26.safeId(sm.lastMediaChronicleId);
+      if (sm.mediaSeq != null) sm.mediaSeq = Math.max(1, Math.round(sNum(sm.mediaSeq, 1, 1, 1e9)));
+      if (!hadFullMedia && TH26.MediaEngine) {
+        TH26.MediaEngine.ensureMediaStreams(w);
+      }
     }
     if (w.corruption) {
       w.corruption.transparencyIndex = sPct(w.corruption.transparencyIndex, 40);
@@ -11125,6 +12397,15 @@
           world.npcs[i].roleTitle = 'อดีตสมาชิกวุฒิสภา (ยุบสภาสูงตาม รธน.)';
         }
       }
+      if (world.pillars && world.pillars.speakers && world.pillars.speakers.senateSpeakerId) {
+        const senSpk = world.npcById[world.pillars.speakers.senateSpeakerId];
+        if (senSpk && !senSpk.retired) {
+          senSpk.retired = true;
+          senSpk.roleTitle = 'อดีตประธานวุฒิสภา (ยุบสภาสูงตาม รธน.)';
+        }
+        world.pillars.speakers.senateSpeakerId = null;
+        world.pillars.speakers.senateSpeakerName = '';
+      }
     } else if (pat.id === 'CA_DEBT_BRAKE') {
       world.economy.setIndex = TH26.round1(TH26.clamp(world.economy.setIndex * 1.018, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
       if (world.sovereign && typeof world.sovereign.bondYield10YPct === 'number') {
@@ -11876,7 +13157,7 @@
       }
       if (pr.clan && gradeAPartyPower[pr.clan.partyId]) alignScore += gradeAPartyPower[pr.clan.partyId] * 1.5;
 
-      const porkB = TH26.round1(alignScore > 0 ? Math.min(48, 3.5 + alignScore * 2.1 + (rng ? rng.float(0, 3) : 1)) : 1.2);
+      const porkB = TH26.round1(alignScore > 0 ? Math.min(8.0, 1.2 + alignScore * 0.45 + (rng ? rng.float(0, 0.8) : 0.3)) : 0.5);
       pr.porkBudgetB = porkB;
       totalPorkB += porkB;
 
@@ -11887,6 +13168,12 @@
       } else {
         pr.approval = TH26.round1(TH26.clamp((pr.approval || 50) - 0.7, 8, 95));
       }
+    }
+
+    if (world.tick > 0 && TH26.addPublicDebtDelta && world.economy) {
+      const gdpB = Math.max(12000, (world.economy.gdpTrillionThb || 18.5) * 1000);
+      const fiscalImpactPct = TH26.clamp((totalPorkB / gdpB) * 100 * 0.22, 0.05, 0.42);
+      TH26.addPublicDebtDelta(world, TH26.round4(fiscalImpactPct));
     }
 
     world.parliament.lastPorkSummary = {
@@ -13634,12 +14921,18 @@
     clusterSubTab: 'overview', // overview | megaprojects
     econSubTab: 'overview', // overview | sovereign
     secSubTab: 'overview', // overview | defense | space
+    socSubTab: 'social', // social | news | groups
     chronSubTab: 'feed', // feed | powerweb
+    socialTagFilter: 'ALL',
+    socialCatFilter: 'ALL',
+    newsCatFilter: 'ALL',
+    selectedAmendPatternId: '',
     mapZoom: 1,
     selectedProvinceId: 'BKK',
     selectedNpcId: null,
     npcSearch: '',
     npcRoleFilter: 'ALL',
+    npcPage: 0,
     chronicleFilter: 'ALL',
     chronicleTier: 'ALL', // ALL | headline | major
     undoStack: [],
@@ -13837,7 +15130,7 @@
         const pObj = state.world.parties.find((p) => p.id === pId);
         const fObj = pObj && Array.isArray(pObj.factions) ? pObj.factions.find((fc) => fc.id === fId) : null;
         if (pObj && fObj) {
-          pushUndo();
+          pushUndo('ทดสอบมุ้งการเมือง ' + fObj.name);
           const rng = new TH26.SeededRNG(1);
           rng.state = state.world.rngState >>> 0;
           TH26.FactionsPromises.evaluateFactionRevolt(state.world, pObj, fObj, rng, false);
@@ -13860,13 +15153,17 @@
         const sel = document.getElementById('selAmendPattern');
         const patId = sel ? sel.value : '';
         if (patId && TH26.ConstitutionalPolitics && state.world && !state.world.election.active) {
-          pushUndo();
+          state.selectedAmendPatternId = patId;
+          const prevSnap = TH26.serializeWorld(state.world);
           const rng = new TH26.SeededRNG(1);
           rng.state = state.world.rngState >>> 0;
           const pmId = state.world.parliament && state.world.parliament.pmNpcId;
           const created = TH26.ConstitutionalPolitics.proposePattern(state.world, patId, rng, pmId, 'PARLIAMENT');
           state.world.rngState = rng.state >>> 0;
-          if (created) saveAutosave();
+          if (created) {
+            pushUndoSnap('เสนอร่างแก้ รธน. ' + patId, prevSnap);
+            saveAutosave();
+          }
           renderAll(true);
         }
         return;
@@ -13880,6 +15177,51 @@
       const secSubBtn = e.target.closest('[data-sec-sub]');
       if (secSubBtn) {
         state.secSubTab = secSubBtn.dataset.secSub;
+        renderActiveTab();
+        return;
+      }
+      const socSubBtn = e.target.closest('[data-soc-sub]');
+      if (socSubBtn) {
+        const sub = socSubBtn.dataset.socSub;
+        state.socSubTab = (sub === 'news' || sub === 'groups') ? sub : 'social';
+        renderActiveTab();
+        return;
+      }
+      const socTagBtn = e.target.closest('[data-soc-tag]');
+      if (socTagBtn) {
+        const tg = socTagBtn.dataset.socTag || 'ALL';
+        state.socialTagFilter = (tg !== 'ALL' && state.socialTagFilter === tg) ? 'ALL' : tg;
+        state.socSubTab = 'social';
+        renderActiveTab();
+        return;
+      }
+      const socCatBtn = e.target.closest('[data-soc-cat]');
+      if (socCatBtn) {
+        state.socialCatFilter = socCatBtn.dataset.socCat || 'ALL';
+        renderActiveTab();
+        return;
+      }
+      const newsCatBtn = e.target.closest('[data-news-cat]');
+      if (newsCatBtn) {
+        state.newsCatFilter = newsCatBtn.dataset.newsCat || 'ALL';
+        renderActiveTab();
+        return;
+      }
+      const jumpSocBtn = e.target.closest('[data-jump-soc]');
+      if (jumpSocBtn) {
+        const sub = jumpSocBtn.dataset.jumpSoc;
+        state.socSubTab = (sub === 'news' || sub === 'groups') ? sub : 'social';
+        state.activeTab = 'society';
+        document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === 'society'));
+        renderAll(true);
+        return;
+      }
+      const npcPageBtn = e.target.closest('[data-npc-page]');
+      if (npcPageBtn) {
+        const dir = npcPageBtn.dataset.npcPage;
+        if (dir === 'prev') state.npcPage = Math.max(0, state.npcPage - 1);
+        else if (dir === 'next') state.npcPage = state.npcPage + 1;
+        else state.npcPage = Math.max(0, Math.floor(num(dir, 0)));
         renderActiveTab();
         return;
       }
@@ -13970,13 +15312,16 @@
       if (launchMegaBtn) {
         const tplId = launchMegaBtn.dataset.launchMega;
         if (TH26.Megaprojects && TH26.Megaprojects.launch) {
-          pushUndo('อนุมัติเมกะโปรเจกต์ชาติ ' + tplId);
+          const prevSnap = TH26.serializeWorld(state.world);
           const rng = new TH26.SeededRNG(1);
           rng.state = state.world.rngState >>> 0;
           const pmId = state.world.parliament && state.world.parliament.pmNpcId;
           const created = TH26.Megaprojects.launch(state.world, tplId, rng, pmId);
           state.world.rngState = rng.state >>> 0;
-          if (created) saveAutosave();
+          if (created) {
+            pushUndoSnap('อนุมัติเมกะโปรเจกต์ชาติ ' + tplId, prevSnap);
+            saveAutosave();
+          }
           renderAll(true);
         }
         return;
@@ -13988,7 +15333,7 @@
     try {
       const count = Math.max(0, Math.floor(Number(days) || 0));
       const prevHeadTick = state.world.lastHeadlineTick;
-      if (state.autoPauseHeadline && state.playing && count > 1) {
+      if (state.autoPauseHeadline && count > 1) {
         for (let i = 0; i < count; i++) {
           TH26.stepDay(state.world);
           if (state.world.lastHeadlineTick > prevHeadTick) {
@@ -14034,26 +15379,33 @@
   function startPlay() {
     state.playing = true;
     $('btnPlay').textContent = '⏸️ พัก';
-    clearInterval(state.timer);
-    state.timer = setInterval(() => {
-      const prevTick = state.world.tick;
-      if (!stepSafe(state.speed)) {
+    clearTimeout(state.timer);
+    const scheduleNextTick = () => {
+      if (!state.playing) return;
+      state.timer = setTimeout(() => {
+        if (!state.playing) return;
+        const prevTick = state.world.tick;
+        const stepAmt = state.autoPauseHeadline ? 1 : state.speed;
+        if (!stepSafe(stepAmt)) {
+          renderHeader();
+          return;
+        }
+        if (Math.floor(prevTick / 30) !== Math.floor(state.world.tick / 30)) saveAutosave();
+        // FIX P1 #8: Never clobber focused search inputs / selects during Play!
+        const ae = document.activeElement;
+        const isTyping = ae && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT' || ae.tagName === 'TEXTAREA');
         renderHeader();
-        return;
-      }
-      if (Math.floor(prevTick / 30) !== Math.floor(state.world.tick / 30)) saveAutosave();
-      // FIX P1 #8: Never clobber focused search inputs / selects during Play!
-      const ae = document.activeElement;
-      const isTyping = ae && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT' || ae.tagName === 'TEXTAREA');
-      renderHeader();
-      if (!isTyping) renderActiveTab();
-    }, 350);
+        if (!isTyping) renderActiveTab();
+        scheduleNextTick();
+      }, 350);
+    };
+    scheduleNextTick();
   }
 
   function stopPlay() {
     state.playing = false;
     $('btnPlay').textContent = '▶️ เล่น';
-    clearInterval(state.timer);
+    clearTimeout(state.timer);
     state.timer = null;
   }
 
@@ -14086,15 +15438,31 @@
     if (forceFull) renderActiveTab();
   }
 
+  function getScrollKey(tab) {
+    if (tab === 'parliament') return tab + ':' + state.parlSubTab;
+    if (tab === 'elections') return tab + ':' + state.elecSubTab;
+    if (tab === 'economy') return tab + ':' + state.econSubTab;
+    if (tab === 'clusters') return tab + ':' + state.clusterSubTab;
+    if (tab === 'security') return tab + ':' + state.secSubTab;
+    if (tab === 'society') return tab + ':' + state.socSubTab;
+    if (tab === 'chronicle') return tab + ':' + state.chronSubTab;
+    return tab + ':main';
+  }
+
   function renderActiveTab() {
     const t = state.activeTab;
+    const key = getScrollKey(t);
     const el = $('mainView');
-    const sameTab = state.lastRenderedTab === t;
+    const sameKey = state.lastRenderedTab === key;
     if (state.lastRenderedTab) {
       const boxEls = el.querySelectorAll('.table-wrap, [data-scroll-box]');
       const boxScrolls = [];
       boxEls.forEach((b) => boxScrolls.push({ top: b.scrollTop || 0, left: b.scrollLeft || 0 }));
-      state.scrollMemory[state.lastRenderedTab] = { mainTop: el.scrollTop || 0, boxes: boxScrolls };
+      state.scrollMemory[state.lastRenderedTab] = {
+        mainTop: el.scrollTop || 0,
+        winY: typeof root.scrollY === 'number' ? root.scrollY : 0,
+        boxes: boxScrolls
+      };
     }
     if (t === 'map') renderMapTab(el);
     else if (t === 'parliament') renderParliamentTab(el);
@@ -14112,8 +15480,8 @@
     else if (t === 'watchlist') renderWatchlistTab(el);
     else if (t === 'edit') renderEditTab(el);
 
-    if (sameTab && state.scrollMemory[t]) {
-      const mem = state.scrollMemory[t];
+    if (sameKey && state.scrollMemory[key]) {
+      const mem = state.scrollMemory[key];
       el.scrollTop = mem.mainTop || 0;
       const boxEls = el.querySelectorAll('.table-wrap, [data-scroll-box]');
       boxEls.forEach((b, i) => {
@@ -14122,10 +15490,11 @@
           b.scrollLeft = mem.boxes[i].left;
         }
       });
+      if (mem.winY > 0 && typeof root.scrollTo === 'function') root.scrollTo(0, mem.winY);
     } else {
       el.scrollTop = 0;
     }
-    state.lastRenderedTab = t;
+    state.lastRenderedTab = key;
   }
 
   // Reusable Mini SVG Sparkline (Sonnet 4-KPI Style!)
@@ -14165,9 +15534,9 @@
     return [Number(x.toFixed(1)), Number(y.toFixed(1))];
   }
 
-  function getProvinceFillColor(w, pr) {
+  function getProvinceFillColor(w, pr, constituenciesByProv) {
     if (state.mapLayer === 'party') {
-      const seats = w.constituencies.filter((c) => c.provinceId === pr.id);
+      const seats = (constituenciesByProv && constituenciesByProv[pr.id]) || w.constituencies.filter((c) => c.provinceId === pr.id);
       const tally = {};
       seats.forEach((s) => { tally[s.partyId] = (tally[s.partyId] || 0) + 1; });
       const topId = Object.keys(tally).sort((a, b) => tally[b] - tally[a])[0];
@@ -14203,6 +15572,12 @@
   function buildThailandSvg(w) {
     const outlinePts = TH26.THAILAND_OUTLINE_GEO.map(([lo, la]) => geoToSvg(lo, la).join(',')).join(' ');
     const phuketPts = TH26.PHUKET_OUTLINE_GEO.map(([lo, la]) => geoToSvg(lo, la).join(',')).join(' ');
+    const constituenciesByProv = Object.create(null);
+    for (let i = 0; i < w.constituencies.length; i++) {
+      const c = w.constituencies[i];
+      if (!constituenciesByProv[c.provinceId]) constituenciesByProv[c.provinceId] = [];
+      constituenciesByProv[c.provinceId].push(c);
+    }
     const mpState = w.megaprojects;
     const renderCorridor = (proj, isCompleted) => {
       const pts = (proj.routeProvs || []).map((pid) => {
@@ -14220,11 +15595,10 @@
       ...(mpState.completed || []).map((p) => renderCorridor(p, true)),
       ...(mpState.active || []).map((p) => renderCorridor(p, false))
     ].join('') : '';
-    const bmrSet = new Set(TH26.BMR_IDS || []);
 
     const nodes = w.provinces.map((pr) => {
       const [x, y] = geoToSvg(pr.lon, pr.lat);
-      const fill = getProvinceFillColor(w, pr);
+      const fill = getProvinceFillColor(w, pr, constituenciesByProv);
       const r = state.mapLayer === 'clan'
         ? Math.max(4.5, Math.min(11, 3 + (pr.clan ? pr.clan.power : 40) / 11))
         : Math.max(4.5, Math.min(12, 3.8 + Math.sqrt(pr.seats) * 1.45));
@@ -14233,30 +15607,31 @@
       const tip = `${pr.name} (${pr.seats} เขต) | พอใจ ${pr.approval}%${clanTxt}`;
       return `<g class="prov-node" data-prov="${sId(pr.id)}">
         <title>${esc(tip)}</title>
-        <circle cx="${x}" cy="${y}" r="${Math.max(11, r + 5)}" fill="transparent" />
+        <circle cx="${x}" cy="${y}" r="${Math.max(16, r + 8)}" fill="transparent" />
         <circle cx="${x}" cy="${y}" r="${r.toFixed(1)}" fill="${fill}" stroke="${isSel ? '#ffffff' : '#0d0b08'}" stroke-width="${isSel ? 2.6 : 1}" />
         ${isSel ? `<circle cx="${x}" cy="${y}" r="${(r + 4.5).toFixed(1)}" fill="none" stroke="#fbbf24" stroke-width="1.8" />` : ''}
       </g>`;
     }).join('');
 
-    // BMR Zoom Inset Box (makes BKK/NBI/PTE/SPK/NPT/SKN super easy to tap on 360px mobile!)
+    // R4-03: BMR Zoom Inset Box in Gulf of Thailand (x=268, y=420 — never overlaps Isan!)
     const bmrCoords = [
-      { id: 'PTE', x: 358, y: 40 },
-      { id: 'NBI', x: 350, y: 74 },
-      { id: 'NPT', x: 294, y: 82 },
-      { id: 'BKK', x: 358, y: 112 },
-      { id: 'SKN', x: 312, y: 132 },
-      { id: 'SPK', x: 396, y: 138 }
+      { id: 'PTE', x: 358, y: 450 },
+      { id: 'NBI', x: 350, y: 484 },
+      { id: 'NPT', x: 294, y: 492 },
+      { id: 'BKK', x: 358, y: 522 },
+      { id: 'SKN', x: 312, y: 542 },
+      { id: 'SPK', x: 396, y: 548 }
     ];
     const bmrNodes = bmrCoords.map((pos) => {
       const pr = w.provinceById[pos.id];
       if (!pr) return '';
-      const fill = getProvinceFillColor(w, pr);
+      const fill = getProvinceFillColor(w, pr, constituenciesByProv);
       const isSel = pr.id === state.selectedProvinceId;
       return `<g class="prov-node" data-prov="${sId(pr.id)}">
         <title>${esc(pr.name)} (${pr.seats} เขต)</title>
+        <circle cx="${pos.x}" cy="${pos.y}" r="22" fill="transparent" />
         <circle cx="${pos.x}" cy="${pos.y}" r="14" fill="${fill}" stroke="${isSel ? '#ffffff' : '#0d0b08'}" stroke-width="${isSel ? 2.4 : 1.2}" />
-        <text x="${pos.x}" y="${pos.y + 3.5}" text-anchor="middle" fill="#0d0b08" font-size="8.5" font-weight="800">${esc(pr.id)}</text>
+        <text x="${pos.x}" y="${pos.y + 3.5}" text-anchor="middle" fill="#f5efe4" paint-order="stroke" stroke="#0d0b08" stroke-width="2.6" font-size="10" font-weight="800">${esc(pr.id)}</text>
       </g>`;
     }).join('');
 
@@ -14267,8 +15642,8 @@
       <g class="mega-corridors">${corridorLines}</g>
       ${nodes}
       <g>
-        <rect x="268" y="10" width="160" height="156" rx="9" fill="#14100a" stroke="#574832" stroke-width="1.2" />
-        <text x="278" y="25" fill="#fbbf24" font-size="10" font-weight="700">ขยาย กทม.-ปริมณฑล</text>
+        <rect x="268" y="420" width="160" height="156" rx="9" fill="#14100a" stroke="#574832" stroke-width="1.2" />
+        <text x="278" y="435" fill="#fbbf24" font-size="10.5" font-weight="700">ขยาย กทม.-ปริมณฑล</text>
         ${bmrNodes}
       </g>
     </svg>`;
@@ -14360,7 +15735,15 @@
         </div>
 
         <div class="subbox">
-          <div><b>ผู้ว่าราชการจังหวัด:</b> ${gov ? `<a href="#" data-npc="${sId(gov.id)}">${esc(gov.name)}</a>` : '-'} <span class="badge">${pr.isSpecial ? 'ข้าราชการการเมือง (เลือกตั้ง กทม. • ไม่มีซี)' : 'ข้าราชการประจำ มท. (บริหารสูง S2 / เทียบซี 10)'}</span></div>
+          ${(() => {
+            const isElGov = TH26.isElectedGovernorProvince ? TH26.isElectedGovernorProvince(w, pr) : pr.isSpecial;
+            const govBadge = pr.isSpecial
+              ? 'ข้าราชการการเมือง (เลือกตั้ง กทม. • ไม่มีซี)'
+              : isElGov
+                ? 'ข้าราชการการเมือง (เลือกตั้งโดยตรง • ไม่มีซี)'
+                : 'ข้าราชการประจำ มท. (บริหารสูง S2 / เทียบซี 10)';
+            return `<div><b>ผู้ว่าราชการจังหวัด:</b> ${gov ? `<a href="#" data-npc="${sId(gov.id)}">${esc(gov.name)}</a>` : '-'} <span class="badge">${govBadge}</span></div>`;
+          })()}
           <div><b>นายก อบจ.:</b> ${pao ? `<a href="#" data-npc="${sId(pao.id)}">${esc(pao.name)}</a> <span class="badge" style="border-color:${paoParty ? sColor(paoParty.color) : '#666'}">${esc(paoParty ? paoParty.name : 'อิสระ')}</span>` : '<span class="muted">ปกครองส่วนท้องถิ่นรูปแบบพิเศษ (กทม.)</span>'}</div>
           ${pr.id === 'CBI' && w.clusters && w.clusters.pattayaMayorId ? `<div><b>🏖️ นายกเมืองพัทยา (รูปแบบพิเศษ):</b> <a href="#" data-npc="${sId(w.clusters.pattayaMayorId)}">${esc(w.clusters.pattayaMayorName)}</a></div>` : ''}
           ${pr.clan ? `<div><b>👑 บ้านใหญ่ประจำจังหวัด:</b> ${esc(pr.clan.familyName)} (<a href="#" data-npc="${sId(pr.clan.headNpcId)}">${esc(pr.clan.headName)}</a>) • พลัง <b>${pct(pr.clan.power)}/100</b> • หนุน <span class="badge" style="border-color:${clanParty ? sColor(clanParty.color) : '#888'}">${esc(clanParty ? clanParty.name : '-')}</span></div>` : ''}
@@ -14390,11 +15773,12 @@
       </tr>`;
     }).join('');
 
+    const senSeatsCount = num(w.constitution && w.constitution.senateSeats, 200);
     const billRows = w.parliament.recentBills.map((b) => `<tr>
       <td>${esc(b.dateTh)}</td>
       <td>${esc(b.title)}</td>
       <td>${num(b.yesVotes)}-${num(b.noVotes)}</td>
-      <td>${num(b.senateYes)}/${num(w.constitution && w.constitution.senateSeats, 200)}</td>
+      <td>${senSeatsCount > 0 ? `${num(b.senateYes)}/${senSeatsCount}` : '<span class="muted">สภาเดี่ยว</span>'}</td>
       <td class="${b.passed ? 'pos' : 'neg'}">${esc(b.statusTh)}</td>
     </tr>`).join('') || '<tr><td colspan="5" class="muted">ยังไม่มีร่างกฎหมายเข้าสภา</td></tr>';
 
@@ -14458,11 +15842,13 @@
 
       const allPats = (TH26.ConstitutionalPolitics && TH26.ConstitutionalPolitics.PATTERNS) || [];
       const availPats = allPats.filter((p) => !p.isAlreadyActive(ch));
-      const patOpts = availPats.map((p) => `<option value="${esc(p.id)}">[${esc(p.categoryTh)}] ${esc(p.shortTitle)}${p.requiresReferendum ? ' (ประชามติ)' : ''}</option>`).join('');
+      const curSelPat = availPats.some((p) => p.id === state.selectedAmendPatternId) ? state.selectedAmendPatternId : (availPats[0] ? availPats[0].id : '');
+      state.selectedAmendPatternId = curSelPat;
+      const patOpts = availPats.map((p) => `<option value="${esc(p.id)}" ${p.id === curSelPat ? 'selected' : ''}>[${esc(p.categoryTh)}] ${esc(p.shortTitle)}${p.requiresReferendum ? ' (ประชามติ)' : ''}</option>`).join('');
       const sandboxBox = availPats.length ? `<div class="subbox" style="margin-top:10px">
         <div style="font-size:12px;margin-bottom:6px"><b>⚡ โหมดทดลองผู้สังเกตการณ์ (God-Sandbox):</b> ทดลองยื่นร่างแก้รัฐธรรมนูญเข้าสู่วาระที่ 1 ทันที</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-          <select id="selAmendPattern" class="inp" style="flex:1;min-width:200px">${patOpts}</select>
+          <select id="selAmendPattern" class="input-sm" style="flex:1;min-width:200px">${patOpts}</select>
           <button class="btn-sm" data-propose-amend="1" ${actAm || w.election.active ? 'disabled' : ''}>📜 เสนอร่างเข้าสภา</button>
         </div>
       </div>` : '';
@@ -14471,7 +15857,7 @@
       <div class="grid-2">
         <div class="card">
           <h3>📜 โครงสร้างรัฐธรรมนูญที่บังคับใช้อยู่ปัจจุบัน</h3>
-          <div class="kpi-grid" style="margin-top:8px">
+          <div class="kpi-row" style="margin-top:8px">
             <div class="kpi"><div class="kpi-l">สูตรเลือกตั้ง (500 ส.ส.)</div><div class="kpi-v" style="font-size:13px">${esc(formulaLabel)}</div></div>
             <div class="kpi"><div class="kpi-l">เกณฑ์ขั้นต่ำ / E-Vote</div><div class="kpi-v" style="font-size:13px">${num(ch.partyListThresholdPct, 0)}% / ${ch.digitalVotingEnabled ? 'เปิดใช้' : 'ปกติ'}</div></div>
             <div class="kpi"><div class="kpi-l">วุฒิสภา (${num(ch.senateSeats, 200)} คน)</div><div class="kpi-v" style="font-size:13px">${esc(senModeLabel)}</div></div>
@@ -14491,6 +15877,8 @@
           <div class="table-wrap" style="max-height:210px"><table><thead><tr><th>วันที่</th><th>ร่างแก้ไข</th><th>ผู้เสนอ</th><th>ผลลัพธ์</th></tr></thead><tbody>${attRows}</tbody></table></div>
         </div>
       </div>`;
+      const selAm = $('selAmendPattern');
+      if (selAm) selAm.onchange = (ev) => { state.selectedAmendPatternId = ev.target.value; };
       return;
     }
 
@@ -14502,7 +15890,7 @@
         <div class="table-wrap"><table><thead><tr><th>กระทรวง</th><th>รัฐมนตรี</th><th>โควตาพรรค</th><th>ผลงาน</th><th>แผลฉาว</th></tr></thead><tbody>${cabRows}</tbody></table></div>
       </div>
       <div class="card">
-        <h3>การพิจารณาร่างกฎหมาย &amp; งบประมาณประจำปี (สส. 500 + สว. ${num(ch && ch.senateSeats, 200)})</h3>
+        <h3>การพิจารณาร่างกฎหมาย &amp; งบประมาณประจำปี (${senSeatsCount > 0 ? `สส. 500 + สว. ${senSeatsCount}` : 'สภาเดี่ยว 500 สส.'})</h3>
         <div class="table-wrap" style="max-height:220px"><table><thead><tr><th>วันที่</th><th>ร่างกฎหมาย</th><th>สส.</th><th>สว.</th><th>ผล</th></tr></thead><tbody>${billRows}</tbody></table></div>
         <h3 style="margin-top:12px">ประวัติศึกซักฟอก (ม.151)</h3>
         <div class="table-wrap" style="max-height:170px"><table><thead><tr><th>วันที่</th><th>ประเภท</th><th>เป้าหมาย</th><th>คะแนน</th><th>ผลลัพธ์</th></tr></thead><tbody>${debateRows}</tbody></table></div>
@@ -14521,7 +15909,7 @@
       const ldr = w.npcById[p.leaderId];
       const isWp = watchedParties.includes(p.id);
       return `<tr>
-        <td><button class="btn-sm ${isWp ? 'active' : ''}" style="padding:1px 5px;margin-right:4px" data-watch-party="${sId(p.id)}" title="ติดตามพรรค">${isWp ? '★' : '☆'}</button><i class="dot" style="background:${sColor(p.color)}"></i><b>${esc(p.name)}</b></td>
+        <td><button class="btn-sm watch-star ${isWp ? 'active' : ''}" style="margin-right:4px" data-watch-party="${sId(p.id)}" title="ติดตามพรรค">${isWp ? '★' : '☆'}</button><i class="dot" style="background:${sColor(p.color)}"></i><b>${esc(p.name)}</b></td>
         <td>${ldr ? `<a href="#" data-npc="${sId(ldr.id)}">${esc(ldr.name)}</a>` : '-'}</td>
         <td><span class="badge ${p.inGovernment ? 'b-gov' : 'b-opp'}">${p.inGovernment ? 'รัฐบาล' : 'ฝ่ายค้าน'}</span></td>
         <td><b>${num(p.totalSeats)}</b> (${num(p.constituencySeats)}+${num(p.partyListSeats)})</td>
@@ -14625,6 +16013,7 @@
   // ============================================================================
   function renderEconomyTab(el) {
     const w = state.world;
+    if (TH26.Sovereign && TH26.Sovereign.ensureState) TH26.Sovereign.ensureState(w);
     const eco = w.economy;
     const dev = eco.development;
     const sv = w.sovereign || { bondYield10YPct: 2.55, creditRating: 'BBB+', outlook: 'STABLE', bidToCover: 2.15, foreignHoldingPct: 16.5, history: [] };
@@ -14641,7 +16030,7 @@
     const corpRows = eco.corporations.slice().sort((a, b) => b.marketCapB - a.marketCapB).map((c) => {
       const isWc = watchedCorps.includes(c.id);
       return `<tr>
-      <td><button class="btn-sm ${isWc ? 'active' : ''}" style="padding:1px 5px;margin-right:4px" data-watch-corp="${sId(c.id)}" title="ติดตามหุ้น">${isWc ? '★' : '☆'}</button><b>${esc(c.ticker)}</b></td>
+      <td><button class="btn-sm watch-star ${isWc ? 'active' : ''}" style="margin-right:4px" data-watch-corp="${sId(c.id)}" title="ติดตามหุ้น">${isWc ? '★' : '☆'}</button><b>${esc(c.ticker)}</b></td>
       <td>${esc(c.name)}<div class="muted" style="font-size:11px">${esc(c.sectorName)}</div></td>
       <td><a href="#" data-npc="${sId(c.ceoId)}">${esc(c.ceoName)}</a></td>
       <td>${fmtFix(c.price, 2)}</td>
@@ -14686,6 +16075,7 @@
 
   function renderSovereignRegimesSubTab(el, econSubBar) {
     const w = state.world;
+    if (TH26.Sovereign && TH26.Sovereign.ensureState) TH26.Sovereign.ensureState(w);
     const eco = w.economy;
     const sv = w.sovereign || { bondYield10YPct: 2.55, creditRating: 'BBB+', outlook: 'STABLE', bidToCover: 2.15, foreignHoldingPct: 16.5, history: [] };
     const pr = w.policyRegimes || {};
@@ -14724,7 +16114,7 @@
       </div>
       <div class="subbox" style="margin-bottom:10px">
         <b>ผลรวมเชิงโครงสร้างของ 8 คันโยก + เรตติ้งปัจจุบัน:</b>
-        ดุลการคลังรายเดือน ${eff.taxReliefMonthly <= 0 ? '<span class="pos">' + fmtFix(-eff.taxReliefMonthly, 3) + '% ช่วยลดหนี้</span>' : 'ปกติ'} |
+        ดุลการคลังรายเดือน ${eff.taxReliefMonthly < -0.0005 ? '<span class="pos">' + fmtFix(-eff.taxReliefMonthly, 3) + '% ช่วยลดหนี้</span>' : eff.taxReliefMonthly > 0.0005 ? '<span class="neg">-' + fmtFix(eff.taxReliefMonthly, 3) + '% เพิ่มภาระหนี้</span>' : '<span>สมดุล (0.000%)</span>'} |
         GDP ${eff.growthOffset >= 0 ? '+' : ''}${fmtFix(eff.growthOffset, 2)}% |
         FDI ${eff.fdiOffset >= 0 ? '+' : ''}${fmtFix(eff.fdiOffset, 1)} |
         ส่งออก ${eff.exportOffset >= 0 ? '+' : ''}${fmtFix(eff.exportOffset, 1)} |
@@ -14934,7 +16324,7 @@
         : (chk.owned > 0 ? 'ซื้อล็อตเพิ่ม' : 'ซื้อ');
       return `<div class="subbox" style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
         <span><b>${esc(a.name)}</b> <span class="muted">(${esc(vendorTh(a.vendorBloc))} • ${num(a.costB)} พันล.)</span> <span class="badge">${num(chk.owned)}/${num(chk.maxQty)}</span></span>
-        <button class="btn-sm" data-procure-arm="${sId(a.id)}" ${chk.ok ? '' : 'disabled'}>${esc(btnLabel)}</button>
+        <button class="btn-sm arms-row-btn" data-procure-arm="${sId(a.id)}" ${chk.ok ? '' : 'disabled'}>${esc(btnLabel)}</button>
       </div>`;
     }).join('');
 
@@ -15116,11 +16506,210 @@
   }
 
   // ============================================================================
-  // TAB 5: 8 CITIZEN GROUPS, FAKE NEWS / MEDIA TRUST & PROTESTS
+  // TAB 5: LIVING SOCIAL MEDIA WINDOW, MULTI-CATEGORY NEWSROOM & CITIZEN GROUPS
   // ============================================================================
+  function renderMediaEntityLink(w, npcId, provId) {
+    const bits = [];
+    if (npcId && w.npcById[npcId]) {
+      bits.push(`<a href="#" data-npc="${sId(npcId)}">👤 ${esc(w.npcById[npcId].name)}</a>`);
+    }
+    if (provId && w.provinceById[provId]) {
+      bits.push(`<a href="#" data-prov="${sId(provId)}">📍 จ.${esc(w.provinceById[provId].name)}</a>`);
+    }
+    return bits.join(' • ');
+  }
+
   function renderSocietyTab(el) {
     const w = state.world;
+    if (TH26.MediaEngine) TH26.MediaEngine.ensureMediaStreams(w);
     const med = w.society.media;
+    const activeSub = state.socSubTab || 'social';
+
+    const subBar = `<div class="toolbar" style="margin-bottom:10px;gap:6px;flex-wrap:wrap">
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn-sm ${activeSub === 'social' ? 'active' : ''}" data-soc-sub="social">📱 โลกโซเชียล (#เทรนด์ &amp; เพจ)</button>
+        <button class="btn-sm ${activeSub === 'news' ? 'active' : ''}" data-soc-sub="news">📰 หน้าต่างข่าวสาร (${(med.newsroom || []).length})</button>
+        <button class="btn-sm ${activeSub === 'groups' ? 'active' : ''}" data-soc-sub="groups">👥 กลุ่มประชาชน 8 กลุ่ม &amp; ม็อบ (${w.society.activeProtests.length})</button>
+      </div>
+    </div>`;
+
+    const pulseKpis = `<div class="kpi-row">
+      <div class="kpi"><div class="kpi-l">ความพอใจรวมประชาชน</div><div class="kpi-v">${pct(w.society.overallApproval)}%</div></div>
+      <div class="kpi"><div class="kpi-l">ความเชื่อมั่นสื่อหลัก</div><div class="kpi-v ${num(med.mediaTrust) < 42 ? 'neg' : 'pos'}">${pct(med.mediaTrust)}/100</div></div>
+      <div class="kpi"><div class="kpi-l">กระแสไวรัลโซเชียล</div><div class="kpi-v">${pct(med.socialViralTemp)}/100</div></div>
+      <div class="kpi"><div class="kpi-l">ความแรงข่าวปลอม/IO</div><div class="kpi-v ${num(med.fakeNewsHeat) > 60 ? 'neg' : ''}">${pct(med.fakeNewsHeat)}/100</div></div>
+      <div class="kpi"><div class="kpi-l">ม็อบที่กำลังชุมนุม</div><div class="kpi-v ${w.society.activeProtests.length > 0 ? 'neg' : ''}">${w.society.activeProtests.length} จุด</div></div>
+    </div>`;
+
+    if (activeSub === 'social') {
+      const trends = Array.isArray(med.trends) ? med.trends : [];
+      const feedAll = Array.isArray(med.socialFeed) ? med.socialFeed : [];
+      const tagF = state.socialTagFilter || 'ALL';
+      const catF = state.socialCatFilter || 'ALL';
+
+      const filteredPosts = feedAll.filter((p) => {
+        if (tagF !== 'ALL' && !(Array.isArray(p.hashtags) && p.hashtags.includes(tagF))) return false;
+        if (catF !== 'ALL' && p.category !== catF) return false;
+        return true;
+      });
+
+      const trendRows = trends.map((tr) => {
+        const sentCls = tr.sentiment === 'POS' ? 'pos' : tr.sentiment === 'NEG' ? 'neg' : 'muted';
+        const isAct = tagF === tr.tag;
+        return `<div class="trend-item ${isAct ? 'active' : ''}" data-soc-tag="${esc(tr.tag)}">
+          <div class="trend-top">
+            <span class="trend-tag">#${num(tr.rank)} ${esc(tr.tag)}</span>
+            <span class="badge ${tr.sentiment === 'NEG' ? 'verify-warn' : tr.sentiment === 'POS' ? 'verify-ok' : ''}">${fmtFix(tr.postCountK, 1)}K โพสต์</span>
+          </div>
+          <div class="${sentCls}" style="font-size:11px;margin-top:3px">ความร้อนแรง ${pct(tr.heatScore)}/100 • ${esc(tr.sourceTh)}</div>
+          <div class="muted" style="font-size:10.5px;margin-top:2px">⚡ ${esc(tr.impactTh)}</div>
+        </div>`;
+      }).join('') || '<div class="muted">กำลังคำนวณกระแสแฮชแท็ก...</div>';
+
+      const catBtns = [
+        ['ALL', 'ทั้งหมด'], ['POLITICS', '🏛️ การเมือง'], ['ECONOMY', '📈 เศรษฐกิจ/หุ้น'],
+        ['SPORTS', '⚽ กีฬา/Soft Power'], ['SOCIETY', '🌤️ สังคม/ภูมิภาค'], ['FACTCHECK', '🕵️ เช็กชัวร์']
+      ].map(([k, lbl]) => `<button class="btn-sm ${catF === k ? 'active' : ''}" data-soc-cat="${k}">${lbl}</button>`).join('');
+
+      const postCards = filteredPosts.map((p) => {
+        const tagChips = (p.hashtags || []).map((tg) => `<span class="hashtag" data-soc-tag="${esc(tg)}">${esc(tg)}</span>`).join('');
+        const voicesHtml = (p.netizenVoices && p.netizenVoices.length)
+          ? `<div class="social-voices">${p.netizenVoices.map((v) => `<div>💬 ${esc(v)}</div>`).join('')}</div>` : '';
+        const linkHtml = renderMediaEntityLink(w, p.npcId, p.provId);
+        return `<div class="social-card">
+          <div class="social-head">
+            <div class="social-page">
+              <div class="social-avatar">${esc(p.avatar || '📱')}</div>
+              <div>
+                <div><b>${esc(p.pageName)}</b> <span class="muted" style="font-size:11px">${esc(p.handle)}</span></div>
+                <div class="muted" style="font-size:11px">${esc(p.dateTh)} • <span class="badge ${p.verified ? 'verify-ok' : 'verify-fake'}">${esc(p.badge)}</span></div>
+              </div>
+            </div>
+            ${linkHtml ? `<div style="font-size:11px">${linkHtml}</div>` : ''}
+          </div>
+          <div style="font-weight:700;margin-bottom:3px">${esc(p.headline)}</div>
+          <div style="font-size:12px">${esc(p.body)}</div>
+          <div style="margin-top:4px">${tagChips}</div>
+          ${voicesHtml}
+          <div class="source-strip">📊 <b>แหล่งคำนวณจริง:</b> ${esc(p.sourceTh)}</div>
+          <div class="impact-strip">⚡ <b>ผลกระทบในเกม:</b> ${esc(p.impactTh)}</div>
+          <div class="social-stats">
+            <span>❤️ ${fmtFix(p.likesK, 1)}K ถูกใจ</span>
+            <span>🔁 ${fmtFix(p.repostsK, 1)}K รีโพสต์</span>
+            <span>💬 ${fmtFix(p.commentsK, 1)}K คอมเมนต์</span>
+          </div>
+        </div>`;
+      }).join('') || '<div class="subbox muted">ไม่พบโพสต์โซเชียลที่ตรงกับแฮชแท็กหรือหมวดที่เลือก (กดปุ่มล้างตัวกรองเพื่อดูทั้งหมด)</div>';
+
+      el.innerHTML = `${subBar}${pulseKpis}
+      <div class="soc-layout">
+        <div class="card">
+          <div class="toolbar">
+            <h3>🔥 เทรนด์ไทยมาแรง (Top 6)</h3>
+            ${tagF !== 'ALL' ? `<button class="btn-sm" data-soc-tag="ALL">ล้าง ${esc(tagF)}</button>` : ''}
+          </div>
+          <div class="muted" style="font-size:11px;margin-bottom:8px">คลิก #แฮชแท็ก เพื่อกรองฟีด • อันดับ 1 ส่งแรงสั่นสะเทือนสู่เสถียรภาพ/ตลาด/ความนิยมจริง</div>
+          ${trendRows}
+        </div>
+        <div class="card">
+          <div class="toolbar">
+            <h3>📱 ฟีดเพจดังโซเชียลไทย (${filteredPosts.length}/${feedAll.length})</h3>
+            <div style="display:flex;flex-wrap:wrap;gap:4px">${catBtns}</div>
+          </div>
+          <div data-scroll-box style="max-height:560px;overflow-y:auto">${postCards}</div>
+        </div>
+      </div>`;
+      return;
+    }
+
+    if (activeSub === 'news') {
+      const newsAll = Array.isArray(med.newsroom) ? med.newsroom : [];
+      const catF = state.newsCatFilter || 'ALL';
+      const cats = (TH26.MediaEngine && TH26.MediaEngine.NEWS_CATEGORIES) || [
+        { id: 'ALL', label: '📰 หน้าแรก (ทั้งหมด)' },
+        { id: 'POLITICS', label: '🏛️ การเมือง' },
+        { id: 'ECONOMY', label: '📈 เศรษฐกิจ & หุ้น' },
+        { id: 'SPORTS', label: '⚽ กีฬา & Soft Power' },
+        { id: 'SOCIETY', label: '🌤️ สังคม & ภัยพิบัติ' },
+        { id: 'WORLD_SEC', label: '🌍 ต่างประเทศ & ความมั่นคง' },
+        { id: 'FACTCHECK', label: '🛡️ เช็กชัวร์ / Fact Check' }
+      ];
+      const filteredNews = newsAll.filter((a) => catF === 'ALL' || a.category === catF);
+      const breakingArt = newsAll.find((a) => a.isBreaking) || newsAll[0];
+      const leadArt = filteredNews[0] || null;
+      const restNews = filteredNews.slice(1);
+
+      const tickerHtml = breakingArt
+        ? `<div class="news-ticker"><span class="badge verify-fake">⚡ ข่าวด่วนสด</span><b>${esc(breakingArt.outletName)}:</b><span>${esc(breakingArt.headline)}</span><span class="muted">(${esc(breakingArt.dateTh)})</span></div>`
+        : '';
+
+      const catBar = `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px">${cats.map((c) => `<button class="btn-sm ${catF === c.id ? 'active' : ''}" data-news-cat="${esc(c.id)}">${esc(c.label)}</button>`).join('')}</div>`;
+
+      const renderVerifyBadge = (art) => {
+        if (art.factStatus === 'FAKE_IO') return `<span class="badge verify-fake">❌ ข่าวปลอม/IO • เชื่อมั่น ${pct(art.credibilityPct)}%</span>`;
+        if (art.factStatus === 'MISLEADING') return `<span class="badge verify-warn">⚠️ ข้อมูลคลาดเคลื่อน • ${pct(art.credibilityPct)}%</span>`;
+        return `<span class="badge verify-ok">✓ เช็กแหล่งจริงแล้ว • เชื่อมั่น ${pct(art.credibilityPct)}%</span>`;
+      };
+
+      const leadHtml = leadArt ? (() => {
+        const lk = renderMediaEntityLink(w, leadArt.npcId, leadArt.provId);
+        return `<div class="news-hero">
+          <div class="news-meta">
+            <span><span class="badge b-head">📌 ข่าวเด่นหมวด ${esc(leadArt.categoryTh)}</span> <b>${esc(leadArt.outletName)}</b> • ${esc(leadArt.dateTh)}</span>
+            ${renderVerifyBadge(leadArt)}
+          </div>
+          <h3 style="margin:4px 0 6px 0;color:var(--gold-hi)">${esc(leadArt.headline)}</h3>
+          <div style="font-size:12.5px">${esc(leadArt.lead)}</div>
+          <div class="source-strip">📊 <b>แหล่งที่มา &amp; การคำนวณจริง:</b> ${esc(leadArt.sourceMetricTh)}</div>
+          <div class="impact-strip">⚡ <b>ผลกระทบต่อโลกในเกม:</b> ${esc(leadArt.impactTh)}${lk ? ` • ${lk}` : ''}</div>
+        </div>`;
+      })() : '<div class="subbox muted">ยังไม่มีข่าวในหมวดที่เลือก (ลองกดเดินหน้าเวลา +30D เพื่อติดตามข่าวใหม่)</div>';
+
+      const cardsHtml = restNews.map((a) => {
+        const lk = renderMediaEntityLink(w, a.npcId, a.provId);
+        return `<div class="news-card">
+          <div>
+            <div class="news-meta">
+              <span><b>${esc(a.outletName)}</b> <span class="badge">${esc(a.categoryTh)}</span></span>
+              <span>${esc(a.dateTh)}</span>
+            </div>
+            <div style="margin-bottom:5px">${renderVerifyBadge(a)}</div>
+            <div style="font-weight:700;font-size:13px;margin-bottom:4px">${esc(a.headline)}</div>
+            <div style="font-size:12px;color:#e7dfd0">${esc(a.lead)}</div>
+          </div>
+          <div>
+            <div class="source-strip">📊 ${esc(a.sourceMetricTh)}</div>
+            <div class="impact-strip">⚡ ${esc(a.impactTh)}${lk ? ` • ${lk}` : ''}</div>
+          </div>
+        </div>`;
+      }).join('');
+
+      const spRows = (catF === 'ALL' || catF === 'SPORTS') && Array.isArray(med.sportsLog) && med.sportsLog.length
+        ? `<div class="card" style="margin-top:10px">
+            <h3>🏆 ผลแข่งขันกีฬาทีมชาติ &amp; Soft Power (คำนวณจริงจาก การศึกษา/สุขภาพ/Soft Power/รมว.ท่องเที่ยวฯ)</h3>
+            <div class="table-wrap" style="max-height:200px"><table><thead><tr><th>วันที่</th><th>รายการ</th><th>สกอร์</th><th>โอกาสชนะจริง</th><th>ผลกระทบในเกม</th></tr></thead><tbody>${med.sportsLog.map((sp) => `<tr>
+              <td>${esc(sp.dateTh)}</td>
+              <td><b>${esc(sp.title)}</b></td>
+              <td class="${sp.result === 'WIN' ? 'pos' : sp.result === 'LOSS' ? 'neg' : ''}">${esc(sp.scoreTh)}</td>
+              <td>${pct(sp.winProbPct)}%</td>
+              <td style="font-size:11px">${esc(sp.impactTh)}</td>
+            </tr>`).join('')}</tbody></table></div>
+          </div>`
+        : '';
+
+      el.innerHTML = `${subBar}${pulseKpis}${tickerHtml}
+      <div class="card">
+        <div class="toolbar">
+          <h3>📰 หน้าต่างสำนักข่าวไทย (${filteredNews.length} รายงาน)</h3>
+          <span class="muted" style="font-size:11px">ทุกพาดหัวอ้างอิงตัวเลขจำลองจริงและส่งผลย้อนกลับสู่เกม</span>
+        </div>
+        ${catBar}
+        ${leadHtml}
+        <div class="news-grid">${cardsHtml}</div>
+      </div>${spRows}`;
+      return;
+    }
+
     const grpBars = w.society.groups.map((g) => `<div class="bar-row">
       <span>${esc(g.name)} (${pct(g.sharePct)}%)</span>
       <div class="bar-bg"><div class="bar-fg" style="width:${pct(g.approval)}%;background:${pct(g.approval) < 40 ? '#ef4444' : pct(g.approval) > 62 ? '#10b981' : '#f59e0b'}"></div></div>
@@ -15131,7 +16720,7 @@
       <b>📢 ม็อบ${esc(p.groupName)}</b> ที่ จ.${esc(p.provinceName)} | ความร้อนแรง <b>${pct(p.intensity)}/100</b> | ชุมนุมมาแล้ว ${num(p.daysActive)} วัน
     </div>`).join('') || '<div class="subbox muted">ไม่มีการชุมนุมประท้วงขนาดใหญ่ในขณะนี้</div>';
 
-    el.innerHTML = `<div class="grid-2">
+    el.innerHTML = `${subBar}${pulseKpis}<div class="grid-2">
       <div class="card">
         <h3>ความพึงพอใจของประชาชน 8 กลุ่ม (เฉลี่ย ${pct(w.society.overallApproval)}%)</h3>
         <div class="bar-list">${grpBars}</div>
@@ -15224,6 +16813,7 @@
   function buildNpcListHtml(w, selectedId) {
     const q = state.npcSearch.trim().toLowerCase();
     const spk = w.pillars && w.pillars.speakers;
+    const PAGE_SIZE = 50;
     const matched = w.npcs.filter((n) => {
       if (state.npcRoleFilter !== 'ALL') {
         if (state.npcRoleFilter === 'SPEAKER') {
@@ -15237,18 +16827,22 @@
       return true;
     });
     const total = matched.length;
-    const list = matched.slice(0, 70);
+    const maxPage = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1);
+    const page = Math.max(0, Math.min(state.npcPage || 0, maxPage));
+    state.npcPage = page;
+    const startIdx = page * PAGE_SIZE;
+    const list = matched.slice(startIdx, startIdx + PAGE_SIZE);
     const rows = list.map((n) => `<tr class="${selectedId && n.id === selectedId ? 'row-sel' : ''}">
       <td><a href="#" data-npc="${sId(n.id)}">${esc(n.name)}</a> ${!n.alive ? '🕯️' : n.retired ? '🪑' : ''}</td>
       <td class="muted">${esc(n.roleTitle)}</td>
       <td>${Math.floor(num(n.age))}</td>
     </tr>`).join('') || '<tr><td colspan="3" class="muted">ไม่พบบุคคลที่ตรงเงื่อนไข</td></tr>';
-    return { list, total, rows };
+    return { list, total, rows, page, maxPage, startIdx };
   }
 
   function renderNpcsTab(el) {
     const w = state.world;
-    const { list, total, rows } = buildNpcListHtml(w, state.selectedNpcId);
+    const { list, total, rows, page, maxPage, startIdx } = buildNpcListHtml(w, state.selectedNpcId);
     const npc = w.npcById[state.selectedNpcId] || list[0] || w.npcs[0];
     const facets = npc && npc.mind ? TH26.Mind.deriveFacets(npc) : null;
     const party = npc && npc.partyId ? getParty(npc.partyId) : null;
@@ -15281,6 +16875,7 @@
               <option value="SPEAKER" ${state.npcRoleFilter === 'SPEAKER' ? 'selected' : ''}>ประธานสภา/วุฒิฯ</option>
               <option value="GOVERNOR" ${state.npcRoleFilter === 'GOVERNOR' ? 'selected' : ''}>ผู้ว่าฯ</option>
               <option value="PAO" ${state.npcRoleFilter === 'PAO' ? 'selected' : ''}>นายก อบจ.</option>
+              <option value="LOCAL_EXEC" ${state.npcRoleFilter === 'LOCAL_EXEC' ? 'selected' : ''}>นายกเมืองพัทยา/ท้องถิ่นพิเศษ</option>
               <option value="CLAN_HEAD" ${state.npcRoleFilter === 'CLAN_HEAD' ? 'selected' : ''}>ผู้นำบ้านใหญ่</option>
               <option value="TYCOON" ${state.npcRoleFilter === 'TYCOON' ? 'selected' : ''}>ซีอีโอ</option>
               <option value="WATCHDOG" ${state.npcRoleFilter === 'WATCHDOG' ? 'selected' : ''}>องค์กรอิสระ</option>
@@ -15292,7 +16887,13 @@
           </div>
         </div>
         <div class="table-wrap"><table><thead><tr><th>ชื่อ-นามสกุล</th><th>ตำแหน่ง</th><th>อายุ</th></tr></thead><tbody id="npcTableBody">${rows}</tbody></table></div>
-        <div id="npcMatchNote" class="muted" style="font-size:11px;margin-top:6px">แสดง ${list.length} จาก ${total} คนที่ตรงเงื่อนไข</div>
+        <div class="toolbar" style="margin-top:6px;margin-bottom:0">
+          <div id="npcMatchNote" class="muted" style="font-size:11px">แสดง ${total ? `${startIdx + 1}–${startIdx + list.length}` : 0} จาก ${total} คน (หน้า ${page + 1}/${maxPage + 1})</div>
+          <div style="display:flex;gap:4px">
+            <button id="btnNpcPrev" class="btn-sm" data-npc-page="prev" ${page <= 0 ? 'disabled' : ''}>◀ ก่อนหน้า</button>
+            <button id="btnNpcNext" class="btn-sm" data-npc-page="next" ${page >= maxPage ? 'disabled' : ''}>ถัดไป ▶</button>
+          </div>
+        </div>
       </div>
 
       <div class="card">
@@ -15329,19 +16930,25 @@
       const res = buildNpcListHtml(state.world, state.selectedNpcId);
       tbody.innerHTML = res.rows;
       const note = $('npcMatchNote');
-      if (note) note.textContent = `แสดง ${res.list.length} จาก ${res.total} คนที่ตรงเงื่อนไข`;
+      if (note) note.textContent = `แสดง ${res.total ? `${res.startIdx + 1}–${res.startIdx + res.list.length}` : 0} จาก ${res.total} คน (หน้า ${res.page + 1}/${res.maxPage + 1})`;
+      const btnP = $('btnNpcPrev');
+      const btnN = $('btnNpcNext');
+      if (btnP) btnP.disabled = res.page <= 0;
+      if (btnN) btnN.disabled = res.page >= res.maxPage;
     };
     inpSearch.addEventListener('compositionstart', () => { composing = true; });
     inpSearch.addEventListener('compositionend', (e) => {
       composing = false;
       state.npcSearch = e.target.value;
+      state.npcPage = 0;
       refreshRowsOnly();
     });
     inpSearch.addEventListener('input', (e) => {
       state.npcSearch = e.target.value;
+      state.npcPage = 0;
       if (!composing) refreshRowsOnly();
     });
-    $('selNpcRole').onchange = (e) => { state.npcRoleFilter = e.target.value; refreshRowsOnly(); };
+    $('selNpcRole').onchange = (e) => { state.npcRoleFilter = e.target.value; state.npcPage = 0; refreshRowsOnly(); };
   }
 
   // ============================================================================
@@ -15350,8 +16957,14 @@
   function renderChronicleTab(el) {
     const w = state.world;
     const chronSubBar = `<div class="toolbar" style="margin-bottom:10px;gap:6px;flex-wrap:wrap">
-      <button class="btn-sm ${state.chronSubTab === 'feed' ? 'active' : ''}" data-chron-sub="feed">📜 พงศาวดารข่าวสาร (${w.chronicle.length})</button>
-      <button class="btn-sm ${state.chronSubTab === 'powerweb' ? 'active' : ''}" data-chron-sub="powerweb">🕸️ ผังใยอำนาจ &amp; ทำเนียบนายกฯ (${(w.pmHallOfFame || []).length})</button>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn-sm ${state.chronSubTab === 'feed' ? 'active' : ''}" data-chron-sub="feed">📜 พงศาวดารข่าวสาร (${w.chronicle.length})</button>
+        <button class="btn-sm ${state.chronSubTab === 'powerweb' ? 'active' : ''}" data-chron-sub="powerweb">🕸️ ผังใยอำนาจ &amp; ทำเนียบนายกฯ (${(w.pmHallOfFame || []).length})</button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn-sm" data-jump-soc="social">📱 เปิดโลกโซเชียล</button>
+        <button class="btn-sm" data-jump-soc="news">📰 เปิดหน้าต่างข่าวสาร</button>
+      </div>
     </div>`;
     if (state.chronSubTab === 'powerweb') {
       renderPowerWebAndHallTab(el, chronSubBar);
@@ -15397,31 +17010,37 @@
     const br = (w.pillars && w.pillars.brass) || {};
     const botP = (w.pillars && w.pillars.bot) || {};
     const spk = (w.pillars && w.pillars.speakers) || {};
+    const senActive = !w.constitution || w.constitution.senateSeats !== 0;
     const rawNodes = [
       { id: pm && pm.id, label: 'นายกฯ: ' + (pm ? pm.name.split(' ')[0] : '-'), x: 220, y: 145, col: '#f59e0b', r: 19 },
-      { id: spk.oppLeaderId, label: 'ผู้นำฝ่ายค้าน', x: 75, y: 55, col: '#ef4444', r: 13 },
-      { id: spk.houseSpeakerId, label: 'ประธานสภา', x: 155, y: 40, col: '#38bdf8', r: 12 },
-      { id: spk.senateSpeakerId, label: 'ประธาน สว.', x: 285, y: 40, col: '#a855f7', r: 12 },
-      { id: botP.govId, label: 'ผู้ว่าฯ ธปท.', x: 370, y: 55, col: '#10b981', r: 13 },
-      { id: br.cdfId, label: 'ผบ.สส.', x: 85, y: 235, col: '#64748b', r: 12 },
-      { id: w.security && w.security.armyChiefId, label: 'ผบ.ทบ.', x: 160, y: 255, col: '#22c55e', r: 12 },
-      { id: w.security && w.security.policeChiefId, label: 'ผบ.ตร.', x: 245, y: 255, col: '#3b82f6', r: 12 },
-      { id: br.nscId, label: 'เลขาฯ สมช.', x: 335, y: 235, col: '#eab308', r: 12 }
-    ];
+      { id: spk.oppLeaderId, label: 'ผู้นำฝ่ายค้าน', x: 75, y: 50, col: '#ef4444', r: 13 },
+      { id: spk.houseSpeakerId, label: 'ประธานสภา', x: 162, y: 38, col: '#38bdf8', r: 12 },
+      senActive ? { id: spk.senateSpeakerId, label: 'ประธาน สว.', x: 278, y: 38, col: '#a855f7', r: 12 } : null,
+      { id: botP.govId, label: 'ผู้ว่าฯ ธปท.', x: 368, y: 50, col: '#10b981', r: 13 },
+      { id: br.cdfId, label: 'ผบ.สส.', x: 75, y: 262, col: '#64748b', r: 12 },
+      { id: w.security && w.security.armyChiefId, label: 'ผบ.ทบ.', x: 170, y: 282, col: '#22c55e', r: 12 },
+      { id: w.security && w.security.policeChiefId, label: 'ผบ.ตร.', x: 270, y: 282, col: '#3b82f6', r: 12 },
+      { id: br.nscId, label: 'เลขาฯ สมช.', x: 365, y: 262, col: '#eab308', r: 12 }
+    ].filter(Boolean);
     const cabMins = (w.parliament && w.parliament.cabinet ? w.parliament.cabinet.slice(1, 5) : []);
     cabMins.forEach((c, idx) => {
-      rawNodes.push({ id: c.ministerId, label: 'รมว.' + c.short, x: 55 + idx * 108, y: 105, col: '#fbbf24', r: 11 });
+      rawNodes.push({ id: c.ministerId, label: 'รมว.' + c.short, x: 55 + idx * 108, y: 102, col: '#fbbf24', r: 11 });
     });
+    const WD_SHORT_TH = { ECT: 'กกต.', NACC: 'ป.ป.ช.', SAO: 'สตง.', CC: 'ศาล รธน.', OMB: 'ผตผ.', SEC: 'ก.ล.ต.', AMLO: 'ปปง.' };
     const wds = (w.corruption && w.corruption.watchdogs ? w.corruption.watchdogs.slice(0, 3) : []);
     wds.forEach((wd, idx) => {
-      rawNodes.push({ id: wd.chiefId, label: wd.short || wd.name.slice(0, 8), x: 90 + idx * 130, y: 195, col: '#ec4899', r: 11 });
+      rawNodes.push({ id: wd.chiefId, label: WD_SHORT_TH[wd.id] || wd.short || wd.name.slice(0, 8), x: 92 + idx * 128, y: 205, col: '#ec4899', r: 11 });
     });
 
     const lines = rawNodes.slice(1).map((n) => `<line x1="220" y1="145" x2="${n.x}" y2="${n.y}" stroke="#475569" stroke-width="1.2" opacity="0.65" />`).join('');
-    const svgNodes = rawNodes.map((n) => `<g class="prov-node" data-npc="${sId(n.id || '')}" style="cursor:pointer">
-      <circle cx="${n.x}" cy="${n.y}" r="${n.r}" fill="${n.col}" stroke="#0d0b08" stroke-width="1.8" />
-      <text x="${n.x}" y="${n.y + n.r + 11}" text-anchor="middle" fill="#f3f4f6" font-size="9.5" font-weight="600">${esc(n.label)}</text>
-    </g>`).join('');
+    const svgNodes = rawNodes.map((n) => {
+      const npcAttr = n.id ? ` data-npc="${sId(n.id)}"` : '';
+      return `<g class="prov-node"${npcAttr} style="cursor:${n.id ? 'pointer' : 'default'}">
+        <circle cx="${n.x}" cy="${n.y}" r="${Math.max(18, n.r + 5)}" fill="transparent" />
+        <circle cx="${n.x}" cy="${n.y}" r="${n.r}" fill="${n.col}" stroke="#0d0b08" stroke-width="1.8" />
+        <text x="${n.x}" y="${n.y + n.r + 12}" text-anchor="middle" fill="#f5efe4" paint-order="stroke" stroke="#0d0b08" stroke-width="2.6" font-size="10.5" font-weight="600">${esc(n.label)}</text>
+      </g>`;
+    }).join('');
 
     const hallRows = (w.pmHallOfFame || []).filter(Boolean).map((h, idx) => `<tr>
       <td>${idx + 1}</td>
@@ -15434,7 +17053,7 @@
     el.innerHTML = chronSubBar + `<div class="grid-2">
       <div class="card">
         <h3>🕸️ ผังใยอำนาจการเมืองไทย (คลิกโหนดเพื่อส่องสมอง NPC)</h3>
-        <svg viewBox="0 0 440 295" style="width:100%;background:#0a0806;border-radius:8px;border:1px solid #3f3422">${lines}${svgNodes}</svg>
+        <svg viewBox="0 0 440 315" style="width:100%;background:#0a0806;border-radius:8px;border:1px solid #3f3422">${lines}${svgNodes}</svg>
       </div>
       <div class="card">
         <h3>🏛️ ทำเนียบนายกรัฐมนตรี &amp; ฉายาประจำยุค</h3>
@@ -15448,6 +17067,12 @@
   // ============================================================================
   function renderWatchlistTab(el) {
     const w = state.world;
+    if (w.watchlist) {
+      w.watchlist.npcIds = (w.watchlist.npcIds || []).filter((id) => !!w.npcById[id]);
+      w.watchlist.provinceIds = (w.watchlist.provinceIds || []).filter((id) => !!w.provinceById[id]);
+      w.watchlist.partyIds = (w.watchlist.partyIds || []).filter((id) => !!getParty(id));
+      w.watchlist.corpIds = (w.watchlist.corpIds || []).filter((id) => !!(w.economy && w.economy.corporations && w.economy.corporations.some((c) => c.id === id)));
+    }
     const npcCards = getWatchList(w, 'npcIds').map((id) => {
       const n = w.npcById[id];
       if (!n) return '';
@@ -15472,8 +17097,10 @@
     const partyCards = getWatchList(w, 'partyIds').map((id) => {
       const p = getParty(id);
       if (!p) return '';
+      const stCls = !p.active ? '' : p.inGovernment ? 'b-gov' : 'b-opp';
+      const stLbl = !p.active ? 'ถูกยุบ/ไม่เคลื่อนไหว' : p.inGovernment ? 'รัฐบาล' : 'ฝ่ายค้าน';
       return `<div class="subbox">
-        <div class="toolbar"><span><i class="dot" style="background:${sColor(p.color)}"></i><b>${esc(p.name)}</b> <span class="badge ${p.inGovernment ? 'b-gov' : 'b-opp'}">${p.inGovernment ? 'รัฐบาล' : 'ฝ่ายค้าน'}</span></span><button class="btn-sm" data-watch-party="${sId(p.id)}">เอาออก</button></div>
+        <div class="toolbar"><span><i class="dot" style="background:${sColor(p.color)}"></i><b>${esc(p.name)}</b> <span class="badge ${stCls}">${stLbl}</span></span><button class="btn-sm" data-watch-party="${sId(p.id)}">เอาออก</button></div>
         <div class="muted">ที่นั่ง ${num(p.totalSeats)} (${num(p.constituencySeats)}+${num(p.partyListSeats)}) | นิยม ${pct(p.popularity)}% | ทุน ${num(p.fundsM)} ล.</div>
       </div>`;
     }).join('') || '<div class="muted">ยังไม่มีพรรคการเมืองที่ติดตาม (กด ☆ ในแท็บเลือกตั้ง &amp; พรรค)</div>';
@@ -15500,12 +17127,17 @@
   // ============================================================================
   // TAB 11: GOD-SANDBOX EDIT HUB (WITH UNDO + ACTION LOG + WORKING LOCKS)
   // ============================================================================
-  function pushUndo(label) {
-    state.undoStack.unshift({ label, snap: TH26.serializeWorld(state.world) });
-    if (state.undoStack.length > 8) state.undoStack.length = 8;
+  function pushUndoSnap(label, snapStr) {
+    const safeLbl = label || 'ปรับแก้สถานะโลก (God-Sandbox)';
+    state.undoStack.unshift({ label: safeLbl, snap: snapStr });
+    if (state.undoStack.length > 5) state.undoStack.length = 5;
     state.world.editLog = state.world.editLog || [];
-    state.world.editLog.unshift({ dateTh: TH26.tickToDateObj(state.world.tick).th, action: label });
+    state.world.editLog.unshift({ dateTh: TH26.tickToDateObj(state.world.tick).th, action: safeLbl });
     if (state.world.editLog.length > 20) state.world.editLog.length = 20;
+  }
+
+  function pushUndo(label) {
+    pushUndoSnap(label, TH26.serializeWorld(state.world));
   }
 
   function renderEditTab(el) {
@@ -15575,7 +17207,15 @@
     $('edUndo').onclick = () => {
       const prev = state.undoStack.shift();
       if (!prev) return;
+      stopPlay();
       state.world = TH26.deserializeWorld(prev.snap);
+      if (!state.world.npcById[state.selectedNpcId]) {
+        state.selectedNpcId = state.world.parliament.pmNpcId;
+      }
+      if (!state.world.provinceById[state.selectedProvinceId]) {
+        state.selectedProvinceId = state.world.provinceById.BKK ? 'BKK' : ((state.world.provinces[0] && state.world.provinces[0].id) || 'BKK');
+      }
+      if ($('inpSeed')) $('inpSeed').value = String(state.world.seed);
       saveAutosave();
       renderAll(true);
     };

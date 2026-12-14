@@ -262,7 +262,7 @@
       const br = world.pillars.brass;
       if (br) { protectedIds.add(br.cdfId); protectedIds.add(br.navyId); protectedIds.add(br.airId); protectedIds.add(br.nscId); }
       const sp = world.pillars.speakers;
-      if (sp) { if (sp.houseSpeakerId) protectedIds.add(sp.houseSpeakerId); protectedIds.add(sp.senateSpeakerId); if (sp.oppLeaderId) protectedIds.add(sp.oppLeaderId); }
+      if (sp) { if (sp.houseSpeakerId) protectedIds.add(sp.houseSpeakerId); if (sp.senateSpeakerId) protectedIds.add(sp.senateSpeakerId); if (sp.oppLeaderId) protectedIds.add(sp.oppLeaderId); }
       for (let i = 0; i < (world.pillars.bureaucrats || []).length; i++) protectedIds.add(world.pillars.bureaucrats[i].npcId);
       // v0.5.2 + R3-07 + R2-04: Protect & prune sidelined inspectors under statutory civil retirement age in inspectorPool
       if (Array.isArray(world.pillars.inspectorPool)) {
@@ -304,8 +304,11 @@
     world.npcById = Object.create(null);
     for (let i = 0; i < kept.length; i++) world.npcById[kept[i].id] = kept[i];
 
-    // Scrub dangling relations and memory targetIds pointing to pruned NPCs (0% dangling!)
+    // Scrub dangling relations, memory targetIds, and appointerNpcId pointing to pruned NPCs (0% dangling!)
     for (let i = 0; i < kept.length; i++) {
+      if (kept[i].appointment && kept[i].appointment.appointerNpcId && !world.npcById[kept[i].appointment.appointerNpcId]) {
+        kept[i].appointment.appointerNpcId = null;
+      }
       const m = kept[i].mind;
       if (!m) continue;
       if (Array.isArray(m.relations) && m.relations.length) {
@@ -689,6 +692,38 @@
     const conLoc = world.constitution || {};
     const govMode = conLoc.electedGovernorMode || 'NONE';
     const tier1Set = (TH26.ConstitutionalPolitics && TH26.ConstitutionalPolitics.TIER1_GOVERNOR_PROVINCES) || new Set();
+    const usedNames = new Set(world.npcs.map((n) => n.name));
+    const activeLeaderIds = new Set(activeParties.map((p) => p.leaderId));
+    const cabIds = new Set((world.parliament.cabinet || []).map((c) => c && c.ministerId).filter(Boolean));
+    const spawnLocalWinner = (oldNpc, prefix, roleType, roleTitle, retiredPrefix, ageMin, ageMax, provId, winnerParty, appointerBy, processTh) => {
+      if (oldNpc && oldNpc.alive && !oldNpc.retired && oldNpc.id !== world.parliament.pmNpcId && !activeLeaderIds.has(oldNpc.id) && !cabIds.has(oldNpc.id)) {
+        oldNpc.retired = true;
+        oldNpc.roleTitle = retiredPrefix;
+      }
+      const nm = TH26.genThaiName(rng, null, usedNames);
+      const rep = {
+        id: TH26.nextNpcId ? TH26.nextNpcId(world, prefix) : (prefix + '_' + world.tick + '_' + provId),
+        name: nm.name,
+        gender: nm.gender,
+        age: rng.int(ageMin, ageMax),
+        alive: true,
+        roleType,
+        roleTitle,
+        partyId: winnerParty.id,
+        provinceId: provId,
+        mind: TH26.Mind.createMind(rng, rng.pick(['BAAN_YAI', 'POPULIST', 'TECHNOCRAT', 'REFORMER', 'TYCOON']), winnerParty.ideology6),
+        humanThought: `ได้รับเลือกตั้งเข้าดำรงตำแหน่ง${roleTitle}`
+      };
+      if (TH26.CIVIL_SERVICE_GRADES) rep.civilGrade = Object.assign({ key: 'POLITICAL' }, TH26.CIVIL_SERVICE_GRADES.POLITICAL);
+      if (TH26.assignNetworkTag) TH26.assignNetworkTag(rep, rng);
+      rep.appointment = TH26.makeAppMeta
+        ? TH26.makeAppMeta(appointerBy, processTh, 4, world.tick, null, 'เลือกตั้งโดยตรง')
+        : { method: 'ELECTED', appointedBy: appointerBy, termYears: 4, termEndTick: world.tick + 1460 };
+      world.npcs.push(rep);
+      world.npcById[rep.id] = rep;
+      return rep;
+    };
+
     let changed = 0;
     let electedGovCount = 0;
     let needCabRealloc = false;
@@ -710,18 +745,41 @@
       }
       if (winnerP.id !== curPartyId) {
         if (pr.isSpecial) {
-          const gov = world.npcById[pr.governorId];
-          if (gov) gov.partyId = winnerP.id;
+          const oldGov = world.npcById[pr.governorId];
+          const rep = spawnLocalWinner(
+            oldGov, 'NPC_BKKGOV', 'GOVERNOR',
+            'ผู้ว่าราชการกรุงเทพมหานคร (เลือกตั้ง)', 'อดีตผู้ว่าราชการกรุงเทพมหานคร',
+            44, 58, pr.id, winnerP,
+            'ประชาชนชาวกรุงเทพมหานครเลือกตั้งโดยตรง', 'ผู้บริหารท้องถิ่นรูปแบบพิเศษ (ไม่มีซี วาระ 4 ปี)'
+          );
+          pr.governorId = rep.id;
+          pr.governorName = rep.name;
+          if (pr.clan && oldGov && pr.clan.headNpcId === oldGov.id) {
+            pr.clan.headNpcId = rep.id;
+            pr.clan.headName = rep.name;
+            pr.clan.partyId = winnerP.id;
+          }
         } else {
+          const oldPao = world.npcById[pr.paoId];
+          const rep = spawnLocalWinner(
+            oldPao, 'NPC_PAO_EL', 'PAO',
+            `นายก อบจ.${pr.name}`, `อดีตนายก อบจ.${pr.name}`,
+            39, 60, pr.id, winnerP,
+            `ประชาชนจังหวัด${pr.name}เลือกตั้งโดยตรง`, 'ผู้บริหารองค์กรปกครองส่วนท้องถิ่น (ไม่มีซี วาระ 4 ปี)'
+          );
+          pr.paoId = rep.id;
+          pr.paoName = rep.name;
           pr.paoPartyId = winnerP.id;
-          const pao = world.npcById[pr.paoId];
-          if (pao && pao.id !== world.parliament.pmNpcId) pao.partyId = winnerP.id;
-          if (pr.clan && pr.clan.partyId !== winnerP.id && rng.chance(0.35)) {
+          if (pr.clan && oldPao && pr.clan.headNpcId === oldPao.id) {
+            pr.clan.headNpcId = rep.id;
+            pr.clan.headName = rep.name;
+            pr.clan.partyId = winnerP.id;
+          } else if (pr.clan && pr.clan.partyId !== winnerP.id && rng.chance(0.35)) {
             pr.clan.partyId = winnerP.id;
             const head = world.npcById[pr.clan.headNpcId];
-            if (head) {
+            if (head && head.id !== world.parliament.pmNpcId && !activeLeaderIds.has(head.id)) {
               head.partyId = winnerP.id;
-              if ((world.parliament.cabinet || []).some((c) => c && c.ministerId === head.id)) {
+              if (cabIds.has(head.id)) {
                 needCabRealloc = true;
               }
             }
@@ -729,11 +787,19 @@
         }
         changed++;
       }
-      // R1-12: Apply direct governor election to ALL eligible provinces (not only where PAO party flipped!)
+      // R1-12 & R1-19: Apply direct governor election to ALL eligible provinces (replace incumbent when civil-service or party flipped!)
       if (hasElectedGov) {
         const gov = world.npcById[pr.governorId];
-        if (gov) {
-          gov.partyId = winnerP.id;
+        if (!gov || !gov.partyId || gov.partyId !== winnerP.id) {
+          const repGov = spawnLocalWinner(
+            gov, 'NPC_ELGOV', 'GOVERNOR',
+            `ผู้ว่าราชการจังหวัด${pr.name} (เลือกตั้งโดยตรง)`, `อดีตผู้ว่าราชการจังหวัด${pr.name}`,
+            42, 58, pr.id, winnerP,
+            `ประชาชนจังหวัด${pr.name}เลือกตั้งโดยตรง`, 'ผู้ว่าราชการจังหวัดที่มาจากการเลือกตั้งโดยตรงตามรัฐธรรมนูญ (วาระ 4 ปี)'
+          );
+          pr.governorId = repGov.id;
+          pr.governorName = repGov.name;
+        } else {
           gov.roleTitle = `ผู้ว่าราชการจังหวัด${pr.name} (เลือกตั้งโดยตรง)`;
           if (TH26.CIVIL_SERVICE_GRADES) {
             gov.civilGrade = Object.assign({ key: 'POLITICAL' }, TH26.CIVIL_SERVICE_GRADES.POLITICAL);
@@ -741,8 +807,8 @@
           gov.appointment = TH26.makeAppMeta
             ? TH26.makeAppMeta(`ประชาชนจังหวัด${pr.name}เลือกตั้งโดยตรง`, 'ผู้ว่าราชการจังหวัดที่มาจากการเลือกตั้งโดยตรงตามรัฐธรรมนูญ (วาระ 4 ปี)', 4, world.tick, null, 'เลือกตั้งโดยตรง')
             : { method: 'ELECTED', appointedBy: `ประชาชนจังหวัด${pr.name}เลือกตั้งโดยตรง`, termYears: 4, termEndTick: world.tick + 1460 };
-          electedGovCount++;
         }
+        electedGovCount++;
       }
     }
     if (needCabRealloc && TH26.allocateCabinet) TH26.allocateCabinet(world, rng);
@@ -757,7 +823,6 @@
       if (oldMayor && (oldMayor.age >= 64 || rng.chance(0.45))) {
         oldMayor.retired = true;
         oldMayor.roleTitle = 'อดีตนายกเมืองพัทยา';
-        const usedNames = new Set(world.npcs.map((n) => n.name));
         const nm = TH26.genThaiName(rng, null, usedNames);
         const newMayor = {
           id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_PATTAYA') : ('NPC_PATTAYA_' + world.tick),

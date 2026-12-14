@@ -170,7 +170,9 @@ for (const seed of SEEDS) {
       console.error(`    [ZOMBIE] seed=${seed} ${label}: id=${id} alive=${npc && npc.alive} retired=${npc && npc.retired} age=${npc && npc.age.toFixed(1)}`);
     }
   };
-  checkSeat(wLoaded.pillars.speakers.senateSpeakerId, 'SenateSpeaker');
+  if (!wLoaded.constitution || wLoaded.constitution.senateSeats !== 0) {
+    checkSeat(wLoaded.pillars.speakers.senateSpeakerId, 'SenateSpeaker');
+  }
   checkSeat(wLoaded.pillars.speakers.houseSpeakerId, 'HouseSpeaker');
   checkSeat(wLoaded.pillars.speakers.oppLeaderId, 'OppLeader');
   checkSeat(wLoaded.clusters.pattayaMayorId, 'PattayaMayor');

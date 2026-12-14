@@ -769,9 +769,15 @@
       const pil = world.pillars;
       if (pil.speakers) {
         if (pil.speakers.senateSpeakerId === npc.id) {
-          const rep = spawnReplacement('NPC_SENSPK', 54, 65, 'SPEAKER');
-          pil.speakers.senateSpeakerId = rep.id;
-          pil.speakers.senateSpeakerName = rep.name;
+          const senateAlive = !world.constitution || world.constitution.senateSeats !== 0;
+          if (senateAlive) {
+            const rep = spawnReplacement('NPC_SENSPK', 54, 65, 'SPEAKER');
+            pil.speakers.senateSpeakerId = rep.id;
+            pil.speakers.senateSpeakerName = rep.name;
+          } else {
+            pil.speakers.senateSpeakerId = null;
+            pil.speakers.senateSpeakerName = '';
+          }
           replaced = true;
         }
         if (pil.speakers.houseSpeakerId === npc.id || pil.speakers.oppLeaderId === npc.id) {

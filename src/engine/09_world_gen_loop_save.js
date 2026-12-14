@@ -183,6 +183,51 @@
         }
       }
     });
+
+    // R1-17: Zero orphan EventBus topics — deterministic 0-RNG cross-system cascades
+    bus.on('GOVERNMENT_CHANGED', (w) => {
+      if (w.pillars && w.pillars.bot) {
+        w.pillars.bot.mofTension = TH26.round1(TH26.clamp(TH26.finiteNum(w.pillars.bot.mofTension, 25) * 0.90, 8, 92));
+      }
+      if (w.society && w.society.media) {
+        w.society.media.socialViralTemp = Math.round(TH26.clamp(TH26.finiteNum(w.society.media.socialViralTemp, 48) + 3, 18, 88));
+      }
+    });
+    bus.on('AMENDMENT_PROPOSED', (w) => {
+      if (w.society && w.society.media) {
+        w.society.media.socialViralTemp = Math.round(TH26.clamp(TH26.finiteNum(w.society.media.socialViralTemp, 48) + 2, 18, 88));
+      }
+    });
+    bus.on('CONSTITUTION_AMENDED', (w) => {
+      if (w.society && w.society.media) {
+        w.society.media.mediaTrust = TH26.round1(TH26.clamp(TH26.finiteNum(w.society.media.mediaTrust, 62) + 0.8, 22, 84));
+      }
+    });
+    bus.on('MEGAPROJECT_LAUNCHED', (w) => {
+      if (w.economy && Array.isArray(w.economy.corporations)) {
+        for (let i = 0; i < w.economy.corporations.length; i++) {
+          if (w.economy.corporations[i] && w.economy.corporations[i].sectorId === 'PROP') {
+            w.economy.corporations[i].govContractBoost = TH26.round4(TH26.clamp((w.economy.corporations[i].govContractBoost || 0) + 0.004, -0.15, 0.15));
+          }
+        }
+      }
+    });
+    bus.on('MEGAPROJECT_COMPLETED', (w) => {
+      if (w.external) {
+        w.external.tourismIndex = TH26.round1(TH26.clamp(TH26.finiteNum(w.external.tourismIndex, 100) + 0.6, 45, 165));
+      }
+    });
+    bus.on('SATELLITE_LAUNCHED', (w) => {
+      if (w.clusters) {
+        w.clusters.softPowerIndex = TH26.round1(TH26.clamp(TH26.finiteNum(w.clusters.softPowerIndex, 58) + 0.8, 25, 92));
+      }
+    });
+    bus.on('EMERGENCY_DECREE_PROCLAIMED', (w) => {
+      if (w.society && w.society.media) {
+        w.society.media.socialViralTemp = Math.round(TH26.clamp(TH26.finiteNum(w.society.media.socialViralTemp, 48) + 4, 18, 88));
+        w.society.media.fakeNewsHeat = TH26.round1(TH26.clamp(TH26.finiteNum(w.society.media.fakeNewsHeat, 25) + 4, 5, 95));
+      }
+    });
   }
 
   function createWorld(seed) {
@@ -638,6 +683,8 @@
       pm.id, 'headline', 'จุดเริ่มต้นจำลองสถานการณ์ประเทศไทย ปี พ.ศ. 2569'
     );
 
+    if (TH26.MediaEngine) TH26.MediaEngine.initMediaFeed(world, rng);
+
     world.nextNpcSeq = world.npcs.length + 1000;
     world.rngState = rng.state >>> 0;
     return world;
@@ -710,8 +757,8 @@
       if (TH26.SpaceCyber) TH26.SpaceCyber.stepMonthly(world, rng);
     }
 
-    // 4. FIXED-CYCLE ANNUAL HOUSEKEEPING (Every 365 days)
-    if (world.tick % 365 === 0 && TH26.pruneInactiveNpcs) {
+    // 4. CALENDAR-YEAR ANNUAL HOUSEKEEPING (R1-17: year boundary, including leap years)
+    if (prevDt.year !== curDt.year && TH26.pruneInactiveNpcs) {
       TH26.pruneInactiveNpcs(world, false);
     }
 
@@ -1449,6 +1496,88 @@
       w.society.media.socialViralTemp = sPct(w.society.media.socialViralTemp, 45);
       w.society.media.fakeNewsHeat = sPct(w.society.media.fakeNewsHeat, 25);
       w.society.media.mediaTrust = sPct(w.society.media.mediaTrust, 62);
+      const sm = w.society.media;
+      const hadFullMedia = Array.isArray(sm.trends) && Array.isArray(sm.socialFeed) && Array.isArray(sm.newsroom);
+      if (Array.isArray(sm.trends)) {
+        sm.trends = cleanObjArr(sm.trends);
+        sm.trends.forEach((tr) => {
+          tr.tag = sanitizeStr(tr.tag, 60);
+          tr.category = sanitizeStr(tr.category, 32);
+          tr.sentiment = sanitizeStr(tr.sentiment, 16);
+          tr.heatScore = Math.round(sPct(tr.heatScore, 50));
+          tr.postCountK = sNum(tr.postCountK, 1, 0, 1e6);
+          tr.sourceTh = sanitizeStr(tr.sourceTh, 240);
+          tr.impactTh = sanitizeStr(tr.impactTh, 240);
+        });
+      }
+      if (Array.isArray(sm.socialFeed)) {
+        sm.socialFeed = cleanObjArr(sm.socialFeed);
+        sm.socialFeed.forEach((p) => {
+          p.id = TH26.safeId(p.id);
+          p.tick = Math.max(0, Math.round(sNum(p.tick, 0, 0, 1e7)));
+          p.dateTh = sanitizeStr(p.dateTh, 40);
+          p.pageId = TH26.safeId(p.pageId);
+          p.pageName = sanitizeStr(p.pageName, 80);
+          p.handle = sanitizeStr(p.handle, 50);
+          p.avatar = sanitizeStr(p.avatar, 16);
+          p.badge = sanitizeStr(p.badge, 60);
+          p.verified = Boolean(p.verified);
+          p.category = sanitizeStr(p.category, 32);
+          p.tone = sanitizeStr(p.tone, 16);
+          p.headline = sanitizeStr(p.headline, 240);
+          p.body = sanitizeStr(p.body, 500);
+          p.sourceTh = sanitizeStr(p.sourceTh, 240);
+          p.impactTh = sanitizeStr(p.impactTh, 240);
+          p.likesK = sNum(p.likesK, 1, 0, 1e6);
+          p.repostsK = sNum(p.repostsK, 0.5, 0, 1e6);
+          p.commentsK = sNum(p.commentsK, 0.3, 0, 1e6);
+          if (Array.isArray(p.hashtags)) p.hashtags = p.hashtags.map((h) => sanitizeStr(h, 50));
+          if (Array.isArray(p.netizenVoices)) p.netizenVoices = p.netizenVoices.map((v) => sanitizeStr(v, 220));
+          if (p.npcId) p.npcId = TH26.safeId(p.npcId);
+          if (p.provId) p.provId = TH26.safeId(p.provId);
+        });
+      }
+      if (Array.isArray(sm.newsroom)) {
+        sm.newsroom = cleanObjArr(sm.newsroom);
+        sm.newsroom.forEach((a) => {
+          a.id = TH26.safeId(a.id);
+          a.tick = Math.max(0, Math.round(sNum(a.tick, 0, 0, 1e7)));
+          a.dateTh = sanitizeStr(a.dateTh, 40);
+          a.outletId = TH26.safeId(a.outletId);
+          a.outletName = sanitizeStr(a.outletName, 80);
+          a.category = sanitizeStr(a.category, 32);
+          a.categoryTh = sanitizeStr(a.categoryTh, 60);
+          a.isBreaking = Boolean(a.isBreaking);
+          a.headline = sanitizeStr(a.headline, 240);
+          a.lead = sanitizeStr(a.lead, 500);
+          a.sourceMetricTh = sanitizeStr(a.sourceMetricTh, 260);
+          a.impactTh = sanitizeStr(a.impactTh, 240);
+          a.credibilityPct = Math.round(sPct(a.credibilityPct, 65));
+          a.factStatus = sanitizeStr(a.factStatus, 24);
+          if (a.npcId) a.npcId = TH26.safeId(a.npcId);
+          if (a.provId) a.provId = TH26.safeId(a.provId);
+        });
+      }
+      if (Array.isArray(sm.sportsLog)) {
+        sm.sportsLog = cleanObjArr(sm.sportsLog);
+        sm.sportsLog.forEach((sp) => {
+          sp.tick = Math.max(0, Math.round(sNum(sp.tick, 0, 0, 1e7)));
+          sp.dateTh = sanitizeStr(sp.dateTh, 40);
+          sp.sportId = TH26.safeId(sp.sportId);
+          sp.title = sanitizeStr(sp.title, 120);
+          sp.result = sanitizeStr(sp.result, 16);
+          sp.scoreTh = sanitizeStr(sp.scoreTh, 80);
+          sp.winProbPct = Math.round(sPct(sp.winProbPct, 50));
+          sp.sourceFormulaTh = sanitizeStr(sp.sourceFormulaTh, 260);
+          sp.impactTh = sanitizeStr(sp.impactTh, 240);
+        });
+      }
+      if (sm.lastSportsTick != null) sm.lastSportsTick = Math.round(sNum(sm.lastSportsTick, -35, -1000, 1e7));
+      if (sm.lastMediaChronicleId != null) sm.lastMediaChronicleId = TH26.safeId(sm.lastMediaChronicleId);
+      if (sm.mediaSeq != null) sm.mediaSeq = Math.max(1, Math.round(sNum(sm.mediaSeq, 1, 1, 1e9)));
+      if (!hadFullMedia && TH26.MediaEngine) {
+        TH26.MediaEngine.ensureMediaStreams(w);
+      }
     }
     if (w.corruption) {
       w.corruption.transparencyIndex = sPct(w.corruption.transparencyIndex, 40);

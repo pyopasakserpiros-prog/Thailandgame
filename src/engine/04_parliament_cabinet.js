@@ -1157,15 +1157,22 @@
           ], rng);
 
           if (dec.chosen.id === 'MOVE_CLAN') {
+            const pmNpcIdNow = world.parliament.pmNpcId;
+            const movableSeats = provSeats.filter((s) => s.mpId !== oldParty.leaderId && s.mpId !== pmNpcIdNow);
+            if (!movableSeats.length) return;
             clan.partyId = leadGovParty.id;
             clan.loyalty = 65;
             if (sampleProv.paoPartyId === oldParty.id) sampleProv.paoPartyId = leadGovParty.id;
             leadGovParty.fundsM = Math.max(0, leadGovParty.fundsM - dealM);
             let clanMinMoved = false;
             const curCabIds = new Set((world.parliament.cabinet || []).map((c) => c.ministerId));
-            for (let s = 0; s < provSeats.length; s++) {
-              provSeats[s].partyId = leadGovParty.id;
-              const mp = world.npcById[provSeats[s].mpId];
+            if (clanHead.id !== oldParty.leaderId && clanHead.id !== pmNpcIdNow) {
+              clanHead.partyId = leadGovParty.id;
+              if (curCabIds.has(clanHead.id)) clanMinMoved = true;
+            }
+            for (let s = 0; s < movableSeats.length; s++) {
+              movableSeats[s].partyId = leadGovParty.id;
+              const mp = world.npcById[movableSeats[s].mpId];
               if (mp) {
                 mp.partyId = leadGovParty.id;
                 TH26.Mind.injectAffect(mp, { integrityScar: 4 });
@@ -1179,14 +1186,14 @@
             if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
             world.parliament.floorCrossings.unshift({
               tick: world.tick, dateTh: TH26.tickToDateObj(world.tick).th,
-              mpId: clanHead.id, mpName: `บ้านใหญ่ ${clan.headName} (${provSeats.length} เขต)`,
+              mpId: clanHead.id, mpName: `บ้านใหญ่ ${clan.headName} (${movableSeats.length} เขต)`,
               provinceName: sampleProv.name, districtNo: 'ยกจังหวัด',
               fromParty: oldParty.name, toParty: leadGovParty.name
             });
             if (world.parliament.floorCrossings.length > 25) world.parliament.floorCrossings.length = 25;
             TH26.addChronicle(
               world, 'POLITICS',
-              `ดีลช็อกการเมือง! บ้านใหญ่${sampleProv.name} (${clan.headName}) ขน สส. ${provSeats.length} เขตซบ${leadGovParty.name}`,
+              `ดีลช็อกการเมือง! บ้านใหญ่${sampleProv.name} (${clan.headName}) ขน สส. ${movableSeats.length} เขตซบ${leadGovParty.name}`,
               `${clan.headName} ตัดสินใจย้ายขั้วยกจังหวัดจาก${oldParty.name} (${dec.reasonTh}) เสียงรัฐบาลขยับเป็น ${world.parliament.govSeats} เสียง`,
               clanHead.id, 'headline',
               `อิทธิพลบ้านใหญ่ ${clan.power}/100 และข้อเสนอทุนพื้นที่ ${dealM} ล้านบาท`

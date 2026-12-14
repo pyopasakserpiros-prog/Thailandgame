@@ -218,8 +218,8 @@
     const effectiveAging = Math.max(15, rawAgingStrain - (sovEff.agingRelief || 0));
     const agingDrag = Math.max(0, effectiveAging - 42) * 0.024;
     const cycleWave = Math.sin((world.tick / 365) * 0.85 + (world.seed % 7)) * 1.15;
-    if (!eco.recessionMonthsLeft && rng.chance(0.011)) {
-      eco.recessionMonthsLeft = rng.int(4, 9);
+    if (!eco.recessionMonthsLeft && rng.chance(0.014)) {
+      eco.recessionMonthsLeft = rng.int(5, 9);
       TH26.addChronicle(
         world, 'ECONOMY',
         `สัญญาณเศรษฐกิจชะลอตัว/ถดถอย! กำลังซื้อและคำสั่งซื้อส่งออกหดตัวพร้อมกัน`,
@@ -227,7 +227,7 @@
         null, 'headline', 'วัฏจักรเศรษฐกิจโลกและหนี้ครัวเรือนสะสม'
       );
     }
-    const recessionHit = (eco.recessionMonthsLeft && eco.recessionMonthsLeft > 0) ? (eco.recessionMonthsLeft--, -2.6) : 0;
+    const recessionHit = (eco.recessionMonthsLeft && eco.recessionMonthsLeft > 0) ? (eco.recessionMonthsLeft--, -3.2) : 0;
     const globalPulse = ((ext.globalGrowthPct !== undefined ? ext.globalGrowthPct : 2.7) - 2.7) * 0.24;
     const megaGdpBoost = (world.megaprojects && typeof world.megaprojects.structuralGdpBoost === 'number') ? world.megaprojects.structuralGdpBoost : 0;
     const gdpBNow = Math.max(12000, (eco.gdpTrillionThb || 18.5) * 1000);
@@ -369,7 +369,8 @@
       const disasterDrag = (pr.floodSeverity * 0.04) + (pr.droughtSeverity * 0.03) + (pr.pm25 > 65 ? 0.4 : 0);
       const hubObj = tourHubsMap && tourHubsMap[pr.id];
       const tourTilt = hubObj ? ((TH26.finiteNum(hubObj.idx, 100) - 100) * 0.00010) : 0;
-      const localBonus = (eecSet.has(pr.id) ? eecTilt : 0) + (!pr.isSpecial ? localExtra * 0.00008 : 0) + tourTilt;
+      const porkTilt = pr.porkBudgetB ? TH26.clamp((pr.porkBudgetB - 2.0) * 0.00015, -0.0003, 0.0012) : 0;
+      const localBonus = (eecSet.has(pr.id) ? eecTilt : 0) + (!pr.isSpecial ? localExtra * 0.00008 : 0) + tourTilt + porkTilt;
       const spaceGppAdd = (spProvId && pr.id === spProvId) ? (spaceRevB / 12) * 0.25 : 0;
       let nextGpp = Math.max(5, pr.gppB * (1 + (eco.gdpGrowthPct - disasterDrag * 0.45) / 1200 + localBonus) + spaceGppAdd);
       if (pr.baseGppShare > 0) {

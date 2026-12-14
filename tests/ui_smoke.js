@@ -102,12 +102,14 @@ async function run() {
   check('All 15 tabs render non-empty content cleanly', tabEmpty.length === 0, tabEmpty.join(','));
   check('Zero "undefined", "NaN", or "[object Object]" leaked across all 15 tabs', tabBadText.length === 0, tabBadText.join(','));
 
-  // R4-10: Exercise all 7 nested sub-tabs, Power-Web BOT Gov node, and Chronicle filters
+  // R4-10 + v1.0.4: Exercise all nested sub-tabs incl. Social Media & Newsroom
   const subTabChecks = [
     ['parliament', '[data-parl-sub="constitution"]', '[data-parl-sub="overview"]'],
     ['elections', '[data-elec-sub="factions"]', '[data-elec-sub="overview"]'],
     ['economy', '[data-econ-sub="sovereign"]', '[data-econ-sub="overview"]'],
     ['clusters', '[data-cluster-sub="megaprojects"]', '[data-cluster-sub="overview"]'],
+    ['society', '[data-soc-sub="news"]', '[data-soc-sub="groups"]'],
+    ['society', '[data-soc-sub="groups"]', '[data-soc-sub="social"]'],
     ['security', '[data-sec-sub="defense"]', '[data-sec-sub="overview"]'],
     ['security', '[data-sec-sub="space"]', '[data-sec-sub="overview"]'],
     ['chronicle', '[data-chron-sub="powerweb"]', '[data-chron-sub="feed"]']
@@ -153,6 +155,25 @@ async function run() {
     if (resetCat) resetCat.click();
   }
   check('Chronicle tier & category filter buttons work cleanly (incl. SECURITY)', chronFilterWorks);
+
+  // v1.0.4 Social Media (#Trends) & Newsroom Multi-Category UI checks
+  document.querySelector('.nav-btn[data-tab="society"]').click();
+  const socTrend = mainView.querySelector('.trend-item[data-soc-tag]');
+  if (socTrend) socTrend.click();
+  const socFeedBad = /undefined|NaN|\[object Object\]/.test(mainView.textContent || '');
+  const clearTag = mainView.querySelector('[data-soc-tag="ALL"]');
+  if (clearTag) clearTag.click();
+  const newsTab = mainView.querySelector('[data-soc-sub="news"]');
+  if (newsTab) newsTab.click();
+  let newsCatsOk = true;
+  for (const catId of ['POLITICS', 'ECONOMY', 'SPORTS', 'SOCIETY', 'WORLD_SEC', 'FACTCHECK', 'ALL']) {
+    const nb = mainView.querySelector(`[data-news-cat="${catId}"]`);
+    if (!nb) { newsCatsOk = false; continue; }
+    nb.click();
+    const ntxt = mainView.textContent || '';
+    if (ntxt.length < 40 || /undefined|NaN|\[object Object\]/.test(ntxt)) newsCatsOk = false;
+  }
+  check('Social Media & Multi-Category Newsroom windows render & filter cleanly', !socFeedBad && newsCatsOk && Boolean(socTrend));
 
   // Test time progression buttons (+30D and +1Y)
   const beforeDate = hdrDate.textContent;
