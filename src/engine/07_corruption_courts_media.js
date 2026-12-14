@@ -29,6 +29,24 @@
     { id: 'AMLO', name: 'สำนักงาน ปปง.', focus: 'ตรวจสอบเส้นทางเงินฟอกเงินและทุนสีเทาชายแดน' }
   ];
 
+  function pushAuditTrailCapped(world, trail) {
+    if (!world || !world.corruption || !Array.isArray(world.corruption.auditTrails)) return;
+    const list = world.corruption.auditTrails;
+    list.push(trail);
+    while (list.length > 35) {
+      let dropIdx = -1;
+      let minAmt = Infinity;
+      for (let i = 0; i < list.length; i++) {
+        if (!list[i].exposed && (list[i].amountM || 0) < minAmt) {
+          minAmt = list[i].amountM || 0;
+          dropIdx = i;
+        }
+      }
+      if (dropIdx >= 0) list.splice(dropIdx, 1);
+      else list.shift();
+    }
+  }
+
   function checkProjectKickback(world, bill, rng) {
     const cab = world.parliament.cabinet.find((c) => c.ministryId === bill.ministry) || world.parliament.cabinet[0];
     if (!cab) return;
@@ -67,7 +85,7 @@
 
       const corp = rng.pick(world.economy.corporations);
       if (corp) corp.govContractBoost += 0.008;
-      world.corruption.auditTrails.push({
+      pushAuditTrailCapped(world, {
         id: 'TRL_' + world.tick + '_' + rng.int(10, 99),
         tick: world.tick,
         dateTh: TH26.tickToDateObj(world.tick).th,
@@ -84,7 +102,6 @@
         evidenceStrength: Math.round(TH26.clamp(45 + (100 - world.corruption.transparencyIndex) * 0.25 + rng.int(0, 28), 35, 95)),
         exposed: false
       });
-      if (world.corruption.auditTrails.length > 35) world.corruption.auditTrails.shift();
     }
   }
 
@@ -105,7 +122,7 @@
       const corp = rng.pick(world.economy.corporations);
       world.corruption.transparencyIndex = TH26.round1(TH26.clamp(world.corruption.transparencyIndex - 1.2, 15, 88));
       TH26.Mind.injectAffect(actor, { integrityScar: 6, paranoia: 6 });
-      world.corruption.auditTrails.push({
+      pushAuditTrailCapped(world, {
         id: 'TRL_LOC_' + world.tick + '_' + rng.int(10, 99),
         tick: world.tick,
         dateTh: TH26.tickToDateObj(world.tick).th,
@@ -122,15 +139,20 @@
         evidenceStrength: rng.int(42, 88),
         exposed: false
       });
-      if (world.corruption.auditTrails.length > 35) world.corruption.auditTrails.shift();
     }
   }
 
   function stepCorruptionAndMediaWeekly(world, rng) {
-    // 0. Natural gentle drift of transparencyIndex & Local corruption check
+    // 0. Natural gentle drift of transparencyIndex, weekly scandalHeat decay (INST-02) & Local corruption check
     world.corruption.transparencyIndex = TH26.round1(TH26.clamp(
       world.corruption.transparencyIndex + (54 - world.corruption.transparencyIndex) * 0.008, 15, 88
     ));
+    const cabList = (world.parliament && world.parliament.cabinet) || [];
+    for (let c = 0; c < cabList.length; c++) {
+      if (cabList[c] && cabList[c].scandalHeat > 0) {
+        cabList[c].scandalHeat = TH26.round1(Math.max(0, cabList[c].scandalHeat - 1.5));
+      }
+    }
     checkLocalAndCorpCorruption(world, rng);
 
     // 1. SONNET FEATURE: Fake News vs Investigative Media Trust Loop
@@ -158,18 +180,21 @@
       if (rng.chance(detectChance)) {
         const trail = rng.pick(unexposed);
         trail.exposed = true;
-        // Route across ALL 7 oversight agencies including SEC (ก.ล.ต.) & AMLO (ปปง.)!
+        // BUG-11 & NEW-12: Strict agency jurisdiction routing (never send procurement/border bribery to ECT or CC!)
         let agency;
-        if (trail.corpId && rng.chance(0.45)) {
-          agency = rng.pick([INDEPENDENT_AGENCIES[5], INDEPENDENT_AGENCIES[6]]);
+        if (trail.scope === 'SECURITY') {
+          agency = rng.pick([INDEPENDENT_AGENCIES[1], INDEPENDENT_AGENCIES[6]]); // NACC / AMLO
+        } else if (trail.scope === 'LOCAL') {
+          agency = rng.pick([INDEPENDENT_AGENCIES[1], INDEPENDENT_AGENCIES[2], INDEPENDENT_AGENCIES[4], INDEPENDENT_AGENCIES[6]]); // NACC / SAO / OMB / AMLO
+        } else if (trail.corpId && rng.chance(0.45)) {
+          agency = rng.pick([INDEPENDENT_AGENCIES[5], INDEPENDENT_AGENCIES[6]]); // SEC / AMLO
         } else if (trail.amountM >= 450 && rng.chance(0.32)) {
           agency = INDEPENDENT_AGENCIES[6]; // AMLO (ปปง.)
-        } else if (trail.scope === 'LOCAL') {
-          agency = rng.pick([INDEPENDENT_AGENCIES[1], INDEPENDENT_AGENCIES[2], INDEPENDENT_AGENCIES[4], INDEPENDENT_AGENCIES[6]]);
         } else {
-          agency = rng.pick([INDEPENDENT_AGENCIES[0], INDEPENDENT_AGENCIES[1], INDEPENDENT_AGENCIES[2], INDEPENDENT_AGENCIES[3], INDEPENDENT_AGENCIES[5], INDEPENDENT_AGENCIES[6]]);
+          agency = rng.pick([INDEPENDENT_AGENCIES[1], INDEPENDENT_AGENCIES[2], INDEPENDENT_AGENCIES[6]]); // NACC / SAO / AMLO
         }
-        const cab = world.parliament.cabinet.find((c) => c.ministryId === trail.ministryId);
+        // NEW-04: Only add scandalHeat if the SAME minister is still sitting in that ministry!
+        const cab = world.parliament.cabinet.find((c) => c.ministryId === trail.ministryId && c.ministerId === trail.ministerId);
         if (cab && trail.scope === 'MINISTRY') cab.scandalHeat = TH26.clamp(cab.scandalHeat + 45, 0, 100);
 
         const caseObj = {
@@ -257,14 +282,43 @@
             TH26.Mind.injectAffect(mNpc, { mood: -45, stress: 35 });
             TH26.Mind.addMemory(world, mNpc, 'SCANDAL', `ถูก${cs.agencyName}ชี้มูลความผิดและตัดสิทธิ์`, 95, chief ? chief.id : null, true);
           }
-          world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability - 7, 8, 96));
+          const restrictDissolve = !!(world.constitution && world.constitution.partyDissolutionRestricted);
+          world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability - (restrictDissolve ? 4.5 : 7), 8, 96));
           TH26.addChronicle(
             world, 'SCANDAL',
             `มติชี้มูลผิด! ${cs.ministerName} พ้นเก้าอี้จากคดีเงินทอน ${cs.ministryShort}`,
-            `${cs.agencyName} (${chief ? chief.name : ''}) มีมติชี้มูลความผิด (${dec.reasonTh}) ส่งผลให้พ้นตำแหน่งและถูกตัดสิทธิ์ทันที`,
+            `${cs.agencyName} (${chief ? chief.name : ''}) มีมติชี้มูลความผิด (${dec.reasonTh}) ส่งผลให้พ้นตำแหน่งและถูกตัดสิทธิ์ทันที${restrictDissolve ? ' (คุ้มครองตัวพรรคการเมืองตาม รธน. ห้ามยุบพรรค)' : ''}`,
             cs.ministerId, 'headline',
             `หลักฐาน ${cs.evidenceStrength}/100 ผ่านการวินิจฉัยของ ${cs.agencyName}`
           );
+          // BUG-06: Replace disqualified party leader of ANY active party immediately!
+          const excludedLeaderRoles = new Set(['PAO', 'GOVERNOR', 'TECHNOCRAT_MIN', 'WATCHDOG', 'JUDICIARY', 'SECURITY', 'BOT_REG', 'BUREAUCRAT', 'SPEAKER']);
+          const ledParty = world.parties.find((p) => p.active && p.leaderId === cs.ministerId);
+          if (ledParty) {
+            const cands = world.npcs
+              .filter((n) => n.alive && !n.retired && !n.disqualified && n.partyId === ledParty.id && n.id !== cs.ministerId && !excludedLeaderRoles.has(n.roleType))
+              .sort((a, b) => TH26.Mind.deriveFacets(b).competence - TH26.Mind.deriveFacets(a).competence);
+            let newLdr = cands[0];
+            if (!newLdr) {
+              const usedN = new Set(world.npcs.map((n) => n.name));
+              const nm = TH26.genThaiName(rng, null, usedN);
+              newLdr = {
+                id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_LDR_DQ') : ('NPC_LDR_DQ_' + world.tick),
+                name: nm.name, gender: nm.gender, age: rng.int(38, 54),
+                alive: true, roleType: 'LEADER', roleTitle: `หัวหน้า${ledParty.name}`,
+                partyId: ledParty.id, provinceId: 'BKK',
+                mind: TH26.Mind.createMind(rng, rng.pick(TH26.Mind.ALL_PRESET_KEYS), ledParty.ideology6),
+                humanThought: `ขึ้นนำทัพ${ledParty.name}หลังหัวหน้าพรรคเดิมถูกตัดสิทธิ์`
+              };
+              if (TH26.assignNetworkTag) TH26.assignNetworkTag(newLdr, rng);
+              if (TH26.CIVIL_SERVICE_GRADES) newLdr.civilGrade = Object.assign({ key: 'POLITICAL' }, TH26.CIVIL_SERVICE_GRADES.POLITICAL);
+              world.npcs.push(newLdr);
+              world.npcById[newLdr.id] = newLdr;
+            }
+            ledParty.leaderId = newLdr.id;
+            newLdr.roleType = 'LEADER';
+            newLdr.roleTitle = `หัวหน้า${ledParty.name}`;
+          }
           // Immediately vacate & replace ANY disqualified incumbent (zero disqualified officials left seated!)
           const mpSeat = world.constituencies.find((c) => c.mpId === cs.ministerId);
           if (mpSeat && TH26.runByElection) {
@@ -322,17 +376,31 @@
             }
           }
           if (cs.ministerId === world.parliament.pmNpcId) {
-            const con = world.constitution || (TH26.Constitution ? TH26.Constitution.createDefault() : { m151DissolvesHouse: false });
-            if (!con.m151DissolvesHouse && TH26.electNewPmInSittingHouse) {
-              const ok = TH26.electNewPmInSittingHouse(world, rng, cs.ministerId, `${cs.agencyName}วินิจฉัยให้นายกรัฐมนตรีพ้นจากตำแหน่ง`);
-              if (!ok) TH26.startElectionCampaign(world, rng, `${cs.agencyName}วินิจฉัยให้นายกรัฐมนตรีพ้นจากตำแหน่ง!`);
+            if (world.election && world.election.active) {
+              // Mid-election PM disqualification: appoint acting PM from lead party so disqualified NPC cannot command state!
+              const pmParty = world.parties.find((p) => p.id === world.parliament.pmPartyId && p.active);
+              const actingPm = pmParty && world.npcById[pmParty.leaderId];
+              if (actingPm && actingPm.alive && !actingPm.disqualified) {
+                world.parliament.pmNpcId = actingPm.id;
+                actingPm.roleTitle = 'รักษาการนายกรัฐมนตรี';
+              }
+              TH26.allocateCabinet(world, rng);
             } else {
-              TH26.startElectionCampaign(world, rng, `${cs.agencyName}วินิจฉัยให้นายกรัฐมนตรีพ้นจากตำแหน่ง!`);
+              const con = world.constitution || (TH26.Constitution ? TH26.Constitution.createDefault() : { m151DissolvesHouse: false });
+              if (!con.m151DissolvesHouse && TH26.electNewPmInSittingHouse) {
+                const ok = TH26.electNewPmInSittingHouse(world, rng, cs.ministerId, `${cs.agencyName}วินิจฉัยให้นายกรัฐมนตรีพ้นจากตำแหน่ง`);
+                if (!ok) TH26.startElectionCampaign(world, rng, `${cs.agencyName}วินิจฉัยให้นายกรัฐมนตรีพ้นจากตำแหน่ง!`);
+              } else {
+                TH26.startElectionCampaign(world, rng, `${cs.agencyName}วินิจฉัยให้นายกรัฐมนตรีพ้นจากตำแหน่ง!`);
+              }
             }
           } else if (cs.scope === 'MINISTRY') {
             TH26.allocateCabinet(world, rng);
           }
         } else {
+          // INST-02: Dismissed case relieves scandalHeat on the accused minister!
+          const clearedCab = (world.parliament.cabinet || []).find((c) => c && c.ministerId === cs.ministerId);
+          if (clearedCab) clearedCab.scandalHeat = TH26.round1(Math.max(0, (clearedCab.scandalHeat || 0) - 35));
           TH26.addChronicle(
             world, 'SCANDAL',
             `${cs.agencyName} ยกคำร้องคดี ${cs.ministerName} (หลักฐานไม่พอ)`,
@@ -360,8 +428,22 @@
       if (g.id === 'farmer') target += (dev.climate - 50) * 0.35 - (eco.inflationPct - 2.0) * 3.5 - world.climate.droughtIndex * 0.28 - world.climate.floodIndex * 0.35;
       if (g.id === 'labor') target += (eco.gdpGrowthPct - 2.2) * 3.5 - (eco.inflationPct - 2.0) * 4.2 - (eco.unemploymentPct - 1.6) * 4.5;
       if (g.id === 'middle') target += (eco.gdpGrowthPct - 2.4) * 3 - (eco.householdDebtPct - 82) * 0.42 - world.corruption.activeCases.length * 4.0;
-      if (g.id === 'sme') target += (eco.smeHealth - 55) * 0.65 - (eco.policyRatePct - 1.50) * 4.2;
-      if (g.id === 'tycoon') target += (eco.setIndex - 1350) * 0.025 + (eco.gdpGrowthPct - 2.2) * 4;
+      if (g.id === 'sme') {
+        const ftRate = world.clusters ? (world.clusters.ftRateBaht || 4.18) : 4.18;
+        target += (eco.smeHealth - 55) * 0.72 - (ftRate - 4.18) * 6.5;
+      }
+      if (g.id === 'tycoon') {
+        // v0.5.2: Compare SET against 1-year rolling average instead of static 1350
+        let avgSet1Y = 1350;
+        if (eco.setHistory && eco.setHistory.length >= 4) {
+          const slice = eco.setHistory.slice(-24);
+          let sumS = 0;
+          for (let si = 0; si < slice.length; si++) sumS += (slice[si].val || 1350);
+          avgSet1Y = sumS / slice.length;
+        }
+        const setRelPct = ((eco.setIndex - avgSet1Y) / Math.max(200, avgSet1Y)) * 100;
+        target += setRelPct * 0.95 + (eco.gdpGrowthPct - 2.2) * 4.0;
+      }
       if (g.id === 'youth') target += (dev.education - 50) * 0.35 + (world.corruption.transparencyIndex - 50) * 0.38 - world.corruption.activeCases.length * 4.5;
       if (g.id === 'elderly') target += (dev.health - 50) * 0.42 - (eco.inflationPct - 2.0) * 3;
       if (g.id === 'bureaucrat') target += (world.parliament.govStability - 52) * 0.30 + (dev.fiscal - 55) * 0.25;
@@ -385,9 +467,18 @@
     const angryGroups = world.society.groups.filter((g) => g.approval < 43);
     if (angryGroups.length > 0 && world.society.activeProtests.length < 3 && rng.chance(0.16)) {
       const g = rng.pick(angryGroups);
-      const prov = g.id === 'farmer'
-        ? rng.pick(world.provinces.filter((p) => p.region === 'NORTHEAST' || p.region === 'NORTH' || p.region === 'SOUTH'))
-        : world.provinceById.BKK;
+      // v0.5.2: Spread protests realistically across 7 distressed/hub provinces instead of only BKK
+      let prov = world.provinceById.BKK;
+      if (g.id === 'farmer') {
+        prov = rng.pick(world.provinces.filter((p) => p.region === 'NORTHEAST' || p.region === 'NORTH' || p.region === 'SOUTH'));
+      } else if (g.id === 'labor') {
+        const labHubs = ['CBI', 'RYG', 'SPK', 'AYA', 'PTE', 'SKN', 'BKK'].map((id) => world.provinceById[id]).filter(Boolean);
+        prov = rng.pick(labHubs);
+      } else {
+        const topUnrest = world.provinces.slice().sort((a, b) => (b.unrest || 0) - (a.unrest || 0)).slice(0, 7);
+        const hubs = ['BKK', 'CMI', 'KKN', 'NMA', 'SKA', 'CBI', 'PKT'].map((id) => world.provinceById[id]).filter(Boolean);
+        prov = rng.chance(0.55) && topUnrest.length ? rng.pick(topUnrest) : rng.pick(hubs);
+      }
       if (!world.society.activeProtests.some((p) => p.groupId === g.id)) {
         const protest = {
           id: 'PROT_' + world.tick,
@@ -429,6 +520,8 @@
             baseScore: 44,
             values: { justice: 0.9, order: 0.8 },
             drives: { honor: 0.7 },
+            compassion: 1.0,
+            axis: { social: 0.7, authority: -0.5 },
             risk: 18
           },
           {
@@ -437,6 +530,8 @@
             baseScore: 38,
             values: { prosperity: 0.9, kin: 0.6 },
             drives: { belonging: 0.9 },
+            compassion: 1.2,
+            axis: { welfare: 0.9 },
             risk: 28
           },
           {
@@ -445,6 +540,9 @@
             baseScore: 22 + (pt.intensity * 0.25),
             values: { order: 1.4 },
             drives: { power: 1.3 },
+            harsh: 1.3,
+            confront: 1.1,
+            axis: { authority: 1.0, social: -0.7 },
             boldness: 1.0,
             risk: 62,
             redLine: 'NEVER_ORDER_CRACKDOWN'
@@ -485,5 +583,6 @@
   TH26.CITIZEN_GROUPS_TEMPLATE = CITIZEN_GROUPS_TEMPLATE;
   TH26.INDEPENDENT_AGENCIES = INDEPENDENT_AGENCIES;
   TH26.checkProjectKickback = checkProjectKickback;
+  TH26.pushAuditTrailCapped = pushAuditTrailCapped;
   TH26.stepCorruptionAndMediaWeekly = stepCorruptionAndMediaWeekly;
 })(typeof window !== 'undefined' ? window : globalThis);

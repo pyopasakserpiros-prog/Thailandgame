@@ -179,7 +179,11 @@
     const chief = reg ? world.npcById[reg.chiefId] : null;
     if (!chief || !chief.mind) return;
 
-    const corp = rng.pick(world.economy.corporations);
+    // BUG-11: NBTC (กสทช.) regulates TECH/telecom; TCCT (กขค.) regulates all other sectors
+    const sectorCorps = reg.id === 'NBTC'
+      ? world.economy.corporations.filter((c) => c.sectorId === 'TECH')
+      : world.economy.corporations.filter((c) => c.sectorId !== 'TECH');
+    const corp = rng.pick(sectorCorps.length ? sectorCorps : world.economy.corporations);
     const dt = TH26.tickToDateObj(world.tick);
     const dec = TH26.Mind.evaluateOptions(world, chief, 'ANTITRUST_MERGER', [
       { id: 'BLOCK', label: 'สั่งเบรกดีลควบรวม ป้องกันการผูกขาดตลาดและคุ้มครองผู้บริโภค', baseScore: 42, values: { justice: 1.4, autonomy: 0.9, legacy: 0.7 }, drives: { honor: 0.9 }, risk: 24 },
@@ -219,12 +223,13 @@
     const rw = world.regulatorsState;
     if (!rw || !rw.welfare) return;
     rw.welfare.lastNhsoCrunchTick = world.tick;
-    rw.welfare.nhsoHospitalLiquidity = TH26.round1(Math.max(28, rw.welfare.nhsoHospitalLiquidity - 12));
+    // BUG-05 & Trap #4: Genuine net liquidity drop (-14 crunch + 6 emergency central budget relief = net -8%)
+    rw.welfare.nhsoHospitalLiquidity = TH26.round1(Math.max(30, rw.welfare.nhsoHospitalLiquidity - 14));
     const eldG = world.society.groups.find((g) => g.id === 'elderly');
     const labG = world.society.groups.find((g) => g.id === 'labor');
     if (eldG) eldG.approval = TH26.round1(TH26.clamp(eldG.approval - 4, 10, 95));
     if (labG) labG.approval = TH26.round1(TH26.clamp(labG.approval - 3, 10, 95));
-    rw.welfare.nhsoHospitalLiquidity = TH26.round1(Math.min(72, rw.welfare.nhsoHospitalLiquidity + 14));
+    rw.welfare.nhsoHospitalLiquidity = TH26.round1(Math.min(72, rw.welfare.nhsoHospitalLiquidity + 6));
     world.economy.publicDebtPct = TH26.round1(TH26.clamp(world.economy.publicDebtPct + 0.22, 42, 86));
     TH26.addChronicle(
       world, 'SOCIETY',
@@ -252,7 +257,7 @@
     // 2. Update SSO Pension Fund (2.5T+ THB) with 4-decimal precision (fixes round2 quantization freeze!)
     const setFactor = (eco.setIndex - 1350) * 0.0016;
     rw.welfare.ssoReturnPct = TH26.round2(TH26.clamp(3.0 + setFactor + rng.float(-0.7, 0.8), -1.5, 8.0));
-    const ssoMonthlyFactor = 1 + 0.0012 + (rw.welfare.ssoReturnPct / 1200) - Math.max(0, aging - 38) * 0.00010;
+    const ssoMonthlyFactor = 1 + 0.0012 + (rw.welfare.ssoReturnPct / 1200) - Math.max(0, aging - 38) * 0.00016;
     rw.welfare.ssoFundTrillionThb = Math.round(TH26.clamp(rw.welfare.ssoFundTrillionThb * ssoMonthlyFactor, 1.6, 6.5) * 10000) / 10000;
 
     // 3. Occasional Merger Antitrust Review (กขค. / กสทช.)

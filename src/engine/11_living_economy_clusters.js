@@ -136,13 +136,24 @@
     cl.crops.sugarcane.health = Math.round(TH26.clamp(cl.crops.sugarcane.health * 0.8 + (65 - isanDroughtAvg * 0.5) * 0.2 + rng.float(-2, 2), 20, 95));
     cl.crops.fruit.health = Math.round(TH26.clamp(cl.crops.fruit.health * 0.8 + (70 + (ext.exportDemandIndex - 100) * 0.45) * 0.2 + rng.float(-2, 2), 25, 96));
 
-    // Dynamic crop priceIdx (scarcity + export demand)
+    // Dynamic crop priceIdx (scarcity + export demand) -> wired to Farmer approval & Food Inflation
     const expBoost = (ext.exportDemandIndex - 100) * 0.35;
-    for (const ck of ['rice', 'rubberPalm', 'sugarcane', 'fruit']) {
-      const cr = cl.crops[ck];
+    let avgCropPrice = 0;
+    const cropKeys = ['rice', 'rubberPalm', 'sugarcane', 'fruit'];
+    for (let ci = 0; ci < cropKeys.length; ci++) {
+      const cr = cl.crops[cropKeys[ci]];
       const targetPx = TH26.clamp(102 + (65 - cr.health) * 0.85 + expBoost * 1.2, 62, 165);
       cr.priceIdx = TH26.round1(cr.priceIdx * 0.78 + targetPx * 0.22 + rng.float(-2.8, 2.8));
+      avgCropPrice += cr.priceIdx;
     }
+    avgCropPrice /= cropKeys.length;
+    const farmerG = world.society && world.society.groups ? world.society.groups.find((g) => g.id === 'farmer') : null;
+    if (farmerG) {
+      const cropMoodDelta = TH26.clamp((avgCropPrice - 100) * 0.045, -1.8, 1.8);
+      farmerG.approval = TH26.round1(TH26.clamp(farmerG.approval + cropMoodDelta, 10, 95));
+    }
+    const foodInfDelta = TH26.clamp((avgCropPrice - 104) * 0.004, -0.10, 0.14);
+    eco.inflationPct = TH26.round2(TH26.clamp(eco.inflationPct + foodInfDelta, -1.0, 10.5));
 
     // Sugarcane burning -> PM2.5 domino in Jan-Mar unless burning-control bill passed!
     if (dt.month >= 1 && dt.month <= 3 && !cl.sugarcaneBurningBanned) {
@@ -161,11 +172,13 @@
     const cmiPm = world.provinceById.CMI ? Math.max(0, (world.provinceById.CMI.pm25 - 65) * 0.45) : 0;
     const sniFlood = world.provinceById.SNI ? world.provinceById.SNI.floodSeverity * 0.4 : 0;
 
-    cl.tourismHubs.BKK.idx = TH26.round1(TH26.clamp(ext.tourismIndex - bkkProtests - greyPenalty * 0.8 + (cl.softPowerIndex - 55) * 0.25, 45, 165));
-    cl.tourismHubs.PKT.idx = TH26.round1(TH26.clamp(ext.tourismIndex * 1.04 - greyPenalty * 0.5, 50, 170));
-    cl.tourismHubs.CMI.idx = TH26.round1(TH26.clamp(ext.tourismIndex - cmiPm + (cl.softPowerIndex - 55) * 0.35, 38, 165));
-    cl.tourismHubs.CBI.idx = TH26.round1(TH26.clamp(ext.tourismIndex + (cl.eecIndex - 60) * 0.25 - greyPenalty * 0.6, 48, 165));
-    cl.tourismHubs.SNI.idx = TH26.round1(TH26.clamp(ext.tourismIndex - sniFlood, 45, 165));
+    // AR(1) Tourism Hub persistence (prevents Songkran/local shocks from vanishing next month)
+    const smoothHub = (cur, tgt, lo, hi) => TH26.round1(TH26.clamp((cur || 100) * 0.65 + tgt * 0.35, lo, hi));
+    cl.tourismHubs.BKK.idx = smoothHub(cl.tourismHubs.BKK.idx, ext.tourismIndex - bkkProtests - greyPenalty * 0.8 + (cl.softPowerIndex - 55) * 0.25, 45, 165);
+    cl.tourismHubs.PKT.idx = smoothHub(cl.tourismHubs.PKT.idx, ext.tourismIndex * 1.04 - greyPenalty * 0.5, 50, 170);
+    cl.tourismHubs.CMI.idx = smoothHub(cl.tourismHubs.CMI.idx, ext.tourismIndex - cmiPm + (cl.softPowerIndex - 55) * 0.35, 38, 165);
+    cl.tourismHubs.CBI.idx = smoothHub(cl.tourismHubs.CBI.idx, ext.tourismIndex + (cl.eecIndex - 60) * 0.25 - greyPenalty * 0.6, 48, 165);
+    cl.tourismHubs.SNI.idx = smoothHub(cl.tourismHubs.SNI.idx, ext.tourismIndex - sniFlood, 45, 165);
 
     // 4. 4-Month Electricity Ft Tariff Cycle (Jan, May, Sep — Classic Thai Cost-of-Living Drama!)
     if ((dt.month === 1 || dt.month === 5 || dt.month === 9) && cl.lastFtMonth !== (dt.year * 12 + dt.month)) {
@@ -181,14 +194,14 @@
         cl.tourismHubs.CMI.idx = TH26.round1(Math.max(40, cl.tourismHubs.CMI.idx - 12));
         TH26.addChronicle(world, 'CLIMATE', `สงกรานต์ปี ${dt.beYear} ภาคเหนือซบเซาจากวิกฤตฝุ่น PM2.5 (${world.climate.peakPm25} มคก.)`, `นักท่องเที่ยวเลี่ยงภาคเหนือหันไปเที่ยวทะเลและ กทม. แทน กดดันรายได้ผู้ประกอบการล้านนา`, null, 'major', 'ฝุ่น PM2.5 ฤดูแล้งพุ่งเกินเกณฑ์ปลอดภัยช่วงเทศกาลสงกรานต์');
       } else {
-        cl.softPowerIndex = TH26.round1(TH26.clamp(cl.softPowerIndex + 1.5, 25, 96));
+        cl.softPowerIndex = TH26.round1(TH26.clamp(cl.softPowerIndex + 1.5, 25, 94));
         eco.gdpGrowthPct = TH26.round2(TH26.clamp(eco.gdpGrowthPct + 0.12, -3.5, 6.2));
         TH26.addChronicle(world, 'ECONOMY', `มหาสงกรานต์ปี ${dt.beYear} คึกคัก! ดัน Soft Power ไทยแตะ ${cl.softPowerIndex}/100`, `เม็ดเงินสะพัดทั่ว กทม. เชียงใหม่ พัทยา ภูเก็ต หนุนผู้ประกอบการ SME และภาคบริการ`, null, 'minor', 'เทศกาลสงกรานต์และกระแสท่องเที่ยววัฒนธรรม');
       }
     }
     if (dt.month === 11 && cl.lastLoyKrathongYear < dt.year) {
       cl.lastLoyKrathongYear = dt.year;
-      cl.softPowerIndex = TH26.round1(TH26.clamp(cl.softPowerIndex + 0.8, 25, 96));
+      cl.softPowerIndex = TH26.round1(TH26.clamp(cl.softPowerIndex + 0.8, 25, 94));
     }
     // Gentle Soft Power decay/competition so it doesn't freeze permanently at 96
     cl.softPowerIndex = TH26.round1(TH26.clamp(cl.softPowerIndex - Math.max(0, cl.softPowerIndex - 58) * 0.032 + rng.float(-0.4, 0.4), 25, 94));
@@ -222,10 +235,26 @@
       : null;
     const ercChief = ercObj ? world.npcById[ercObj.chiefId] : null;
     const debtSurcharge = Math.max(0, cl.energyFundDebtB - 90) * 0.0032;
-    const fairFt = TH26.round2(TH26.clamp(3.88 + (ext.oilPriceUsd - 70) * 0.032 + debtSurcharge - (eco.development.climate - 55) * 0.005, 3.40, 5.80));
+    const structFt = (cl.structuralFtOffset || 0) + (TH26.Sovereign ? TH26.Sovereign.getEffects(world).ftOffset : 0);
+    const fairFt = TH26.round2(TH26.clamp(3.88 + structFt + (ext.oilPriceUsd - 70) * 0.032 + debtSurcharge - (eco.development.climate - 55) * 0.005, 3.20, 5.80));
     if (fairFt <= cl.ftRateBaht + 0.15) {
-      cl.ftRateBaht = TH26.round2(cl.ftRateBaht * 0.6 + fairFt * 0.4);
+      const prevFt = cl.ftRateBaht;
+      cl.ftRateBaht = TH26.round2(cl.ftRateBaht * 0.55 + fairFt * 0.45);
       cl.energyFundDebtB = TH26.round1(Math.max(20, cl.energyFundDebtB - 6));
+      // Symmetric Ft Relief when global oil drops noticeably
+      if (prevFt - cl.ftRateBaht >= 0.12) {
+        eco.inflationPct = TH26.round2(TH26.clamp(eco.inflationPct - 0.18, -1.0, 10.5));
+        const smeG = world.society.groups.find((g) => g.id === 'sme');
+        const midG = world.society.groups.find((g) => g.id === 'middle');
+        if (smeG) smeG.approval = TH26.round1(TH26.clamp(smeG.approval + 3, 10, 95));
+        if (midG) midG.approval = TH26.round1(TH26.clamp(midG.approval + 2.5, 10, 95));
+        TH26.addChronicle(
+          world, 'ECONOMY',
+          `ลดค่าไฟ Ft ลงเหลือ ${cl.ftRateBaht.toFixed(2)} บาท/หน่วย! ช่วยลดต้นทุน SME และค่าครองชีพ`,
+          `ราคาน้ำมันดิบโลกอ่อนตัว (${ext.oilPriceUsd} ดอลลาร์/บาร์เรล) เปิดช่องให้ กกพ. ปรับลดค่าไฟฟ้าผันแปร`,
+          ercChief ? ercChief.id : null, 'minor', `ต้นทุนเชื้อเพลิงโลกลดลง ดันค่าไฟเหมาะสมลงมาที่ ${fairFt.toFixed(2)} บ.`
+        );
+      }
       return;
     }
 

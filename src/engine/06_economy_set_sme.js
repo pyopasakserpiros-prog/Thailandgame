@@ -123,11 +123,11 @@
       if (c.sensitivity === 'rate') secMult += (eco.policyRatePct - 2.0) * 0.025;
       if (c.sensitivity === 'tech') secMult += (dev.industry - 55) * 0.004 + (ext.fdiIndex - 100) * 0.003;
 
-      const targetPrice = TH26.clamp((c.fairPrice || c.openPrice) * macroValMult * secMult, 6, 480);
+      const targetPrice = TH26.clamp((c.fairPrice || c.openPrice) * macroValMult * secMult, TH26.LIMITS.TARGET_PRICE_MIN, TH26.LIMITS.TARGET_PRICE_MAX);
       // Mean-revert 1.8% per day toward fundamental fair value + event impulses + realistic daily volatility
       const reversion = (targetPrice - c.price) / Math.max(1, c.price) * 0.018;
       const pctMove = TH26.clamp(reversion + c.govContractBoost - c.scandalPenalty + rng.gaussian(0, 0.0068), -0.055, 0.055);
-      c.price = TH26.round2(TH26.clamp(c.price * (1 + pctMove), 3.0, 650));
+      c.price = TH26.round2(TH26.clamp(c.price * (1 + pctMove), 3.0, 900));
       c.changePct = TH26.round2(((c.price - c.prevPrice) / Math.max(0.01, c.prevPrice)) * 100);
       c.marketCapB = TH26.round1((c.price * c.sharesM) / 1000);
       c.govContractBoost *= 0.88;
@@ -143,7 +143,7 @@
     const fundamentalSet = TH26.clamp(1380 * Math.pow(gdpScale, 0.72) * macroValMult, 850, 4800);
     eco.prevSetIndex = eco.setIndex;
     const rawSet = eco.setIndex * idxRatio * 0.994 + fundamentalSet * 0.006;
-    eco.setIndex = TH26.round1(TH26.clamp(rawSet, 650, 5200));
+    eco.setIndex = TH26.round1(TH26.clamp(rawSet, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
     eco.setChangePct = TH26.round2(((eco.setIndex - eco.prevSetIndex) / Math.max(1, eco.prevSetIndex)) * 100);
 
     // Record 4-Sparkline KPI Histories every 15 days (up to 160 points = ~6.5 years!)
@@ -161,9 +161,7 @@
       if (eco.approvalHistory.length > 160) eco.approvalHistory.shift();
     }
 
-    if (world.tick % 30 === 0) {
-      stepEconomyMonthly(world, rng);
-    }
+    // v0.5.2: stepEconomyMonthly is now invoked by Calendar-Month Engine in 09_world_gen_loop_save.js
   }
 
   function stepEconomyMonthly(world, rng) {
@@ -208,8 +206,11 @@
       );
     }
     const recessionHit = (eco.recessionMonthsLeft && eco.recessionMonthsLeft > 0) ? (eco.recessionMonthsLeft--, -2.6) : 0;
+    const globalPulse = ((ext.globalGrowthPct !== undefined ? ext.globalGrowthPct : 2.7) - 2.7) * 0.24;
+    const megaGdpBoost = (world.megaprojects && typeof world.megaprojects.structuralGdpBoost === 'number') ? world.megaprojects.structuralGdpBoost : 0;
+    const sovEff = TH26.Sovereign ? TH26.Sovereign.getEffects(world) : { taxReliefMonthly: 0, growthOffset: 0, inflationOffset: 0, smeOffset: 0 };
     const targetGrowth = TH26.clamp(
-      2.1 + cycleWave + recessionHit + (structScore - 58) * 0.036 + (eco.smeHealth - 55) * 0.025 +
+      2.1 + cycleWave + recessionHit + globalPulse + megaGdpBoost + sovEff.growthOffset + (structScore - 58) * 0.036 + (eco.smeHealth - 55) * 0.025 +
       (ext.exportDemandIndex - 100) * 0.034 + (ext.tourismIndex - 100) * 0.024 -
       (eco.policyRatePct - 1.75) * 0.38 - debtDrag - agingDrag - world.society.activeProtests.length * 0.35,
       -4.2, 5.8
@@ -219,14 +220,14 @@
 
     // Inflation driven by oil + growth + policy rate
     const targetInf = TH26.clamp(
-      1.7 + (ext.oilPriceUsd - 76) * 0.048 + (eco.gdpGrowthPct - 2.6) * 0.30 - (eco.policyRatePct - 1.50) * 0.42,
+      1.7 + sovEff.inflationOffset + (ext.oilPriceUsd - 76) * 0.048 + (eco.gdpGrowthPct - 2.6) * 0.30 - (eco.policyRatePct - 1.50) * 0.42,
       -0.8, 8.8
     );
     eco.inflationPct = TH26.round2(eco.inflationPct * 0.72 + targetInf * 0.28 + rng.float(-0.16, 0.16));
 
     // SME Health & Unemployment (balanced equilibrium bands)
     const smeTarget = TH26.clamp(
-      56 + (eco.gdpGrowthPct - 2.4) * 3.8 - (eco.policyRatePct - 1.50) * 4.5 - Math.max(0, eco.inflationPct - 2.5) * 3.2 - (ext.cheapImportPressure - 44) * 0.38,
+      56 + sovEff.smeOffset + (eco.gdpGrowthPct - 2.4) * 3.8 - (eco.policyRatePct - 1.50) * 4.5 - Math.max(0, eco.inflationPct - 2.5) * 3.2 - (ext.cheapImportPressure - 44) * 0.38,
       20, 90
     );
     eco.smeHealth = TH26.round1(eco.smeHealth * 0.78 + smeTarget * 0.22 + rng.float(-1.4, 1.4));
@@ -237,34 +238,61 @@
     const targetHhDebt = TH26.clamp(84 + (eco.inflationPct - 2.0) * 2.5 + (55 - eco.smeHealth) * 0.35 - (eco.gdpGrowthPct - 2.6) * 2.2, 62, 104);
     eco.householdDebtPct = TH26.round1(eco.householdDebtPct * 0.90 + targetHhDebt * 0.10 + rng.float(-0.3, 0.3));
 
-    const debtInterestDrag = (eco.publicDebtPct * eco.policyRatePct) / 1200;
-    const taxRevRelief = (eco.gdpGrowthPct - 1.9) * 0.13 + (world.corruption.transparencyIndex - 50) * 0.005;
-    const fiscalPull = (65 - eco.publicDebtPct) * 0.022;
-    eco.publicDebtPct = TH26.round1(TH26.clamp(eco.publicDebtPct + debtInterestDrag - taxRevRelief + fiscalPull + rng.float(-0.15, 0.15), 42, 86));
+    // v0.5.2 Quantitative Macro: Fisher-Domar Debt Dynamics with 2%/mo Bond Rollover Coupon
+    if (typeof eco.avgDebtCouponPct !== 'number' || !Number.isFinite(eco.avgDebtCouponPct)) {
+      eco.avgDebtCouponPct = 2.65;
+    }
+    const newIssueYield = (world.sovereign && typeof world.sovereign.bondYield10YPct === 'number') ? world.sovereign.bondYield10YPct : (eco.policyRatePct + 0.85 + Math.max(0, eco.publicDebtPct - 68) * 0.04);
+    eco.avgDebtCouponPct = TH26.round2(TH26.clamp(eco.avgDebtCouponPct * 0.98 + newIssueYield * 0.02, 1.2, 8.5));
+    const nominalGrowthPct = eco.gdpGrowthPct + eco.inflationPct;
+    const rMinusGMonthly = (eco.avgDebtCouponPct - nominalGrowthPct) / 1200;
+    const primaryBalanceDelta = 0.065 + sovEff.taxReliefMonthly - (eco.gdpGrowthPct - 2.1) * 0.095 - (world.corruption.transparencyIndex - 50) * 0.004;
+    const fiscalAnchor = (64.0 - eco.publicDebtPct) * 0.015;
+    eco.publicDebtPct = TH26.round1(TH26.clamp(
+      eco.publicDebtPct * (1 + rMinusGMonthly) + primaryBalanceDelta + fiscalAnchor + rng.float(-0.14, 0.14),
+      38, 92
+    ));
     dev.fiscal = TH26.round1(TH26.clamp(100 - Math.max(0, eco.publicDebtPct - 42) * 1.2, 15, 92));
 
-    // Legal 70% Public Debt Ceiling Fiscal Crisis Trigger (พ.ร.บ.วินัยการเงินการคลัง)
-    if (eco.publicDebtPct >= 70.0 && (world.tick - (eco.lastDebtCrisisTick || -999)) >= 360) {
+    // Dynamic Public Debt Ceiling Fiscal Crisis Trigger (70% baseline or 65% if CA_DEBT_BRAKE enacted!)
+    const debtCeiling = (world.constitution && typeof world.constitution.constitutionalDebtCeilingPct === 'number')
+      ? world.constitution.constitutionalDebtCeilingPct : 70.0;
+    if (eco.publicDebtPct >= debtCeiling && (world.tick - (eco.lastDebtCrisisTick || -999)) >= 360) {
       eco.lastDebtCrisisTick = world.tick;
       const pm = world.npcById[world.parliament.pmNpcId];
       const dec = TH26.Mind.evaluateOptions(world, pm, 'FISCAL_CEILING_70', [
-        { id: 'TIGHTEN', label: 'รัดเข็มขัดงบประมาณ รักษาวินัยการคลังไม่ให้เกินเพดาน 70%', baseScore: 44, values: { order: 1.2, legacy: 0.9 }, risk: 22 },
-        { id: 'EXPAND', label: 'เสนอขยายกรอบเพดานหนี้สาธารณะเพื่อกระตุ้นเศรษฐกิจต่อ', baseScore: 38, values: { prosperity: 1.0 }, drives: { power: 1.0 }, risk: 42 }
+        { id: 'TIGHTEN', label: `รัดเข็มขัดงบประมาณ รักษาวินัยการคลังไม่ให้เกินเพดาน ${debtCeiling}%`, baseScore: debtCeiling <= 65 ? 52 : 44, values: { order: 1.2, legacy: 0.9 }, reform: 0.5, risk: 22 },
+        { id: 'EXPAND', label: `เสนอขยายกรอบเพดานหนี้สาธารณะเกิน ${debtCeiling}% เพื่อกระตุ้นเศรษฐกิจต่อ`, baseScore: debtCeiling <= 65 ? 30 : 38, values: { prosperity: 1.0 }, drives: { power: 1.0 }, risk: 42 }
       ], rng);
       if (dec.chosen.id === 'TIGHTEN') {
-        eco.publicDebtPct = TH26.round1(Math.max(66.5, eco.publicDebtPct - 2.4));
-        eco.gdpGrowthPct = TH26.round2(TH26.clamp(eco.gdpGrowthPct - 0.25, -3.5, 6.2));
-        TH26.addChronicle(world, 'ECONOMY', `เตือนภัยเพดานหนี้ 70%! รัฐบาลสั่งรัดเข็มขัดการคลัง (หนี้แตะ ${eco.publicDebtPct}%)`, `${pm ? pm.name : 'นายกฯ'} ตัดสินใจคุมรายจ่ายตาม พ.ร.บ.วินัยการเงินการคลัง (${dec.reasonTh})`, pm ? pm.id : null, 'major', 'หนี้สาธารณะชนเพดานกฎหมาย 70% ของ GDP');
+        eco.publicDebtPct = TH26.round1(Math.max(debtCeiling - 2.8, eco.publicDebtPct - (debtCeiling <= 65 ? 1.4 : 0.9)));
+        eco.gdpGrowthPct = TH26.round2(TH26.clamp(eco.gdpGrowthPct - (debtCeiling <= 65 ? 0.18 : 0.35), -4.5, 6.2));
+        if (world.society && Array.isArray(world.society.groups)) {
+          for (let gi = 0; gi < world.society.groups.length; gi++) {
+            world.society.groups[gi].approval = TH26.round1(TH26.clamp(world.society.groups[gi].approval - 1.2, 10, 95));
+          }
+        }
+        TH26.addChronicle(world, 'ECONOMY', `เตือนภัยเพดานหนี้ ${debtCeiling}%! รัฐบาลสั่งรัดเข็มขัดการคลัง (หนี้แตะ ${eco.publicDebtPct}%)`, `${pm ? pm.name : 'นายกฯ'} ตัดสินใจคุมรายจ่ายตาม${debtCeiling <= 65 ? 'เพดานหนี้ระดับรัฐธรรมนูญ' : 'พ.ร.บ.วินัยการเงินการคลัง'} (${dec.reasonTh}) กดดันจีดีพีและความนิยมระยะสั้น`, pm ? pm.id : null, 'major', `หนี้สาธารณะชนเพดาน ${debtCeiling}% ของ GDP`);
       } else {
         world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability - 5, 8, 96));
         TH26.addChronicle(world, 'ECONOMY', `ศึกเพดานหนี้ 70%! รัฐบาลเดินหน้าขยายกรอบก่อหนี้ (ปัจจุบัน ${eco.publicDebtPct}%)`, `${pm ? pm.name : 'นายกฯ'} เลือกขยายกรอบวินัยการคลัง (${dec.reasonTh}) กดดันตลาดพันธบัตรและเรียกเสียงวิจารณ์จากฝ่ายค้าน`, pm ? pm.id : null, 'headline', 'หนี้สาธารณะทะลุเพดานกฎหมาย 70% ของ GDP');
       }
     }
 
-    // Slowly grow corporate fairPrice with real GDP growth
+    // Grow corporate fairPrice with Nominal GDP + Dynamic profitMarginPct
+    const ftRate = world.clusters ? (world.clusters.ftRateBaht || 4.18) : 4.18;
     for (let i = 0; i < eco.corporations.length; i++) {
       const c = eco.corporations[i];
-      c.fairPrice = TH26.round2(TH26.clamp((c.fairPrice || c.openPrice) * (1 + eco.gdpGrowthPct / 2400), 10, 320));
+      const nomCorpGrowth = (eco.gdpGrowthPct + eco.inflationPct * 0.65) / 2400;
+      c.fairPrice = TH26.round2(TH26.clamp((c.fairPrice || c.openPrice) * (1 + nomCorpGrowth), TH26.LIMITS.FAIR_PRICE_MIN, TH26.LIMITS.FAIR_PRICE_MAX));
+      let marginTarget = 12.5 + (eco.gdpGrowthPct - 2.3) * 1.4 - (ftRate - 4.18) * 1.8;
+      if (c.sensitivity === 'rate') marginTarget += (eco.policyRatePct - 1.75) * 2.2;
+      else if (c.sensitivity === 'oil') marginTarget += (ext.oilPriceUsd - 76) * 0.08;
+      else if (c.sensitivity === 'tourism') marginTarget += (ext.tourismIndex - 100) * 0.12;
+      else if (c.sensitivity === 'export') marginTarget += (ext.exportDemandIndex - 100) * 0.10;
+      else if (c.sensitivity === 'fdi') marginTarget += (ext.fdiIndex - 100) * 0.09;
+      marginTarget = TH26.clamp(marginTarget, 2.5, 32.0);
+      c.profitMarginPct = TH26.round1(TH26.clamp((c.profitMarginPct || 12) * 0.88 + marginTarget * 0.12 + rng.float(-0.4, 0.4), 1.5, 35.0));
     }
 
     // Fallback BoT/MPC review ONLY if Pillars module (13_pillars_judiciary_bot.js) is not loaded.
@@ -278,19 +306,37 @@
       }
     }
 
-    // Update 77 provinces & normalize Sum(77 GPP) === National GDP (eliminates 1.64x GPP divergence!)
+    // Update 77 provinces & normalize Sum(77 GPP) === National GDP with baseGppShare convergencePull
+    let initSum = 0;
+    let needsBaseShare = false;
+    for (let i = 0; i < world.provinces.length; i++) {
+      if (typeof world.provinces[i].baseGppShare !== 'number' || world.provinces[i].baseGppShare <= 0) {
+        needsBaseShare = true;
+      }
+      initSum += (world.provinces[i].gppB || 0);
+    }
+    if (needsBaseShare && initSum > 0) {
+      for (let i = 0; i < world.provinces.length; i++) {
+        world.provinces[i].baseGppShare = world.provinces[i].gppB / initSum;
+      }
+    }
     let rawGppSum = 0;
+    const targetGppB = eco.gdpTrillionThb * 1000;
     const eecSet = new Set(['CBI', 'RYG', 'CCO']);
     const eecTilt = world.clusters ? ((world.clusters.eecIndex - 58) * 0.00012) : 0;
     for (let i = 0; i < world.provinces.length; i++) {
       const pr = world.provinces[i];
       const disasterDrag = (pr.floodSeverity * 0.04) + (pr.droughtSeverity * 0.03) + (pr.pm25 > 65 ? 0.4 : 0);
       const localBonus = eecSet.has(pr.id) ? eecTilt : 0;
-      pr.gppB = Math.max(5, pr.gppB * (1 + (eco.gdpGrowthPct - disasterDrag * 0.45) / 1200 + localBonus));
+      let nextGpp = Math.max(5, pr.gppB * (1 + (eco.gdpGrowthPct - disasterDrag * 0.45) / 1200 + localBonus));
+      if (pr.baseGppShare > 0) {
+        const anchorGpp = targetGppB * pr.baseGppShare;
+        nextGpp = nextGpp * 0.985 + anchorGpp * 0.015;
+      }
+      pr.gppB = nextGpp;
       rawGppSum += pr.gppB;
       pr.smeHealth = TH26.round1(TH26.clamp(pr.smeHealth * 0.7 + eco.smeHealth * 0.3 - disasterDrag * 0.6 + rng.float(-1.5, 1.5), 15, 94));
     }
-    const targetGppB = eco.gdpTrillionThb * 1000;
     const normFactor = rawGppSum > 0 ? (targetGppB / rawGppSum) : 1;
     for (let i = 0; i < world.provinces.length; i++) {
       world.provinces[i].gppB = TH26.round1(Math.max(5, world.provinces[i].gppB * normFactor));
@@ -300,4 +346,5 @@
   TH26.CORP_SECTORS = CORP_SECTORS;
   TH26.generateCorporations = generateCorporations;
   TH26.stepEconomyDaily = stepEconomyDaily;
+  TH26.stepEconomyMonthly = stepEconomyMonthly;
 })(typeof window !== 'undefined' ? window : globalThis);

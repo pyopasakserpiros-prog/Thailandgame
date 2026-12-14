@@ -66,7 +66,6 @@ for (const seed of SEEDS) {
 
   // Step 30 years = 10,950 days
   for (let d = 1; d <= 10950; d++) {
-    const preInf = w.economy.inflationPct;
     const preChronLen = w.chronicle.length;
     TH26.stepDay(w);
 
@@ -93,9 +92,7 @@ for (const seed of SEEDS) {
       const wB = TH26.deserializeWorld(json);
       TH26.stepDays(wA, 1000);
       TH26.stepDays(wB, 1000);
-      // Also compare against a fresh clone stepped from pre-save world? Actually compare w vs loaded wA!
-      const wLiveClone = TH26.deserializeWorld(TH26.serializeWorld(w));
-      // Better: fork right before stepping by checking wA === wB AND check serialize(w) === serialize(deserialize(serialize(w)))
+      // Verify canonical round-trip serialize(w) === serialize(deserialize(serialize(w)))
       const json2 = TH26.serializeWorld(TH26.deserializeWorld(json));
       const exactJson = (json === json2);
       const exactSim = (
@@ -182,6 +179,22 @@ for (const seed of SEEDS) {
   for (const lby of wLoaded.regulatorsState.lobbies) checkSeat(lby.chiefId, 'LBY:' + lby.id);
   checkSeat(wLoaded.regulatorsState.welfare.nhsoChiefId, 'NHSO');
   checkSeat(wLoaded.regulatorsState.welfare.ssoChiefId, 'SSO');
+  checkSeat(wLoaded.parliament.pmNpcId, 'PM');
+  for (const cab of wLoaded.parliament.cabinet) checkSeat(cab.ministerId, 'CAB:' + cab.ministryId);
+  checkSeat(wLoaded.security.armyChiefId, 'ArmyChief');
+  checkSeat(wLoaded.security.policeChiefId, 'PoliceChief');
+  for (const a of wLoaded.security.armyAreas) checkSeat(a.commanderId, 'ArmyArea:' + a.id);
+  checkSeat(wLoaded.pillars.bot.govId, 'BotGov');
+  checkSeat(wLoaded.pillars.bot.chairId, 'BotChair');
+  checkSeat(wLoaded.pillars.judiciary.supremePresId, 'SupremePres');
+  checkSeat(wLoaded.pillars.judiciary.adminPresId, 'AdminPres');
+  checkSeat(wLoaded.pillars.judiciary.agId, 'AG');
+  checkSeat(wLoaded.pillars.judiciary.dsiId, 'DSI');
+  checkSeat(wLoaded.pillars.brass.cdfId, 'CDF');
+  checkSeat(wLoaded.pillars.brass.navyId, 'Navy');
+  checkSeat(wLoaded.pillars.brass.airId, 'Air');
+  checkSeat(wLoaded.pillars.brass.nscId, 'NSC');
+  for (const b of wLoaded.pillars.bureaucrats) checkSeat(b.npcId, 'Bureaucrat:' + b.key);
 
   // Check networkTag & civilGrade on Security Chiefs and Governors
   const secIds = [

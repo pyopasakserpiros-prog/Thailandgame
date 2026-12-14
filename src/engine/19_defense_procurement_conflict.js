@@ -1,0 +1,231 @@
+// ============================================================================
+// 19_defense_procurement_conflict.js — Milestone 7 (v1.0.0):
+// Defense Procurement (12 Systems, 6 Blocs + nonAlignedVendors.RUS),
+// Frontier Flashpoints (incl. TAK in FRONTIER_NORTH_WEST),
+// Brass Integration & 14-Day Emergency Decree
+// ============================================================================
+(function (root) {
+  'use strict';
+
+  const TH26 = (root.TH26 = root.TH26 || {});
+
+  // 12 Reconciled Arms Systems (ARM_SATELLITE_RECON moved to 20_space_satellite_cyber.js)
+  const ARMS_CATALOG = [
+    { id: 'ARM_GRIPEN_E', name: 'เครื่องบินขับไล่ Gripen E/F (สวีเดน)', branch: 'AIR', vendorBloc: 'EU', costB: 19.5, readinessBoost: 6.5 },
+    { id: 'ARM_F16_BLOCK70', name: 'เครื่องบินขับไล่ F-16 Block 70', branch: 'AIR', vendorBloc: 'USA', costB: 22.0, readinessBoost: 7.0 },
+    { id: 'ARM_FA50_FIGHTER', name: 'เครื่องบินโจมตีเบา FA-50', branch: 'AIR', vendorBloc: 'JPN_KOR', costB: 11.5, readinessBoost: 4.2 },
+    { id: 'ARM_FRIGATE_DW3000', name: 'เรือฟริเกตสมรรถนะสูง DW-3000F', branch: 'NAVY', vendorBloc: 'JPN_KOR', costB: 15.0, readinessBoost: 5.5 },
+    { id: 'ARM_SUBMARINE_S26T', name: 'เรือดำน้ำ S26T (เครื่องยนต์ดีเซล-ไฟฟ้า)', branch: 'NAVY', vendorBloc: 'CHN', costB: 13.5, readinessBoost: 5.0 },
+    { id: 'ARM_COASTAL_MISSILE', name: 'ระบบขีปนาวุธป้องกันฝั่งอาเซียน-ร่วมผลิต', branch: 'NAVY', vendorBloc: 'ASEAN', costB: 6.8, readinessBoost: 3.4 },
+    { id: 'ARM_T84_OPLOT', name: 'รถถังหลัก Oplot / ยานเกราะสายนอกขั้ว', branch: 'ARMY', vendorBloc: 'RUS', costB: 7.5, readinessBoost: 4.0 },
+    { id: 'ARM_VT4_TANK', name: 'รถถังหลัก VT-4', branch: 'ARMY', vendorBloc: 'CHN', costB: 6.2, readinessBoost: 3.6 },
+    { id: 'ARM_BLACK_HAWK', name: 'เฮลิคอปเตอร์ลำเลียงทางยุทธวิธี', branch: 'ARMY', vendorBloc: 'USA', costB: 5.8, readinessBoost: 3.2 },
+    { id: 'ARM_AIR_DEFENSE_SHIELD', name: 'ระบบป้องกันภัยทางอากาศพิสัยกลาง', branch: 'AIR', vendorBloc: 'EU', costB: 9.2, readinessBoost: 4.8 },
+    { id: 'ARM_UAV_MARITIME', name: 'อากาศยานไร้คนขับลาดตระเวนทางทะเล', branch: 'NAVY', vendorBloc: 'USA', costB: 4.5, readinessBoost: 3.0 },
+    { id: 'ARM_EW_POD', name: 'ระบบสงครามอิเล็กทรอนิกส์และเรดาร์ชายแดน', branch: 'ARMY', vendorBloc: 'EU', costB: 4.2, readinessBoost: 3.1 }
+  ];
+
+  // Reconciled Frontier Zones by exact province ID (explicitly includes TAK even though region === 'NORTH')
+  const FRONTIER_ZONES = [
+    { id: 'FRONTIER_NORTH_WEST', name: 'แนวชายแดนตะวันตก-เหนือ (เมียนมา)', provIds: ['CMI', 'CRI', 'MHS', 'TAK', 'KRI'], baseTension: 44 },
+    { id: 'BORDER_EAST', name: 'แนวชายแดนบูรพา (กัมพูชา-ลาว)', provIds: ['SKW', 'TRT', 'SRI', 'UBN', 'NKI'], baseTension: 34 },
+    { id: 'DEEP_SOUTH_MARITIME', name: 'ชายแดนใต้และน่านน้ำอันดามัน-อ่าวไทย', provIds: ['PTN', 'YLA', 'NWT', 'SKA', 'RNG'], baseTension: 52 }
+  ];
+
+  function ensureDefenseState(world) {
+    if (!world) return null;
+    if (!world.defense || typeof world.defense !== 'object') {
+      world.defense = {
+        readiness: 62,
+        budgetSharePct: 1.25,
+        nonAlignedVendors: { RUS: 62 },
+        arsenal: ['ARM_VT4_TANK', 'ARM_FRIGATE_DW3000'],
+        procurementLog: [],
+        frontiers: FRONTIER_ZONES.map((z) => ({ id: z.id, name: z.name, provIds: z.provIds.slice(), tension: z.baseTension })),
+        emergencyDecreeDaysLeft: 0,
+        lastProcureTick: -999,
+        lastSkirmishTick: -999
+      };
+    }
+    const df = world.defense;
+    if (typeof df.readiness !== 'number' || !Number.isFinite(df.readiness)) df.readiness = 62;
+    if (!df.nonAlignedVendors || typeof df.nonAlignedVendors !== 'object') df.nonAlignedVendors = { RUS: 62 };
+    if (typeof df.nonAlignedVendors.RUS !== 'number' || !Number.isFinite(df.nonAlignedVendors.RUS)) df.nonAlignedVendors.RUS = 62;
+    if (!Array.isArray(df.arsenal)) df.arsenal = [];
+    if (!Array.isArray(df.procurementLog)) df.procurementLog = [];
+    if (!Array.isArray(df.frontiers) || df.frontiers.length !== 3) {
+      df.frontiers = FRONTIER_ZONES.map((z) => ({ id: z.id, name: z.name, provIds: z.provIds.slice(), tension: z.baseTension }));
+    }
+    if (typeof df.emergencyDecreeDaysLeft !== 'number' || !Number.isFinite(df.emergencyDecreeDaysLeft)) df.emergencyDecreeDaysLeft = 0;
+    if (typeof df.lastProcureTick !== 'number' || !Number.isFinite(df.lastProcureTick)) df.lastProcureTick = -999;
+    if (typeof df.lastSkirmishTick !== 'number' || !Number.isFinite(df.lastSkirmishTick)) df.lastSkirmishTick = -999;
+    return df;
+  }
+
+  function getVendorRelation(world, vendorBloc) {
+    const df = ensureDefenseState(world);
+    if (vendorBloc === 'RUS') return df.nonAlignedVendors.RUS;
+    return TH26.getBlocRelation ? TH26.getBlocRelation(world, vendorBloc, 65) : 65;
+  }
+
+  function getBranchCommander(world, branch) {
+    const br = world.pillars && world.pillars.brass;
+    if (!br) return null;
+    if (branch === 'NAVY') return world.npcById[br.navyId] || null;
+    if (branch === 'AIR') return world.npcById[br.airId] || null;
+    return world.npcById[br.cdfId] || null;
+  }
+
+  function procureSystem(world, armId, rng, actorId) {
+    const df = ensureDefenseState(world);
+    const arm = ARMS_CATALOG.find((a) => a.id === armId);
+    if (!arm) return null;
+
+    const cmd = (actorId && world.npcById[actorId]) || getBranchCommander(world, arm.branch);
+    const modCab = world.parliament && Array.isArray(world.parliament.cabinet)
+      ? world.parliament.cabinet.find((c) => c.ministryId === 'MOD')
+      : null;
+    const modNpc = modCab ? world.npcById[modCab.ministerId] : null;
+    const decider = modNpc || cmd;
+
+    if (!df.arsenal.includes(arm.id)) df.arsenal.push(arm.id);
+    df.readiness = TH26.round1(TH26.clamp(df.readiness + arm.readinessBoost, 25, 98));
+    df.lastProcureTick = world.tick;
+
+    // Symmetrical diplomatic ripple
+    if (arm.vendorBloc === 'RUS') {
+      df.nonAlignedVendors.RUS = TH26.round1(TH26.clamp(df.nonAlignedVendors.RUS + 4.5, 15, 95));
+    } else if (world.external && Array.isArray(world.external.blocs)) {
+      const b = world.external.blocs.find((x) => x.id === arm.vendorBloc);
+      if (b) b.relation = TH26.round1(TH26.clamp(b.relation + 3.2, 10, 96));
+    }
+
+    // Gentle fiscal bump
+    if (world.economy) {
+      const gdpB = Math.max(15000, world.economy.gdpBillionThb || 18500);
+      world.economy.publicDebtPct = TH26.round1(TH26.clamp(world.economy.publicDebtPct + (arm.costB * 0.25 / gdpB) * 100, 38, 92));
+    }
+
+    // Watchdog commission check if decider has low effective integrity
+    const effInt = decider && TH26.Mind ? TH26.Mind.deriveFacets(decider).effectiveIntegrity : 65;
+    const flagged = effInt < 45 && rng && rng.chance(0.35);
+    if (flagged && world.corruption) {
+      world.corruption.transparencyIndex = TH26.round1(TH26.clamp(world.corruption.transparencyIndex - 1.5, 15, 92));
+    }
+
+    df.procurementLog.unshift({
+      dateTh: TH26.tickToDateObj(world.tick).th,
+      armId: arm.id,
+      name: arm.name,
+      branch: arm.branch,
+      vendorBloc: arm.vendorBloc,
+      costB: arm.costB,
+      buyerName: decider ? decider.name : 'กห.',
+      flagged
+    });
+    if (df.procurementLog.length > 20) df.procurementLog.length = 20;
+
+    TH26.addChronicle(
+      world, 'SECURITY',
+      `จัดหาอาวุธยุทโธปกรณ์! "${arm.name}" (${arm.costB} พันล.)`,
+      `${decider ? decider.name : 'กระทรวงกลาโหม'} อนุมัติจัดซื้อจากสาย ${arm.vendorBloc} ดันความพร้อมรบสู่ ${df.readiness}/100${flagged ? ' (องค์กรอิสระจับตาส่วนต่างสัญญา!)' : ''}`,
+      decider ? decider.id : null, 'major', `ความพร้อมรบ ${df.readiness}/100`
+    );
+    return arm;
+  }
+
+  function proclaimEmergencyDecree(world, rng, reasonTh) {
+    const df = ensureDefenseState(world);
+    if (df.emergencyDecreeDaysLeft > 0) return false;
+    const pm = world.parliament && world.parliament.pmNpcId ? world.npcById[world.parliament.pmNpcId] : null;
+    df.emergencyDecreeDaysLeft = 14;
+
+    if (world.society) {
+      world.society.unrest = TH26.round1(TH26.clamp(world.society.unrest - 8.5, 0, 100));
+    }
+    if (world.economy) {
+      world.economy.setIndex = TH26.round1(TH26.clamp(world.economy.setIndex * 0.992, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
+    }
+    TH26.addChronicle(
+      world, 'SECURITY',
+      `ประกาศ พ.ร.ก. ฉุกเฉิน 14 วัน! (${reasonTh || 'ควบคุมสถานการณ์ความมั่นคง'})`,
+      `${pm ? pm.name : 'นายกรัฐมนตรี'} ร่วมกับ สมช. บังคับใช้ พ.ร.ก. ฉุกเฉินระยะสั้น 14 วัน ลดแรงปะทะฉับพลันท่ามกลางการจับตาจากตลาดทุนและภาคประชาสังคม`,
+      pm ? pm.id : null, 'headline', 'พ.ร.ก. ฉุกเฉิน 14 วัน'
+    );
+    if (world.bus && rng) world.bus.emit('EMERGENCY_DECREE_PROCLAIMED', world, { days: 14 }, rng);
+    return true;
+  }
+
+  function stepDefenseDaily(world) {
+    const df = ensureDefenseState(world);
+    if (df.emergencyDecreeDaysLeft > 0) df.emergencyDecreeDaysLeft--;
+  }
+
+  function stepDefenseMonthly(world, rng) {
+    const df = ensureDefenseState(world);
+    // Natural readiness drift
+    df.readiness = TH26.round1(TH26.clamp(df.readiness * 0.994 + 58 * 0.006, 30, 98));
+
+    // Update 3 Frontier tensions using infoWarfareMult from 20_space_satellite_cyber.js!
+    const infoMult = (TH26.SpaceCyber && TH26.SpaceCyber.getInfoWarfareMult) ? TH26.SpaceCyber.getInfoWarfareMult(world) : 1.0;
+    for (let i = 0; i < df.frontiers.length; i++) {
+      const fr = df.frontiers[i];
+      const base = FRONTIER_ZONES[i] ? FRONTIER_ZONES[i].baseTension : 35;
+      const damp = (df.readiness - 60) * 0.14 + (infoMult - 1.0) * 18;
+      fr.tension = TH26.round1(TH26.clamp(fr.tension * 0.82 + (base - damp) * 0.18 + rng.float(-3.5, 4.2), 10, 95));
+
+      if (fr.tension >= 72 && (world.tick - df.lastSkirmishTick) >= 180 && rng.chance(0.35)) {
+        df.lastSkirmishTick = world.tick;
+        const nsc = world.pillars && world.pillars.brass ? world.npcById[world.pillars.brass.nscId] : null;
+        const dec = TH26.Mind.evaluateOptions(world, nsc, 'BORDER_CRISIS', [
+          { id: 'INTEL_SURGE', label: 'ใช้ดาวเทียม/ข่าวกรองและกำลังพลตรึงพื้นที่จำกัดวง', baseScore: 54, values: { order: 1.0 }, risk: 15 },
+          { id: 'ESCALATE', label: 'ยกระดับตอบโต้เข้มข้นและเสนอประกาศ พ.ร.ก. ฉุกเฉิน 14 วัน', baseScore: 36, values: { glory: 0.7 }, drives: { power: 0.9 }, risk: 38 }
+        ], rng);
+        if (dec.chosen.id === 'ESCALATE') {
+          proclaimEmergencyDecree(world, rng, fr.name);
+        } else {
+          fr.tension = TH26.round1(Math.max(30, fr.tension - 12 * infoMult));
+          TH26.addChronicle(
+            world, 'SECURITY',
+            `ตรึงกำลังชายแดน "${fr.name}" สำเร็จ (ตัวคูณข่าวกรอง ${infoMult.toFixed(2)}x)`,
+            `${nsc ? nsc.name : 'สมช.'} ประสานกองทัพภาคควบคุมความตึงเครียด (${dec.reasonTh}) ลดความเสี่ยงบานปลาย`,
+            nsc ? nsc.id : null, 'minor', `ความตึงเครียดลดเหลือ ${fr.tension}%`
+          );
+        }
+      }
+    }
+
+    // Autonomous Defense Procurement Check (Human Core)
+    if (world.election && world.election.active) return;
+    if ((world.tick - df.lastProcureTick) < 360) return;
+    if (world.economy && world.economy.publicDebtPct >= 78) return;
+    if (!rng.chance(0.22)) return;
+
+    const cand = rng.pick(ARMS_CATALOG);
+    const modCab = world.parliament && Array.isArray(world.parliament.cabinet)
+      ? world.parliament.cabinet.find((c) => c.ministryId === 'MOD')
+      : null;
+    const modNpc = modCab ? world.npcById[modCab.ministerId] : null;
+    const rel = getVendorRelation(world, cand.vendorBloc);
+
+    const dec = TH26.Mind.evaluateOptions(world, modNpc, 'DEFENSE_PROCUREMENT', [
+      { id: 'PROCURE', label: `อนุมัติจัดซื้อ ${cand.name} (${cand.costB} พันล.)`, baseScore: 44 + (rel - 60) * 0.25 + (65 - df.readiness) * 0.4, values: { order: 0.9 }, drives: { power: 0.7 }, risk: 24 },
+      { id: 'DEFER', label: 'ชะลอการจัดซื้อยุทโธปกรณ์ รักษางบประมาณแผ่นดิน', baseScore: 46 + Math.max(0, world.economy.publicDebtPct - 66) * 1.4, values: { prosperity: 0.8 }, risk: 8 }
+    ], rng);
+
+    if (dec.chosen.id === 'PROCURE') {
+      procureSystem(world, cand.id, rng, modNpc ? modNpc.id : null);
+    }
+  }
+
+  TH26.Defense = {
+    ARMS_CATALOG,
+    FRONTIER_ZONES,
+    ensureState: ensureDefenseState,
+    getVendorRelation,
+    procureSystem,
+    proclaimEmergencyDecree,
+    stepDaily: stepDefenseDaily,
+    stepMonthly: stepDefenseMonthly
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

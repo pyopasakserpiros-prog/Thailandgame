@@ -51,7 +51,15 @@ const w0 = TH26.createWorld(20260400);
 const hasApp = (id) => Boolean(w0.npcById[id] && w0.npcById[id].appointment && w0.npcById[id].appointment.appointedBy);
 
 // 1. Structural & Appointment Provenance Checks
-check('Engine version is >= 0.4.0', TH26.VERSION >= '0.4.0', TH26.VERSION);
+const cmpSemVer = (a, b) => {
+  const pa = String(a).split('.').map(Number);
+  const pb = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  }
+  return 0;
+};
+check('Engine version is >= 0.4.0', cmpSemVer(TH26.VERSION, '0.4.0') >= 0, TH26.VERSION);
 check('4 Judiciary & Prosecution leaders initialized with provenance',
   hasApp(w0.pillars.judiciary.supremePresId) && hasApp(w0.pillars.judiciary.adminPresId) &&
   hasApp(w0.pillars.judiciary.agId) && hasApp(w0.pillars.judiciary.dsiId),
@@ -161,7 +169,8 @@ for (let k = 0; k < 6; k++) {
   const rT = new TH26.SeededRNG(wt.rngState);
   const prevLen = wt.chronicle.length;
   TH26.runPoliticalTransferOrSideline(wt, rT, true);
-  if (wt.chronicle.length > prevLen) neatOrRevokeFired++;
+  const added = wt.chronicle.slice(0, Math.max(0, wt.chronicle.length - prevLen));
+  if (added.some((c) => c.title.includes('ย้าย') || c.title.includes('กรุ') || c.title.includes('ศาลปกครอง'))) neatOrRevokeFired++;
 }
 check('Art of Transfer (v0.4.2): Network tags assigned & Neat Sideline / Admin Court Revocation works via Human Core',
   Boolean(w0.npcById[w0.provinceById.CMI.governorId].networkTag) && neatOrRevokeFired >= 4,

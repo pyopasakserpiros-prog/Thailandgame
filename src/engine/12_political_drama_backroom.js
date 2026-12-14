@@ -92,7 +92,7 @@
       world.clusters.sugarcaneBurningBanned = true;
     }
     if (ef.softPowerBoost && world.clusters) {
-      world.clusters.softPowerIndex = TH26.round1(TH26.clamp(world.clusters.softPowerIndex + ef.softPowerBoost, 25, 96));
+      world.clusters.softPowerIndex = TH26.round1(TH26.clamp(world.clusters.softPowerIndex + ef.softPowerBoost, 25, 94));
     }
     if (ef.greyCapitalDrop && world.security) {
       world.security.greyCapitalIndex = TH26.round1(TH26.clamp(world.security.greyCapitalIndex - ef.greyCapitalDrop, 12, 94));
@@ -167,7 +167,8 @@
   }
 
   function stepBackroomDramaMonthly(world, rng) {
-    if (world.tick > 0 && world.tick % 90 === 0) {
+    const dt = TH26.tickToDateObj(world.tick);
+    if (dt.month === 1 || dt.month === 4 || dt.month === 7 || dt.month === 10) {
       runCoalitionDinnerTalks(world, rng);
     }
     checkViralCorporateBoycott(world, rng);

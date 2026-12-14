@@ -50,8 +50,16 @@ console.log('\n=== THAILAND 2026 v0.3.0 Deep Systems Verification ===');
 const w0 = TH26.createWorld(20260300);
 
 // 1. Structural Initialization Checks
-check('Engine version is >= 0.3.0', /^0\.[3-9]\./.test(TH26.VERSION), TH26.VERSION);
-check('16 total Bills registered (10 base + 6 v0.3.0 deep bills)', TH26.BILL_CATALOG.length === 16, `count=${TH26.BILL_CATALOG.length}`);
+const cmpSemVer = (a, b) => {
+  const pa = String(a).split('.').map(Number);
+  const pb = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  }
+  return 0;
+};
+check('Engine version is >= 0.3.0', cmpSemVer(TH26.VERSION, '0.3.0') >= 0, TH26.VERSION);
+check('At least 16 Bills registered (10 base + 6 v0.3.0 deep bills)', TH26.BILL_CATALOG.length >= 16, `count=${TH26.BILL_CATALOG.length}`);
 check('Security system initialized with Army Chief & Police Chief',
   Boolean(w0.security && w0.npcById[w0.security.armyChiefId] && w0.npcById[w0.security.policeChiefId]),
   `${w0.security.armyChiefName} / ${w0.security.policeChiefName}`);
@@ -131,7 +139,7 @@ check('Aging Workforce Strain rises realistically over 10 years', agingRises >= 
 // 4. Verify index.html contains new v0.3.0 tabs & layers
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 check('Built index.html includes v0.3.0 Clusters & Security tabs and Map layers',
-  html.includes('data-tab="clusters"') && html.includes('data-tab="security"') && html.includes("data-layer=\"army\"") || html.includes("['army', '🛡️ กองทัพภาค']"));
+  html.includes('data-tab="clusters"') && html.includes('data-tab="security"') && (html.includes('data-layer="army"') || html.includes("['army', '🛡️ กองทัพภาค']")));
 
 console.log(`\nv0.3.0 Deep Summary: ${passed} passed, ${failed} failed.\n`);
 process.exit(failed > 0 ? 1 : 0);

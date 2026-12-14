@@ -96,14 +96,33 @@
       sum += out[k];
     }
     let acc = 0;
-    for (let i = 0; i < MIND_VALUE_KEYS.length; i++) {
+    const lastIdx = MIND_VALUE_KEYS.length - 1;
+    for (let i = 0; i < lastIdx; i++) {
       const k = MIND_VALUE_KEYS[i];
-      if (i === MIND_VALUE_KEYS.length - 1) {
-        out[k] = Math.max(1, 100 - acc);
-      } else {
-        out[k] = Math.max(1, Math.round((out[k] / sum) * 100));
-        acc += out[k];
+      out[k] = Math.max(1, Math.round((out[k] / sum) * 100));
+      acc += out[k];
+    }
+    const lastKey = MIND_VALUE_KEYS[lastIdx];
+    let rem = 100 - acc;
+    if (rem < 1) {
+      let deficit = 1 - rem;
+      while (deficit > 0) {
+        let maxK = null;
+        let maxV = 1;
+        for (let i = 0; i < lastIdx; i++) {
+          const k = MIND_VALUE_KEYS[i];
+          if (out[k] > maxV) {
+            maxV = out[k];
+            maxK = k;
+          }
+        }
+        if (!maxK) break;
+        out[maxK] -= 1;
+        deficit -= 1;
       }
+      out[lastKey] = 1;
+    } else {
+      out[lastKey] = rem;
     }
     return out;
   }
@@ -292,110 +311,125 @@
     }
     const pool = surviving.length ? surviving : options;
 
-    // Step 5: Full Human Utility Scoring (Values + Drives + Ideology6 + Relations + Memories + Affect + EchoChamber)
+    // Step 5: Human Core v4.0 Utility Scoring (Normalized Values/Drives + All 11 Traits + Ideology6 + Relations + Memories + Affect)
     const scored = pool.map((opt) => {
+      // Normalized Weighted Mean for Values (eliminates cardinality bias!)
       let valueFit = 0;
       if (opt.values) {
+        let vSum = 0;
+        let vW = 0;
         for (const k in opt.values) {
-          valueFit += (m.values[k] || 10) * opt.values[k] * 0.45;
+          const wv = Math.abs(opt.values[k]);
+          vSum += (m.values[k] || 10) * opt.values[k];
+          vW += wv;
         }
+        if (vW > 0) valueFit = (vSum / vW) * 0.95;
       }
+      // Normalized Weighted Mean for Drives (eliminates cardinality bias!)
       let drivePull = 0;
       if (opt.drives) {
+        let dSum = 0;
+        let dW = 0;
         for (const k in opt.drives) {
           const d = m.drives[k];
-          if (d) drivePull += (d.deficit / 100) * (d.weight / 100) * opt.drives[k] * 36;
+          if (d) {
+            const wd = Math.abs(opt.drives[k]);
+            dSum += (d.deficit / 100) * (d.weight / 100) * opt.drives[k] * 34;
+            dW += wd;
+          }
         }
+        if (dW > 0) drivePull = dSum / dW;
       }
       // Ideology 6-axis alignment
       let ideoFit = 0;
       if (opt.axis && m.ideology6) {
         for (const k in opt.axis) {
           if (m.ideology6[k] !== undefined) {
-            ideoFit += (m.ideology6[k] * opt.axis[k]) / 420;
+            ideoFit += (m.ideology6[k] * opt.axis[k]) / 380;
           }
         }
       }
-      // 6D Relation influence when option targets a person/party
+      // 6D Relation & Vengeance Drive influence
       let relBias = 0;
       if (opt.targetId && m.relations && m.relations.length) {
         const rel = m.relations.find((r) => r.targetId === opt.targetId);
         if (rel) {
           const dir = opt.relationSign !== undefined ? opt.relationSign : 1;
-          relBias = dir * ((rel.warmth + rel.trust) * 0.08 + rel.debt * 0.12 - rel.grudge * 0.16);
+          const vengBoost = (m.drives && m.drives.vengeance && dir < 0 && rel.grudge > 20)
+            ? (m.drives.vengeance.deficit / 100) * (rel.grudge / 100) * 14
+            : 0;
+          relBias = dir * ((rel.warmth + rel.trust) * 0.08 + rel.debt * 0.12 - rel.grudge * 0.16) + vengBoost;
         }
       }
-      // Memory influence (trauma / betrayal / scandal / triumph memories)
+      // Memory influence (trauma / betrayal / scandal / triumph — no random corruption boost from betrayal!)
       let memBias = 0;
       if (m.memories && m.memories.length) {
         for (let k = 0; k < Math.min(8, m.memories.length); k++) {
           const mem = m.memories[k];
           if (opt.targetId && mem.targetId === opt.targetId) {
             const sign = (mem.type === 'BETRAYAL' || mem.type === 'SCANDAL' || mem.type === 'RIVAL') ? -1 : 1;
-            memBias += sign * (mem.weight / 100) * 6 * (opt.relationSign !== undefined ? opt.relationSign : 1);
-          } else if (mem.type === 'BETRAYAL' && opt.corrupt >= 50) {
-            memBias += 3;
+            memBias += sign * (mem.weight / 100) * 6.5 * (opt.relationSign !== undefined ? opt.relationSign : 1);
           } else if (mem.type === 'SCANDAL' && opt.corrupt >= 50) {
-            memBias -= 5;
+            memBias -= 5.5;
           }
         }
       }
+      // Awakened Traits (empathy, aggression, reformDrive, cunning)
+      let traitBias = 0;
+      if (opt.compassion) traitBias += ((t.empathy || 55) - 50) * 0.14 * opt.compassion;
+      if (opt.harsh) traitBias += ((t.aggression || 50) - 50) * 0.15 * opt.harsh - ((t.empathy || 55) - 50) * 0.11 * opt.harsh;
+      if (opt.confront) traitBias += ((t.aggression || 50) - 50) * 0.14 * opt.confront;
+      if (opt.reform) traitBias += ((t.reformDrive || 50) - 50) * 0.16 * opt.reform;
+      if (opt.tactical || opt.corrupt >= 40) traitBias += ((t.cunning || 55) - 50) * 0.11;
 
-      // Echo chamber reduces perceived external risk; hubris boosts boldness; paranoia/fatigue add caution
+      // Echo chamber reduces perceived risk; cunning tempers risk; hubris & confidence boost boldness; paranoia/fatigue add caution
       const echoDamp = 1 - (m.echoChamberPct || 20) * 0.004;
-      const riskCost = (opt.risk || 0) * ((t.caution + (af.paranoia || 15) * 0.35) / 115) * 0.35 * echoDamp;
+      const cunningRiskFactor = 1 - ((t.cunning || 55) - 50) * 0.003;
+      const aggrRiskFactor = 1 - Math.max(0, (t.aggression || 50) - 60) * 0.004;
+      const riskCost = (opt.risk || 0) * ((t.caution + (af.paranoia || 15) * 0.35) / 115) * 0.34 * echoDamp * cunningRiskFactor * aggrRiskFactor;
+      const confPush = ((af.confidence || 55) - 55) * 0.10 * (opt.boldness || (opt.risk ? 0.45 : 0));
       const hubrisPush = ((af.hubris || 20) - 30) * 0.08 * (opt.boldness || (opt.risk ? 0.5 : 0));
       const fatigueDrag = ((af.fatigue || 20) > 65 && (opt.risk || 0) > 35) ? -4.5 : 0;
-      const moodPush = (af.mood / 100) * (opt.boldness || 0) * 7 - (af.stress / 100) * (opt.risk || 0) * 0.14;
-      const noise = rng.gaussian(0, 4.2);
+      const moodPush = (af.mood / 100) * (opt.boldness || 0) * 6.5 - (af.stress / 100) * (opt.risk || 0) * 0.14;
+      const noise = rng.gaussian(0, 3.8);
 
-      const U = (opt.baseScore || 30) + valueFit + drivePull + ideoFit + relBias + memBias + hubrisPush + fatigueDrag - riskCost + moodPush + noise;
-      return { opt, U, valueFit, drivePull, ideoFit, relBias, memBias, riskCost };
+      const U = (opt.baseScore || 30) + valueFit + drivePull + ideoFit + relBias + memBias + traitBias + confPush + hubrisPush + fatigueDrag - riskCost + moodPush + noise;
+      return { opt, U, valueFit, drivePull, ideoFit, relBias, memBias, traitBias, riskCost, hubrisPush };
     });
 
-    // Step 6: Fixed Satisficing (pick HIGHEST-U among options meeting aspiration, never array-order biased)
-    const aspiration = 45 + t.ambition * 0.42 + ((af.confidence || 55) - 55) * 0.12;
-    let chosenObj = null;
-    if (t.caution <= 75) {
-      const qualifying = scored.filter((s) => s.U >= aspiration);
-      if (qualifying.length) {
-        qualifying.sort((a, b) => b.U - a.U);
-        chosenObj = qualifying[0];
+    // Step 6 & 7: Universal Dynamic-Temperature Softmax (cautious/disciplined -> cooler/deliberate; impulsive/stressed -> warmer/volatile)
+    const T = TH26.clamp(
+      9.5 * (0.45 + 0.9 * (1 - (t.caution || 55) / 100)) * (0.55 + 0.8 * (1 - (t.selfRegulation || 55) / 100)) * (1 + (af.stress || 25) / 190),
+      2.8, 32
+    );
+    let maxU = -1e9;
+    for (let i = 0; i < scored.length; i++) if (scored[i].U > maxU) maxU = scored[i].U;
+    let sumExp = 0;
+    const weights = scored.map((s) => {
+      const w = Math.exp((s.U - maxU) / T);
+      sumExp += w;
+      return w;
+    });
+    let roll = rng.next() * sumExp;
+    let chosenObj = scored[scored.length - 1];
+    for (let i = 0; i < scored.length; i++) {
+      roll -= weights[i];
+      if (roll <= 0) {
+        chosenObj = scored[i];
+        break;
       }
     }
 
-    // Step 7: Dynamic-Temperature Softmax
-    if (!chosenObj) {
-      const T = TH26.clamp(
-        10 * (0.65 + 0.7 * (1 - t.caution / 100)) * (0.75 + 0.7 * (1 - t.selfRegulation / 100)) * (1 + af.stress / 200),
-        4, 36
-      );
-      let maxU = -1e9;
-      for (let i = 0; i < scored.length; i++) if (scored[i].U > maxU) maxU = scored[i].U;
-      let sumExp = 0;
-      const weights = scored.map((s) => {
-        const w = Math.exp((s.U - maxU) / T);
-        sumExp += w;
-        return w;
-      });
-      let roll = rng.next() * sumExp;
-      chosenObj = scored[scored.length - 1];
-      for (let i = 0; i < scored.length; i++) {
-        roll -= weights[i];
-        if (roll <= 0) {
-          chosenObj = scored[i];
-          break;
-        }
-      }
-    }
-
-    // Step 8: Explainable Thai reasonTh
+    // Step 8: 7-Factor Explainable Thai reasonTh
     const c = chosenObj.opt;
     const chosenLabel = c.label || c.labelTh || c.id || 'ทางเลือก';
     let dominant = 'ค่านิยมหลักและจุดยืนส่วนตัว';
-    if (Math.abs(chosenObj.relBias) > 6) dominant = 'ความสัมพันธ์และบุญคุณความแค้นส่วนบุคคล';
-    else if (Math.abs(chosenObj.ideoFit) > 6) dominant = 'อุดมการณ์ทางการเมือง 6 แกน';
-    else if (chosenObj.drivePull > chosenObj.valueFit) dominant = 'แรงขับภายในและความจำเป็นเฉพาะหน้า';
+    if (Math.abs(chosenObj.relBias) > 5.5) dominant = 'ความสัมพันธ์และบุญคุณความแค้นส่วนบุคคล';
+    else if (Math.abs(chosenObj.memBias) > 4.5) dominant = 'บทเรียนและความทรงจำฝังใจในอดีต';
+    else if (Math.abs(chosenObj.ideoFit) > 4.5) dominant = 'อุดมการณ์ทางการเมือง 6 แกน';
+    else if (Math.abs(chosenObj.traitBias) > 4.5) dominant = 'อุปนิสัยส่วนตัวและสไตล์การตัดสินใจ';
+    else if (chosenObj.riskCost > 8 && (c.risk || 0) <= 20) dominant = 'ความรอบคอบและการประเมินความเสี่ยงทางการเมือง';
+    else if (chosenObj.drivePull > chosenObj.valueFit * 0.85) dominant = 'แรงขับภายในและความจำเป็นเฉพาะหน้า';
     const vetoNote = vetoed.length ? ` (ตัดทางเลือก "${vetoed[0].label}" เพราะ${vetoed[0].reason})` : '';
     const reasonTh = `เลือก "${chosenLabel}" โดยให้น้ำหนักกับ${dominant}${vetoNote}`;
 
@@ -449,7 +483,12 @@
 
       const af = npc.mind.affect;
       const t = npc.mind.traits;
-      const isInPower = npc.id === pmId || (npc.roleTitle && npc.roleTitle.startsWith('รมว.'));
+      const cab = world.parliament && Array.isArray(world.parliament.cabinet) ? world.parliament.cabinet : [];
+      let isCabMin = false;
+      for (let c = 0; c < cab.length; c++) {
+        if (cab[c] && cab[c].ministerId === npc.id) { isCabMin = true; break; }
+      }
+      const isInPower = npc.id === pmId || isCabMin;
       const isSeniorExec = isInPower || npc.roleType === 'GOVERNOR' || npc.roleType === 'BUREAUCRAT' || npc.roleType === 'SECURITY' || npc.roleType === 'BOT_REG';
 
       // Trait-anchored affect mean reversion (eliminates hubris=8 / paranoia=6 rounding fixed points!)
@@ -458,12 +497,14 @@
       const moodBase = 6 + (isInPower ? 8 : -2) - (govStab < 45 ? 8 : 0);
       const hubrisBase = 16 + (t.ambition || 55) * 0.28 + (isInPower ? 18 : 0);
       const paranoiaBase = 14 + (100 - (t.integrity || 55)) * 0.18 + (activeCasesLen ? 9 : 0) + (govStab < 45 ? 7 : 0);
+      const confBase = 48 + (isInPower ? 12 : 0) + ((t.intelligence || 55) - 50) * 0.16 + (af.mood || 0) * 0.12;
 
       af.stress = Math.round(TH26.clamp(af.stress * 0.84 + stressBase * 0.16 + rng.int(-4, 4), 5, 95));
       af.fatigue = Math.round(TH26.clamp(af.fatigue * 0.82 + fatigueBase * 0.18 + rng.int(-5, 6), 5, 95));
       af.mood = Math.round(TH26.clamp(af.mood * 0.85 + moodBase * 0.15 + rng.int(-6, 6), -90, 90));
       af.hubris = Math.round(TH26.clamp((af.hubris || 20) * 0.86 + hubrisBase * 0.14 + rng.int(-3, 4), 5, 95));
       af.paranoia = Math.round(TH26.clamp((af.paranoia || 15) * 0.86 + paranoiaBase * 0.14 + rng.int(-3, 4), 5, 95));
+      af.confidence = Math.round(TH26.clamp((af.confidence || 55) * 0.86 + confBase * 0.14 + rng.int(-3, 3), 15, 95));
 
       // Balanced mean-reverting Drives (prevents pinning at 5 or 95)
       const dr = npc.mind.drives;
@@ -476,6 +517,11 @@
         dr.wealth.deficit = Math.round(TH26.clamp(dr.wealth.deficit * 0.88 + wealthTarget * 0.12 + rng.int(-3, 3), 8, 92));
         dr.honor.deficit = Math.round(TH26.clamp(dr.honor.deficit * 0.88 + honorTarget * 0.12 + rng.int(-3, 3), 8, 92));
         dr.security.deficit = Math.round(TH26.clamp(dr.security.deficit * 0.88 + secTarget * 0.12 + rng.int(-3, 3), 8, 92));
+        if (dr.vengeance) {
+          const maxGrudge = (npc.mind.relations || []).reduce((mx, r) => Math.max(mx, r.grudge || 0), 0);
+          const vengTarget = TH26.clamp(12 + maxGrudge * 0.55 + ((t.aggression || 50) - 50) * 0.25, 8, 88);
+          dr.vengeance.deficit = Math.round(TH26.clamp(dr.vengeance.deficit * 0.88 + vengTarget * 0.12 + rng.int(-2, 2), 8, 90));
+        }
       }
 
       // Natural Lifecycle: Retirement (age >= 72) & Natural Passing (age >= 78)
@@ -490,17 +536,20 @@
   }
 
   function handleNpcRetirementOrPassing(world, npc, isPassing, rng, usedNames) {
+    const wasPm = !!(world.parliament && world.parliament.pmNpcId === npc.id);
+    const wasCabinetMinister = !!(world.parliament && Array.isArray(world.parliament.cabinet) && world.parliament.cabinet.some((c) => c && c.ministerId === npc.id));
     npc.alive = !isPassing;
     npc.retired = true;
     const oldRole = npc.roleTitle || npc.roleType;
     const cleanOld = String(oldRole).replace(/^อดีต\s*/, '');
     npc.roleTitle = isPassing ? `ถึงแก่อนิจกรรม (อดีต${cleanOld})` : `วางมือทางการเมือง (อดีต${cleanOld})`;
 
-    // 1. Party Leader Succession
+    // 1. Party Leader Succession (exclude non-MP institutional/local/technocrat roles to prevent role collisions)
+    const excludedLeaderRoles = new Set(['PAO', 'GOVERNOR', 'TECHNOCRAT_MIN', 'WATCHDOG', 'JUDICIARY', 'SECURITY', 'BOT_REG', 'BUREAUCRAT', 'SPEAKER']);
     const ledParty = world.parties.find((p) => p.active && p.leaderId === npc.id);
     if (ledParty) {
       const candidates = world.npcs
-        .filter((n) => n.alive && !n.retired && !n.disqualified && n.partyId === ledParty.id && n.id !== npc.id)
+        .filter((n) => n.alive && !n.retired && !n.disqualified && n.partyId === ledParty.id && n.id !== npc.id && !excludedLeaderRoles.has(n.roleType))
         .sort((a, b) => (deriveFacets(b).competence + b.mind.traits.ambition) - (deriveFacets(a).competence + a.mind.traits.ambition));
       let successor = candidates[0];
       if (!successor) {
@@ -539,6 +588,12 @@
     const seat = world.constituencies.find((c) => c.mpId === npc.id);
     if (seat && TH26.runByElection) {
       TH26.runByElection(world, seat, rng, isPassing ? 'สส.เดิมถึงแก่อนิจกรรม' : 'สส.เดิมลาออกวางมือ');
+    }
+
+    // 2b. Non-PM Cabinet Minister replacement (BUG-02 & Trap #10: run AFTER by-election, skip if PM already reallocated)
+    if (wasCabinetMinister && !wasPm && TH26.allocateCabinet) {
+      TH26.allocateCabinet(world, rng);
+      if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
     }
 
     // Helper: spawn a clean replacement NPC preserving grade, provenance & networkTag
@@ -590,6 +645,32 @@
         wd.chiefId = rep.id;
         wd.chiefName = rep.name;
         replaced = true;
+      }
+    }
+
+    // 3a2. Security: Army Chief, Police Chief, 4 Army Area Commanders (BUG-02)
+    if (world.security) {
+      if (world.security.armyChiefId === npc.id) {
+        const rep = spawnReplacement('NPC_SEC', 52, 58, 'SECURITY');
+        world.security.armyChiefId = rep.id;
+        world.security.armyChiefName = rep.name;
+        replaced = true;
+      }
+      if (world.security.policeChiefId === npc.id) {
+        const rep = spawnReplacement('NPC_SEC', 52, 58, 'SECURITY');
+        world.security.policeChiefId = rep.id;
+        world.security.policeChiefName = rep.name;
+        replaced = true;
+      }
+      if (Array.isArray(world.security.armyAreas)) {
+        for (let a = 0; a < world.security.armyAreas.length; a++) {
+          if (world.security.armyAreas[a].commanderId === npc.id) {
+            const rep = spawnReplacement('NPC_SEC', 50, 57, 'SECURITY');
+            world.security.armyAreas[a].commanderId = rep.id;
+            world.security.armyAreas[a].commanderName = rep.name;
+            replaced = true;
+          }
+        }
       }
     }
 

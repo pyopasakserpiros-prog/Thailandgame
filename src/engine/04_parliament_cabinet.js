@@ -25,12 +25,29 @@
       m151DissolvesHouse: false,
       pmTermLimitYears: 8,
       coalitionDefectorLosesCabinet: true,
+      electoralFormula: 'PARALLEL',
+      partyListThresholdPct: 0,
+      genderQuotaPct: 0,
+      digitalVotingEnabled: false,
+      electedGovernorMode: 'NONE',
+      localFiscalSharePct: 30,
+      constructiveM151: false,
+      directPmElection: false,
+      partyDissolutionRestricted: false,
+      parliamentCanImpeachWatchdog: false,
+      constitutionalDebtCeilingPct: 70,
+      citizenInitiativeEnabled: false,
       amendmentRules: {
         houseMajorityPct: 50,
         senateFloorPct: 33.3,
         oppFloorPct: 20,
         requireReferendumForCore: true
       },
+      activeAmendment: null,
+      lastReferendum: null,
+      referendumHistory: [],
+      amendmentAttempts: [],
+      lastAmendmentTick: -999,
       amendmentHistory: []
     };
   }
@@ -43,7 +60,12 @@
     const changes = pattern.changes || {};
     for (const k in changes) {
       if (Object.prototype.hasOwnProperty.call(changes, k)) {
-        c[k] = changes[k];
+        const val = changes[k];
+        if (val && typeof val === 'object' && !Array.isArray(val) && c[k] && typeof c[k] === 'object' && !Array.isArray(c[k])) {
+          c[k] = Object.assign({}, c[k], val);
+        } else {
+          c[k] = val;
+        }
       }
     }
     c.amendmentHistory = c.amendmentHistory || [];
@@ -220,10 +242,15 @@
   }
 
   function allocateCabinet(world, rng, forcedLeadPartyId) {
-    // 1. Cleanly restore previous ministers' roleTitles (fixes P1 #7 stale roleTitle bug)
+    // 1. Cleanly restore previous ministers' roleTitles & preserve scandalHeat for continuing ministers (Trap #10)
     const oldCab = world.parliament.cabinet || [];
+    const prevScandalByMinistry = Object.create(null);
     for (let i = 0; i < oldCab.length; i++) {
-      const oldMin = world.npcById[oldCab[i].ministerId];
+      const oc = oldCab[i];
+      if (oc && oc.ministryId && oc.ministerId) {
+        prevScandalByMinistry[oc.ministryId] = { ministerId: oc.ministerId, scandalHeat: oc.scandalHeat || 0 };
+      }
+      const oldMin = world.npcById[oc.ministerId];
       if (oldMin) restoreBaseRoleTitle(world, oldMin);
     }
 
@@ -233,20 +260,29 @@
     const leadParty = (prefId && govParties.find((p) => p.id === prefId)) || govParties[0];
     world.parliament.coalitionLeadPartyId = leadParty.id;
 
-    // Ensure PM candidate is alive & not disqualified
+    // Ensure PM candidate is alive, not disqualified, and has not hit Constitutional pmTermLimitYears
     let pmNpc = world.npcById[leadParty.leaderId];
-    if (!pmNpc || !pmNpc.alive || pmNpc.disqualified || pmNpc.retired) {
+    if (!pmNpc || !pmNpc.alive || pmNpc.disqualified || pmNpc.retired || pmNpc.pmTermLimitReached || pmNpc.partyId !== leadParty.id) {
       const alt = world.npcs
-        .filter((n) => n.alive && !n.disqualified && !n.retired && n.partyId === leadParty.id)
+        .filter((n) => n.alive && !n.disqualified && !n.retired && !n.pmTermLimitReached && n.partyId === leadParty.id && n.roleType !== 'PAO' && n.roleType !== 'GOVERNOR')
         .sort((a, b) => TH26.Mind.deriveFacets(b).competence - TH26.Mind.deriveFacets(a).competence)[0];
       if (alt) {
-        leadParty.leaderId = alt.id;
+        if (!pmNpc || !pmNpc.alive || pmNpc.disqualified || pmNpc.retired || pmNpc.partyId !== leadParty.id) leadParty.leaderId = alt.id;
         pmNpc = alt;
       }
     }
 
+    const prevPmId = world.parliament.pmNpcId;
+    const prevPmPartyId = world.parliament.pmPartyId;
+    const nextPmId = pmNpc ? pmNpc.id : leadParty.leaderId;
+    if (prevPmId && nextPmId && prevPmId !== nextPmId && TH26.SpaceCyber && TH26.SpaceCyber.recordPmTerm) {
+      const prevPm = world.npcById[prevPmId];
+      const prevParty = world.parties.find((p) => p.id === prevPmPartyId) || null;
+      const daysServed = (world.parliament.pmTermsDays && world.parliament.pmTermsDays[prevPmId]) || 0;
+      TH26.SpaceCyber.recordPmTerm(world, prevPm, prevParty, daysServed);
+    }
     world.parliament.pmPartyId = leadParty.id;
-    world.parliament.pmNpcId = pmNpc ? pmNpc.id : leadParty.leaderId;
+    world.parliament.pmNpcId = nextPmId;
     if (pmNpc) pmNpc.roleTitle = 'นายกรัฐมนตรี';
 
     const totalGovSeats = Math.max(1, govParties.reduce((s, p) => s + p.totalSeats, 0));
@@ -296,7 +332,7 @@
           ministerName: pmNpc ? pmNpc.name : 'รักษาการนายกฯ',
           isPM: true,
           performance: pmNpc ? Math.round(TH26.clamp(45 + TH26.Mind.deriveFacets(pmNpc).competence * 0.45, 35, 92)) : 55,
-          scandalHeat: 0
+          scandalHeat: (prevScandalByMinistry[m.id] && prevScandalByMinistry[m.id].ministerId === (pmNpc ? pmNpc.id : leadParty.leaderId)) ? prevScandalByMinistry[m.id].scandalHeat : 0
         });
         continue;
       }
@@ -306,7 +342,7 @@
       // FIX P1 #7: Competence-ranked selection among ACTIVE sitting MPs / party leaders (excluding disqualified)
       const sittingMpIds = new Set(world.constituencies.filter((c) => c.partyId === chosenParty.id).map((c) => c.mpId));
       const eligible = world.npcs
-        .filter((n) => n.alive && !n.retired && !n.disqualified && !usedIds.has(n.id) &&
+        .filter((n) => n.alive && !n.retired && !n.disqualified && !(n.ministerBanUntilTick && world.tick < n.ministerBanUntilTick) && !usedIds.has(n.id) &&
           n.partyId === chosenParty.id && (n.id === chosenParty.leaderId || sittingMpIds.has(n.id)))
         .sort((a, b) => {
           const sa = TH26.Mind.deriveFacets(a).competence + (a.id === chosenParty.leaderId ? 25 : 0) + (a.mind ? a.mind.traits.ambition * 0.25 : 0);
@@ -316,28 +352,38 @@
 
       let minister = eligible[0] || null;
       // Allow non-MP technocrat minister for key technical ministries if best MP competence < 62 or no MP left
+      const spawnTechnocrat = () => {
+        const nm = TH26.genThaiName(rng);
+        const tech = {
+          id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_TECH') : ('NPC_TECH_' + world.tick + '_' + i + '_' + rng.int(10, 99)),
+          name: nm.name, gender: nm.gender, age: rng.int(44, 63),
+          alive: true, roleType: 'TECHNOCRAT_MIN', roleTitle: `รมว.${m.short} (คนนอก)`,
+          partyId: chosenParty.id, provinceId: 'BKK',
+          mind: TH26.Mind.createMind(rng, 'TECHNOCRAT', chosenParty.ideology6),
+          humanThought: `ได้รับเชิญเป็นรัฐมนตรีคนนอกดูแล${m.name}`
+        };
+        if (TH26.assignNetworkTag) TH26.assignNetworkTag(tech, rng);
+        if (TH26.CIVIL_SERVICE_GRADES) tech.civilGrade = Object.assign({ key: 'POLITICAL' }, TH26.CIVIL_SERVICE_GRADES.POLITICAL);
+        world.npcs.push(tech);
+        world.npcById[tech.id] = tech;
+        return tech;
+      };
       if ((!minister || (techMinistries.has(m.id) && TH26.Mind.deriveFacets(minister).competence < 62 && rng.chance(0.45)))) {
-        const existingTech = world.npcs.find((n) => n.alive && !n.retired && !n.disqualified && !usedIds.has(n.id) && n.roleType === 'TECHNOCRAT_MIN');
+        const existingTech = world.npcs.find((n) => n.alive && !n.retired && !n.disqualified && !(n.ministerBanUntilTick && world.tick < n.ministerBanUntilTick) && !usedIds.has(n.id) && n.roleType === 'TECHNOCRAT_MIN');
         if (existingTech) {
+          existingTech.partyId = chosenParty.id;
+          existingTech.provinceId = 'BKK';
           minister = existingTech;
-        } else if (world.npcs.length < 1650) {
-          const nm = TH26.genThaiName(rng);
-          const tech = {
-            id: 'NPC_TECH_' + world.tick + '_' + i + '_' + rng.int(10, 99),
-            name: nm.name, gender: nm.gender, age: rng.int(44, 63),
-            alive: true, roleType: 'TECHNOCRAT_MIN', roleTitle: `รมว.${m.short} (คนนอก)`,
-            partyId: chosenParty.id, provinceId: 'BKK',
-            mind: TH26.Mind.createMind(rng, 'TECHNOCRAT', chosenParty.ideology6),
-            humanThought: `ได้รับเชิญเป็นรัฐมนตรีคนนอกดูแล${m.name}`
-          };
-          world.npcs.push(tech);
-          world.npcById[tech.id] = tech;
-          minister = tech;
+        } else if (world.npcs.length < 1650 || !minister) {
+          minister = spawnTechnocrat();
         }
       }
 
-      if (!minister) {
-        minister = world.npcById[chosenParty.leaderId] || pmNpc;
+      // NEW-02 / BUG-07: Never seat dead, retired, disqualified, banned, or duplicate ministers!
+      if (!minister || !minister.alive || minister.retired || minister.disqualified || usedIds.has(minister.id)) {
+        const govPartyIds = new Set(govParties.map((p) => p.id));
+        const safeCoalitionMp = world.npcs.find((n) => n.alive && !n.retired && !n.disqualified && !(n.ministerBanUntilTick && world.tick < n.ministerBanUntilTick) && !usedIds.has(n.id) && govPartyIds.has(n.partyId) && (n.roleType === 'MP' || n.roleType === 'LEADER'));
+        minister = safeCoalitionMp || spawnTechnocrat();
       }
       if (minister) {
         usedIds.add(minister.id);
@@ -356,21 +402,60 @@
         ministerName: minister ? minister.name : 'รักษาการ',
         isPM: false,
         performance: minister ? Math.round(TH26.clamp(42 + TH26.Mind.deriveFacets(minister).competence * 0.48, 30, 94)) : 55,
-        scandalHeat: 0
+        scandalHeat: (prevScandalByMinistry[m.id] && minister && prevScandalByMinistry[m.id].ministerId === minister.id) ? prevScandalByMinistry[m.id].scandalHeat : 0
       });
     }
     world.parliament.cabinet = cabinet;
+    if (TH26.FactionsPromises) TH26.FactionsPromises.syncFactionCabinetQuotas(world);
   }
 
   function stepParliamentWeekly(world, rng) {
     if (world.election.active) return;
     recountSeats(world);
 
+    // 0a. Direct PM Election stability bonus & Watchdog Impeachment mechanism (v0.6.0)
+    const conHook = world.constitution || createDefaultConstitution();
+    if (conHook.directPmElection && world.parliament.govStability < 72) {
+      world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability + 0.6, 8, 100));
+    }
+    if (conHook.parliamentCanImpeachWatchdog && world.corruption && Array.isArray(world.corruption.watchdogs) && rng.chance(0.03)) {
+      const lowTrustWd = world.corruption.watchdogs.find((w) => w && (w.trust || 60) < 38);
+      if (lowTrustWd) {
+        const oldChief = world.npcById[lowTrustWd.chiefId];
+        if (oldChief && !oldChief.retired) {
+          oldChief.retired = true;
+          oldChief.roleTitle = `อดีตประธาน${lowTrustWd.name} (ถูกสภาถอดถอน)`;
+          const usedN = new Set(world.npcs.map((n) => n.name));
+          const nm = TH26.genThaiName(rng, null, usedN);
+          const newChief = {
+            id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_WD_IMP') : ('NPC_WD_IMP_' + world.tick),
+            name: nm.name, gender: nm.gender, age: rng.int(50, 62),
+            alive: true, roleType: 'WATCHDOG', roleTitle: `ประธาน${lowTrustWd.name}`,
+            partyId: null, provinceId: 'BKK',
+            mind: TH26.Mind.createMind(rng, 'WATCHDOG'),
+            humanThought: `เข้ารับตำแหน่งประธาน${lowTrustWd.name}เพื่อฟื้นฟูความเชื่อมั่น`
+          };
+          world.npcs.push(newChief);
+          world.npcById[newChief.id] = newChief;
+          lowTrustWd.chiefId = newChief.id;
+          lowTrustWd.chiefName = newChief.name;
+          lowTrustWd.trust = 55;
+          TH26.addChronicle(
+            world, 'PARLIAMENT',
+            `รัฐสภาลงมติ 2 ใน 3 ถอดถอนประธาน${lowTrustWd.name}! แต่งตั้ง ${newChief.name} แทน`,
+            `สภาใช้กลไกถอดถอนองค์กรอิสระตามรัฐธรรมนูญฉบับแก้ไขหลังความเชื่อมั่นตกต่ำกว่าเกณฑ์`,
+            newChief.id, 'headline', 'กลไก Check the Watchdogs'
+          );
+        }
+      }
+    }
+
     // 0. Periodic Senate Term Rotation (reads world.constitution.senateTermYears — default 5 years!)
     const conNow = world.constitution || createDefaultConstitution();
     const senateTermDays = Math.max(365, (conNow.senateTermYears || 5) * 365);
     if (!world.parliament.senateTermEndTick) world.parliament.senateTermEndTick = senateTermDays;
-    if (world.tick >= world.parliament.senateTermEndTick && (conNow.senateSeats || 200) > 0) {
+    const curSenSeats = typeof conNow.senateSeats === 'number' ? conNow.senateSeats : 200;
+    if (world.tick >= world.parliament.senateTermEndTick && curSenSeats > 0) {
       world.parliament.senateTermEndTick = world.tick + senateTermDays;
       const sGroups = world.parliament.senateGroups || [];
       for (let g = 0; g < sGroups.length; g++) {
@@ -398,16 +483,18 @@
         };
         if (TH26.assignNetworkTag) TH26.assignNetworkTag(newSen, rng);
         if (TH26.CIVIL_SERVICE_GRADES) newSen.civilGrade = Object.assign({ key: 'POLITICAL' }, TH26.CIVIL_SERVICE_GRADES.POLITICAL);
-        if (TH26.makeAppMeta) newSen.appointment = TH26.makeAppMeta('สมาชิกวุฒิสภาชุดใหม่ลงมติเลือก', `วาระวุฒิสภา ${conNow.senateTermYears || 5} ปี (${conNow.senateSelectionMode})`, conNow.senateTermYears || 5, world.tick);
+        const senModeTh = (TH26.SENATE_MODE_LABELS_TH && TH26.SENATE_MODE_LABELS_TH[conNow.senateSelectionMode]) || 'ระบบเลือกกันเอง 20 กลุ่มอาชีพ';
+        const senSeatsNow = typeof conNow.senateSeats === 'number' ? conNow.senateSeats : 200;
+        if (TH26.makeAppMeta) newSen.appointment = TH26.makeAppMeta('สมาชิกวุฒิสภาชุดใหม่ลงมติเลือก', `วาระวุฒิสภา ${conNow.senateTermYears || 5} ปี (${senModeTh})`, conNow.senateTermYears || 5, world.tick);
         world.npcs.push(newSen);
         world.npcById[newSen.id] = newSen;
         world.pillars.speakers.senateSpeakerId = newSen.id;
         world.pillars.speakers.senateSpeakerName = newSen.name;
         TH26.addChronicle(
           world, 'PARLIAMENT',
-          `ครบวาระวุฒิสภา ${conNow.senateTermYears || 5} ปี! ได้ สว. ชุดใหม่ 200 คน — ${newSen.name} นั่งประธานวุฒิสภา`,
+          `ครบวาระวุฒิสภา ${conNow.senateTermYears || 5} ปี! ได้ สว. ชุดใหม่ ${senSeatsNow} คน — ${newSen.name} นั่งประธานวุฒิสภา`,
           `สว. ชุดใหม่เข้าปฏิบัติหน้าที่ปรับเปลี่ยนสมดุลอุดมการณ์สภาสูงและอำนาจเห็นชอบองค์กรอิสระ`,
-          newSen.id, 'headline', `ครบวาระวุฒิสภาตามรัฐธรรมนูญ (${conNow.senateSelectionMode})`
+          newSen.id, 'headline', `ครบวาระวุฒิสภาตามรัฐธรรมนูญ (${senModeTh})`
         );
       }
     }
@@ -510,7 +597,7 @@
     if (housePassed) {
       // Data-driven Constitutional Senate Review (reads world.constitution so future NPC amendments take effect live!)
       const con = world.constitution || createDefaultConstitution();
-      const senateCap = con.senateSeats || 200;
+      const senateCap = typeof con.senateSeats === 'number' ? con.senateSeats : 200;
       const senateMaj = Math.floor(senateCap / 2) + 1;
       const overrideReq = con.senateOverrideThreshold || 300;
       const sGroups = world.parliament.senateGroups || [];
@@ -569,24 +656,38 @@
         }
       }
       applyBillEffects(world, bill, rng);
+      // v0.5.2: Credit governing parties with termAchievementScore so passed laws matter at elections!
+      const leadMinCab = (world.parliament.cabinet || []).find((c) => c.ministryId === bill.ministry);
+      for (let pi = 0; pi < world.parties.length; pi++) {
+        const pt = world.parties[pi];
+        if (!pt.active || !pt.inGovernment) continue;
+        let credit = bill.isMoneyBill ? 1.2 : 0.65;
+        if (leadMinCab && leadMinCab.partyId === pt.id) credit += 0.95;
+        if (pt.id === world.parliament.pmPartyId) credit += 0.45;
+        pt.termAchievementScore = TH26.round1(TH26.clamp((pt.termAchievementScore || 0) + credit, 0, 25));
+      }
       world.bus.emit('BILL_PASSED', world, { bill, record, pm }, rng);
+      if (TH26.FactionsPromises) TH26.FactionsPromises.onBillResolved(world, bill, true, false, rng);
       const tier = bill.isMoneyBill ? 'headline' : 'minor';
+      const senCap = (world.constitution && typeof world.constitution.senateSeats === 'number') ? world.constitution.senateSeats : 200;
       TH26.addChronicle(
         world, 'PARLIAMENT',
-        `สภาผ่าน "${bill.title}" (สส. ${yesVotes}-${noVotes}, สว. ${senateYes}/200)`,
+        `สภาผ่าน "${bill.title}" (สส. ${yesVotes}-${noVotes}, สว. ${senateYes}/${senCap})`,
         `${statusTh} โดย ${pm ? pm.name : 'นายกรัฐมนตรี'} (${decisionReason}) วงเงิน ${bill.costB} พันล้านบาท`,
         pm ? pm.id : null, tier,
         `เสียงข้างมากในสภา ${yesVotes} เสียง ผ่านวาระ${bill.isMoneyBill ? 'งบประมาณแผ่นดิน' : 'กฎหมายหลัก'}`
       );
     } else {
+      const senCap = (world.constitution && typeof world.constitution.senateSeats === 'number') ? world.constitution.senateSeats : 200;
       const tier = bill.isMoneyBill ? 'headline' : 'minor';
       TH26.addChronicle(
         world, 'PARLIAMENT',
         `"${bill.title}" ไม่ผ่านสภา (${statusTh})`,
-        `คะแนน สส. ${yesVotes}-${noVotes}${housePassed ? ` สว. เห็นชอบ ${senateYes}/200 เสียง` : ''} สะท้อนรอยร้าวในสภา`,
+        `คะแนน สส. ${yesVotes}-${noVotes}${housePassed ? ` สว. เห็นชอบ ${senateYes}/${senCap} เสียง` : ''} สะท้อนรอยร้าวในสภา`,
         pm ? pm.id : null, tier,
         !housePassed ? 'เสียงพรรคร่วมแตกแถวหรือไม่เพียงพอ' : 'วุฒิสภาชะลอและสภา สส. เสียงไม่พอลงมติยืนยัน'
       );
+      if (TH26.FactionsPromises) TH26.FactionsPromises.onBillResolved(world, bill, false, housePassed && !senateApproved, rng);
       if (!housePassed && bill.isMoneyBill) {
         // Defeating the Annual Budget Bill forces PM resignation / snap election!
         world.parliament.govStability = TH26.clamp(world.parliament.govStability - 25, 5, 100);
@@ -769,8 +870,13 @@
       if (dec.chosen.id === 'PULL_OUT') {
         gp.inGovernment = false;
         pulledOutParties.push(gp);
-        if (pm) TH26.Mind.updateRelation(pm, ldr.id, ldr.name, { trust: -35, grudge: 30, warmth: -25 });
-        TH26.Mind.addMemory(world, ldr, 'BETRAYAL', `ถอนตัวจากพรรคร่วมรัฐบาลกลางศึกซักฟอก ${nc.targetName}`, 80, pm ? pm.id : null, false);
+        if (pm) {
+          TH26.Mind.updateRelation(pm, ldr.id, ldr.name, { trust: -35, grudge: 35, warmth: -25 });
+          TH26.Mind.addMemory(world, pm, 'BETRAYAL', `ถูก ${ldr.name} (${gp.name}) ชักปลั๊กถอนตัวกลางศึกซักฟอก ${nc.targetName}`, 85, ldr.id, false);
+          if (pm.mind && pm.mind.drives && pm.mind.drives.vengeance) {
+            pm.mind.drives.vengeance.deficit = Math.min(92, pm.mind.drives.vengeance.deficit + 18);
+          }
+        }
       }
     }
     if (pulledOutParties.length) recountSeats(world);
@@ -787,7 +893,8 @@
         noConfVotes += solidOpp;
         confVotes += (p.totalSeats - solidOpp);
       } else {
-        const rebelRate = nc.evidenceScore > 65 ? rng.float(0.05, 0.22) : rng.float(0.0, 0.05);
+        const facRebel = (TH26.FactionsPromises && TH26.FactionsPromises.getFactionRebelBonus(p)) || 0;
+        const rebelRate = TH26.clamp((nc.evidenceScore > 65 ? rng.float(0.05, 0.22) : rng.float(0.0, 0.05)) + facRebel, 0, 0.48);
         const r = Math.round(p.totalSeats * rebelRate);
         rebels += r;
         noConfVotes += r;
@@ -795,7 +902,10 @@
       }
     }
 
-    const threshold = Math.floor(world.parliament.totalSeats / 2) + 1; // 251
+    const conM151 = world.constitution || createDefaultConstitution();
+    // Constructive M.151 requires opposition to assemble a cohesive replacement PM majority (+15 vote hurdle)
+    const baseThreshold = Math.floor(world.parliament.totalSeats / 2) + 1; // 251
+    const threshold = (conM151.constructiveM151 && nc.isPM) ? Math.min(300, baseThreshold + 15) : baseThreshold;
     const ousted = noConfVotes >= threshold;
 
     world.parliament.debateHistory.unshift({
@@ -829,11 +939,13 @@
             `${pullTxt} มีเสียงแตกแถว ${rebels} เสียง ส่งผลให้เข้าสู่โหมดยุบสภาเลือกตั้งใหม่ตามรัฐธรรมนูญ`,
             nc.targetMinisterId, 'headline', `หลักฐานซักฟอก ${nc.evidenceScore}/100${pullTxt}`
           );
+          if (pulledOutParties.length) allocateCabinet(world, rng);
           TH26.startElectionCampaign(world, rng, `นายกฯ ${nc.targetName} แพ้มติอภิปรายไม่ไว้วางใจ (ม.151)`, true);
         } else {
           // รธน. 2560 ม.159/167: สภาชุดเดิมลงมติเลือกนายกรัฐมนตรีคนใหม่ (ยุบสภาเฉพาะกรณีรวมเสียงเกิน 251 ไม่ได้!)
           const formed = electNewPmInSittingHouse(world, rng, nc.targetMinisterId, `นายกฯ ${nc.targetName} พ้นตำแหน่งจากมติไม่ไว้วางใจ ม.151 (${noConfVotes}-${confVotes})${pullTxt}`);
           if (!formed) {
+            if (pulledOutParties.length) allocateCabinet(world, rng);
             TH26.startElectionCampaign(world, rng, `สภาชุดเดิมรวมเสียงเลือกนายกฯ ใหม่ไม่สำเร็จหลังศึก ม.151`, true);
           }
         }
@@ -845,7 +957,11 @@
           nc.targetMinisterId, 'headline', `หลักฐานซักฟอก ${nc.evidenceScore}/100${pullTxt}`
         );
         const mNpc = world.npcById[nc.targetMinisterId];
-        if (mNpc) { mNpc.disqualified = true; TH26.Mind.injectAffect(mNpc, { mood: -35, stress: 30 }); }
+        if (mNpc) {
+          mNpc.ministerBanUntilTick = world.tick + 730;
+          restoreBaseRoleTitle(world, mNpc);
+          TH26.Mind.injectAffect(mNpc, { mood: -35, stress: 30 });
+        }
         allocateCabinet(world, rng);
         if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
       }
@@ -856,6 +972,7 @@
         if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
       }
       world.parliament.govStability = TH26.round1(TH26.clamp(world.parliament.govStability - (pulledOutParties.length ? 12 : rebels > 5 ? 7 : 2), 8, 100));
+      if (pm && !pulledOutParties.length) TH26.Mind.injectAffect(pm, { confidence: 6, mood: 8, hubris: 4 });
       TH26.addChronicle(
         world, 'DEBATE',
         `${nc.isPM ? 'นายกฯ ' : ''}${nc.targetName} รอดศึกซักฟอก (ม.151) ด้วยคะแนนไว้วางใจ ${confVotes} ต่อ ${noConfVotes}`,
@@ -881,13 +998,15 @@
     seat.partyId = bestP.id;
     const nm = TH26.genThaiName(rng);
     const newMp = {
-      id: 'NPC_BY_' + world.tick + '_' + rng.int(10, 999),
+      id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_BY') : ('NPC_BY_' + world.tick + '_' + rng.int(10, 999)),
       name: nm.name, gender: nm.gender, age: rng.int(30, 58),
       alive: true, roleType: 'MP', roleTitle: `สส.${seat.provinceName} เขต ${seat.districtNo}`,
       partyId: bestP.id, provinceId: seat.provinceId, districtNo: seat.districtNo,
       mind: TH26.Mind.createMind(rng, rng.pick(TH26.Mind.ALL_PRESET_KEYS), bestP.ideology6),
       humanThought: `เพิ่งชนะเลือกตั้งซ่อม สส.${seat.provinceName} เขต ${seat.districtNo}`
     };
+    if (TH26.assignNetworkTag) TH26.assignNetworkTag(newMp, rng);
+    if (TH26.CIVIL_SERVICE_GRADES) newMp.civilGrade = Object.assign({ key: 'POLITICAL' }, TH26.CIVIL_SERVICE_GRADES.POLITICAL);
     world.npcs.push(newMp);
     world.npcById[newMp.id] = newMp;
     seat.mpId = newMp.id;
@@ -933,7 +1052,8 @@
               drives: { wealth: 1.3, power: 1.3 },
               risk: 42,
               corrupt: 58,
-              redLine: 'NEVER_BETRAY_PARTY'
+              tactical: 1.0,
+              redLine: (clan.loyalty || 50) >= 68 ? 'NEVER_BETRAY_KIN' : 'NEVER_BETRAY_PARTY'
             }
           ], rng);
 
@@ -942,12 +1062,22 @@
             clan.loyalty = 65;
             if (sampleProv.paoPartyId === oldParty.id) sampleProv.paoPartyId = leadGovParty.id;
             leadGovParty.fundsM = Math.max(0, leadGovParty.fundsM - dealM);
+            let clanMinMoved = false;
+            const curCabIds = new Set((world.parliament.cabinet || []).map((c) => c.ministerId));
             for (let s = 0; s < provSeats.length; s++) {
               provSeats[s].partyId = leadGovParty.id;
               const mp = world.npcById[provSeats[s].mpId];
-              if (mp) { mp.partyId = leadGovParty.id; TH26.Mind.injectAffect(mp, { integrityScar: 4 }); }
+              if (mp) {
+                mp.partyId = leadGovParty.id;
+                TH26.Mind.injectAffect(mp, { integrityScar: 4 });
+                if (curCabIds.has(mp.id)) clanMinMoved = true;
+              }
             }
             recountSeats(world);
+            if (clanMinMoved) {
+              allocateCabinet(world, rng);
+              if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
+            }
             world.parliament.floorCrossings.unshift({
               tick: world.tick, dateTh: TH26.tickToDateObj(world.tick).th,
               mpId: clanHead.id, mpName: `บ้านใหญ่ ${clan.headName} (${provSeats.length} เขต)`,
@@ -1015,6 +1145,11 @@
         const oldLdr = world.npcById[oldParty.leaderId];
         if (oldLdr) TH26.Mind.updateRelation(oldLdr, mp.id, mp.name, { trust: -50, grudge: 45 });
         recountSeats(world);
+        // NEW-03: Defector minister loses cabinet seat immediately!
+        if ((world.parliament.cabinet || []).some((c) => c && c.ministerId === mp.id)) {
+          allocateCabinet(world, rng);
+          if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
+        }
         world.parliament.floorCrossings.unshift({
           tick: world.tick, dateTh: TH26.tickToDateObj(world.tick).th,
           mpId: mp.id, mpName: mp.name, provinceName: seat.provinceName,
@@ -1058,6 +1193,11 @@
         const founderSeat = world.constituencies.find((c) => c.mpId === founder.id);
         if (founderSeat) founderSeat.partyId = newId;
         recountSeats(world);
+        // NEW-03: Minister founding an opposition party loses cabinet seat immediately!
+        if ((world.parliament.cabinet || []).some((c) => c && c.ministerId === founder.id)) {
+          allocateCabinet(world, rng);
+          if (TH26.syncSpeakersOnly) TH26.syncSpeakersOnly(world);
+        }
         TH26.addChronicle(
           world, 'POLITICS',
           `เปิดตัวพรรคการเมืองใหม่! "${newName}" นำโดย ${founder.name}`,
@@ -1098,6 +1238,23 @@
     }
 
     if (!winningTeam || !winningLead) return false;
+    // v0.5.2 Pre-Expansion Hook: If constitution enables senateCanVotePm, check Senate ideological support
+    const con = world.constitution;
+    if (con && con.senateCanVotePm && Array.isArray(world.parliament.senateGroups)) {
+      let senYes = 0;
+      for (let si = 0; si < world.parliament.senateGroups.length; si++) {
+        const sg = world.parliament.senateGroups[si];
+        let dist = 0;
+        for (let k = 0; k < TH26.Mind.IDEOLOGY_KEYS.length; k++) {
+          const key = TH26.Mind.IDEOLOGY_KEYS[k];
+          dist += Math.abs(((winningLead.ideology6 && winningLead.ideology6[key]) || 0) - ((sg.ideology6 && sg.ideology6[key]) || 0));
+        }
+        if (dist < 250) senYes += (sg.seats || 10);
+      }
+      const jointSenSeats = typeof con.senateSeats === 'number' ? con.senateSeats : 200;
+      const jointThreshold = Math.floor((500 + jointSenSeats) / 2) + 1;
+      if (winningSeats + senYes < jointThreshold) return false;
+    }
 
     for (let i = 0; i < world.parties.length; i++) world.parties[i].inGovernment = false;
     for (let i = 0; i < winningTeam.length; i++) winningTeam[i].inGovernment = true;
@@ -1122,6 +1279,14 @@
       newPm ? newPm.id : winningLead.leaderId, 'headline',
       'กระบวนการเลือกนายกรัฐมนตรีใหม่ในสภาผู้แทนราษฎรชุดเดิมตาม รธน. 2560 ม.159/167'
     );
+    if (world.bus) {
+      world.bus.emit('GOVERNMENT_CHANGED', world, {
+        pmNpcId: world.parliament.pmNpcId,
+        pmPartyId: world.parliament.pmPartyId,
+        reason: 'SITTING_HOUSE_PM_VOTE'
+      }, rng);
+    }
+    if (TH26.FactionsPromises) TH26.FactionsPromises.onGovernmentChanged(world, rng);
     return true;
   }
 
@@ -1137,4 +1302,5 @@
   TH26.stepParliamentWeekly = stepParliamentWeekly;
   TH26.triggerNoConfidence = triggerNoConfidence;
   TH26.runByElection = runByElection;
+  TH26.runFloorCrossingAndNewParty = runFloorCrossingAndNewParty;
 })(typeof window !== 'undefined' ? window : globalThis);

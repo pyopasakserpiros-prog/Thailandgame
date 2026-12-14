@@ -60,7 +60,32 @@ check('Exact 77 real Thai provinces', TH26.PROVINCE_CATALOG.length === 77, `got 
 const seatSum = TH26.PROVINCE_CATALOG.reduce((s, p) => s + p.seats, 0);
 check('Exact 400 constituency MP seats across 77 provinces', seatSum === 400, `got ${seatSum}`);
 check('Exact 20 official Thai ministries', TH26.MINISTRIES.length === 20, `got ${TH26.MINISTRIES.length}`);
-check('index.html exists and is non-empty', fs.existsSync(path.join(ROOT, 'index.html')) && fs.statSync(path.join(ROOT, 'index.html')).size > 30000);
+const initW = TH26.createWorld(20260101);
+const senSeats = (initW.parliament.senateGroups || []).reduce((s, g) => s + (g.seats || 0), 0);
+check('Exact 20 Senate groups totaling 200 seats', (initW.parliament.senateGroups || []).length === 20 && senSeats === 200, `groups=${(initW.parliament.senateGroups || []).length}, seats=${senSeats}`);
+
+const htmlPath = path.join(ROOT, 'index.html');
+const htmlExists = fs.existsSync(htmlPath) && fs.statSync(htmlPath).size > 30000;
+check('index.html exists and is non-empty', htmlExists);
+
+if (htmlExists) {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const htmlTxt = fs.readFileSync(htmlPath, 'utf8');
+  const verSync = pkg.version === TH26.VERSION && htmlTxt.includes(`(v${pkg.version})`) && htmlTxt.includes(`id="hdrVer">v${pkg.version}<`);
+  check('Version synchronized across package.json, TH26.VERSION & index.html', verSync, `pkg=${pkg.version}, TH26=${TH26.VERSION}`);
+
+  const scriptBlocks = [...htmlTxt.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  let htmlScriptErrs = 0;
+  scriptBlocks.forEach((m, idx) => {
+    try {
+      new vm.Script(m[1], { filename: `index.html#script${idx}` });
+    } catch (e) {
+      htmlScriptErrs++;
+      console.error(`Inline script syntax error in index.html #${idx}:`, e.message);
+    }
+  });
+  check('All inline <script> blocks in built index.html parse cleanly', scriptBlocks.length >= 2 && htmlScriptErrs === 0, `blocks=${scriptBlocks.length}, errs=${htmlScriptErrs}`);
+}
 
 console.log(`=== INVARIANT SUMMARY: ${passed} passed, ${failed} failed ===`);
 if (failed > 0) process.exit(1);

@@ -162,6 +162,12 @@
 
     // Police Chief Retirement (mandatory civil/police/military retirement at age 60!)
     if (polChief && polChief.age >= 60) {
+      // Evaluate PM's Human Core decision FIRST so new chief's preset & selectionStyle match!
+      const dec = TH26.Mind.evaluateOptions(world, pm, 'POLICE_RESHUFFLE', [
+        { id: 'MERIT', label: 'เสนอแต่งตั้ง ผบ.ตร. ตามอาวุโสและผลงานสอบสวน', baseScore: 44, values: { justice: 1.2, order: 1.0 }, risk: 15 },
+        { id: 'LOYALIST', label: 'ผลักดันสายใกล้ชิดฝ่ายการเมืองข้ามอาวุโส', baseScore: 34, values: { kin: 1.0 }, drives: { power: 1.3 }, risk: 45, corrupt: 55 }
+      ], rng);
+      const isPolMerit = dec.chosen.id === 'MERIT';
       polChief.retired = true;
       polChief.roleTitle = 'อดีต ผบ.ตร. (เกษียณอายุราชการ)';
       const nm = TH26.genThaiName(rng, null, usedNames);
@@ -170,22 +176,16 @@
         name: nm.name, gender: rng.chance(0.15) ? 'F' : 'M', age: rng.int(55, 58),
         alive: true, roleType: 'SECURITY', roleTitle: 'ผู้บัญชาการตำรวจแห่งชาติ (ผบ.ตร. — ขึ้นตรงสำนักนายกฯ)',
         partyId: null, provinceId: 'BKK',
-        mind: TH26.Mind.createMind(rng, rng.pick(['BUREAUCRAT', 'WATCHDOG', 'BAAN_YAI'])),
+        mind: TH26.Mind.createMind(rng, isPolMerit ? rng.pick(['BUREAUCRAT', 'WATCHDOG']) : rng.pick(['BAAN_YAI', 'BUREAUCRAT'])),
         humanThought: `เข้ารับตำแหน่ง ผบ.ตร. คนใหม่ตามมติ ก.ตร. ปี ${dt.beYear}`
       };
       if (TH26.CIVIL_SERVICE_GRADES) newPol.civilGrade = Object.assign({ key: 'MILITARY' }, TH26.CIVIL_SERVICE_GRADES.MILITARY);
       if (TH26.assignNetworkTag) TH26.assignNetworkTag(newPol, rng);
-      if (TH26.makeAppMeta) newPol.appointment = TH26.makeAppMeta('นายกรัฐมนตรีเสนอชื่อ + ก.ตร. เห็นชอบ', 'โผ ก.ตร. ประจำปี (เกษียณอายุ 60 ปี)', 2, world.tick, pm);
+      if (TH26.makeAppMeta) newPol.appointment = TH26.makeAppMeta('นายกรัฐมนตรีเสนอชื่อ + ก.ตร. เห็นชอบ', 'โผ ก.ตร. ประจำปี (เกษียณอายุ 60 ปี)', 2, world.tick, pm, isPolMerit ? 'ระบบคุณธรรม/อาวุโส' : 'สายตรงการเมือง/ข้ามอาวุโส');
       world.npcs.push(newPol);
       world.npcById[newPol.id] = newPol;
       sec.policeChiefId = newPol.id;
       sec.policeChiefName = newPol.name;
-
-      // PM decides via Human Core whether to appoint by merit or political loyalty!
-      const dec = TH26.Mind.evaluateOptions(world, pm, 'POLICE_RESHUFFLE', [
-        { id: 'MERIT', label: 'เสนอแต่งตั้ง ผบ.ตร. ตามอาวุโสและผลงานสอบสวน', baseScore: 44, values: { justice: 1.2, order: 1.0 }, risk: 15 },
-        { id: 'LOYALIST', label: 'ผลักดันสายใกล้ชิดฝ่ายการเมืองข้ามอาวุโส', baseScore: 34, values: { kin: 1.0 }, drives: { power: 1.3 }, risk: 45, corrupt: 55 }
-      ], rng);
 
       if (dec.chosen.id === 'MERIT') {
         sec.policeTrust = TH26.round1(TH26.clamp(sec.policeTrust + 5, 20, 92));
@@ -200,6 +200,11 @@
     // Army Chief & Regional Commanders Retirement at age 60
     const armyChief = world.npcById[sec.armyChiefId];
     if (armyChief && armyChief.age >= 60) {
+      const dec = TH26.Mind.evaluateOptions(world, modNpc, 'MILITARY_RESHUFFLE', [
+        { id: 'CONSENSUS', label: 'เห็นชอบโผสภากลาโหมตามสายบังคับบัญชาอย่างลงตัว', baseScore: 46, values: { order: 1.3 }, risk: 12 },
+        { id: 'CLASH', label: 'พยายามปรับเปลี่ยนชื่อในโผกลาโหมให้สอดคล้องนโยบายรัฐบาล', baseScore: 28, values: { ideology: 1.0, autonomy: 0.9 }, drives: { power: 1.1 }, risk: 52 }
+      ], rng);
+      const isConsensus = dec.chosen.id === 'CONSENSUS';
       armyChief.retired = true;
       armyChief.roleTitle = 'อดีต ผบ.ทบ. (เกษียณอายุราชการ)';
       const nm = TH26.genThaiName(rng, null, usedNames);
@@ -208,21 +213,16 @@
         name: nm.name, gender: 'M', age: rng.int(56, 58),
         alive: true, roleType: 'SECURITY', roleTitle: 'ผู้บัญชาการทหารบก (ผบ.ทบ.)',
         partyId: null, provinceId: 'BKK',
-        mind: TH26.Mind.createMind(rng, rng.pick(['BUREAUCRAT', 'TECHNOCRAT', 'WATCHDOG'])),
+        mind: TH26.Mind.createMind(rng, isConsensus ? rng.pick(['BUREAUCRAT', 'TECHNOCRAT', 'WATCHDOG']) : rng.pick(['BUREAUCRAT', 'REFORMER', 'TECHNOCRAT'])),
         humanThought: `รับตำแหน่ง ผบ.ทบ. คนใหม่ตามโผกลาโหมปี ${dt.beYear}`
       };
       if (TH26.CIVIL_SERVICE_GRADES) newArmy.civilGrade = Object.assign({ key: 'MILITARY' }, TH26.CIVIL_SERVICE_GRADES.MILITARY);
       if (TH26.assignNetworkTag) TH26.assignNetworkTag(newArmy, rng);
-      if (TH26.makeAppMeta) newArmy.appointment = TH26.makeAppMeta('สภากลาโหม (รมว.กลาโหม + ผบ.เหล่าทัพ)', 'โผแต่งตั้งโยกย้ายประจำปีเดือนกันยายน (เกษียณอายุ 60 ปี)', 2, world.tick, modNpc);
+      if (TH26.makeAppMeta) newArmy.appointment = TH26.makeAppMeta('สภากลาโหม (รมว.กลาโหม + ผบ.เหล่าทัพ)', 'โผแต่งตั้งโยกย้ายประจำปีเดือนกันยายน (เกษียณอายุ 60 ปี)', 2, world.tick, modNpc, isConsensus ? 'สายบังคับบัญชา/อาวุโส' : 'สายตรง/ปรับโผกลาโหม');
       world.npcs.push(newArmy);
       world.npcById[newArmy.id] = newArmy;
       sec.armyChiefId = newArmy.id;
       sec.armyChiefName = newArmy.name;
-
-      const dec = TH26.Mind.evaluateOptions(world, modNpc, 'MILITARY_RESHUFFLE', [
-        { id: 'CONSENSUS', label: 'เห็นชอบโผสภากลาโหมตามสายบังคับบัญชาอย่างลงตัว', baseScore: 46, values: { order: 1.3 }, risk: 12 },
-        { id: 'CLASH', label: 'พยายามปรับเปลี่ยนชื่อในโผกลาโหมให้สอดคล้องนโยบายรัฐบาล', baseScore: 28, values: { ideology: 1.0, autonomy: 0.9 }, drives: { power: 1.1 }, risk: 52 }
-      ], rng);
 
       if (dec.chosen.id === 'CLASH') {
         sec.civilMilitaryTrust = TH26.round1(TH26.clamp(sec.civilMilitaryTrust - 8, 25, 95));
@@ -296,7 +296,7 @@
       sec.greyCapitalIndex = TH26.round1(TH26.clamp(sec.greyCapitalIndex - rng.float(4, 9), 12, 94));
       sec.policeTrust = TH26.round1(TH26.clamp(sec.policeTrust + 3, 20, 92));
       world.external.tourismIndex = TH26.round1(TH26.clamp(world.external.tourismIndex + 2.5, 48, 160));
-      sec.recentOps.unshift({ dateTh: dt.th, area: area.name, actorName: actor.name, summary: `ทลายทุนสีเทา/สแกมเมอร์ ยึดทรัพย์ ${seizedM} ล้านบาท` });
+      sec.recentOps.unshift({ type: 'CRACKDOWN', dateTh: dt.th, area: area.name, actorName: actor.name, summary: `ทลายทุนสีเทา/สแกมเมอร์ ยึดทรัพย์ ${seizedM} ล้านบาท` });
       if (sec.recentOps.length > 12) sec.recentOps.length = 12;
       TH26.addChronicle(
         world, 'SOCIETY',
@@ -309,7 +309,8 @@
       const bribeM = rng.int(25, 140);
       sec.greyCapitalIndex = TH26.round1(TH26.clamp(sec.greyCapitalIndex + 4, 12, 94));
       TH26.Mind.injectAffect(actor, { integrityScar: 8, paranoia: 7 });
-      world.corruption.auditTrails.push({
+      const pushTrail = TH26.pushAuditTrailCapped || ((w, t) => { w.corruption.auditTrails.push(t); if (w.corruption.auditTrails.length > 35) w.corruption.auditTrails.shift(); });
+      pushTrail(world, {
         id: 'TRL_GREY_' + world.tick + '_' + rng.int(10, 99),
         tick: world.tick,
         dateTh: dt.th,

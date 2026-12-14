@@ -6,19 +6,27 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const ENGINE_DIR = path.join(ROOT, 'src', 'engine');
+const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const APP_VER = String(pkg.version || '0.5.1');
 const engineFiles = fs.readdirSync(ENGINE_DIR).filter((f) => f.endsWith('.js')).sort();
 
-const engineBundle = engineFiles
-  .map((f) => `/* === ${f} === */\n` + fs.readFileSync(path.join(ENGINE_DIR, f), 'utf8'))
-  .join('\n\n');
-const uiCode = fs.readFileSync(path.join(ROOT, 'src', 'ui.js'), 'utf8');
+function escapeInlineScript(code) {
+  return code.replace(/<\/script/gi, '<\\/script');
+}
+
+const engineBundle = escapeInlineScript(
+  engineFiles
+    .map((f) => `/* === ${f} === */\n` + fs.readFileSync(path.join(ENGINE_DIR, f), 'utf8'))
+    .join('\n\n')
+);
+const uiCode = escapeInlineScript(fs.readFileSync(path.join(ROOT, 'src', 'ui.js'), 'utf8'));
 
 const html = `<!DOCTYPE html>
 <html lang="th">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>THAILAND 2026 — Living Nation Sandbox (v0.5.0)</title>
+<title>THAILAND 2026 — Living Nation Sandbox (v${APP_VER})</title>
 <style>
   /* Warm Dark Gold/Amber Observer Theme (Inspired by Sonnet + TH26 Deep Sandbox) */
   :root {
@@ -108,7 +116,7 @@ const html = `<!DOCTYPE html>
       <div class="brand">
         <span class="logo">TH26</span>
         <span>THAILAND 2026</span>
-        <span class="badge" id="hdrVer">v0.5.0</span>
+        <span class="badge" id="hdrVer">v${APP_VER}</span>
         <span class="badge" id="hdrDate">1 ม.ค. 2569</span>
       </div>
       <div class="time-bar">

@@ -38,10 +38,17 @@
   }
 
   function generateManifestos(world, rng) {
+    const enacted = new Set((world.parliament && world.parliament.enactedOneTimeBills) || []);
+    const mapObj = (TH26.FactionsPromises && TH26.FactionsPromises.MANIFESTO_BILL_MAP) || {};
+    const availPool = MANIFESTO_POOL.filter((m) => {
+      const mp = mapObj[m.id];
+      return !(mp && mp.oneTimeBillId && enacted.has(mp.oneTimeBillId));
+    });
+    const usePool = availPool.length >= 3 ? availPool : MANIFESTO_POOL;
     for (let i = 0; i < world.parties.length; i++) {
       const p = world.parties[i];
       if (!p.active) continue;
-      const scored = MANIFESTO_POOL.map((m) => {
+      const scored = usePool.map((m) => {
         let fit = 0;
         for (const k in m.axis) {
           fit += ((p.ideology6[k] || 0) * m.axis[k]) / 200;
@@ -75,13 +82,21 @@
     for (let i = 0; i < activeParties.length; i++) {
       const p = activeParties[i];
       const manScore = computeManifestoScore(world, p);
-      // Break 94% incumbent lock-in: incumbent faces fatigue & accountability for scandals/low approval
+      // v0.5.2: Targeted corruption attribution (100% culprit party, 25% coalition partners) + legislative achievements
+      let culpritPenalty = 0;
+      const activeCases = (world.corruption && world.corruption.activeCases) || [];
+      for (let ci = 0; ci < activeCases.length; ci++) {
+        const cs = activeCases[ci];
+        if (cs.partyId && cs.partyId === p.id) culpritPenalty += 3.2;
+        else if (p.inGovernment) culpritPenalty += 0.8;
+      }
+      const achBonus = p.inGovernment ? Math.min(5.2, (p.termAchievementScore || 0) * 0.42) : 0;
       const incEffect = p.inGovernment
-        ? ((world.society.overallApproval - 53) * 0.35 - world.corruption.activeCases.length * 2.2 - (p.termsInGov || 0) * 1.8)
-        : (2.2 + Math.max(0, 52 - world.society.overallApproval) * 0.14);
+        ? ((world.society.overallApproval - 53) * 0.35 + achBonus - culpritPenalty - (p.termsInGov || 0) * 1.8)
+        : (2.2 + Math.max(0, 52 - world.society.overallApproval) * 0.14 - culpritPenalty * 0.6);
       const fundBoost = Math.min(4.5, (p.fundsM || 20) * 0.015);
-      // Mean-revert extreme runaway party share so ENP stays healthy
-      const basePop = p.popularity * 0.65 + (100 / Math.max(4, activeParties.length)) * 0.35;
+      // Softened 20% equalization pull (was 35%) so popular parties keep earned momentum while preserving ENP
+      const basePop = p.popularity * 0.80 + (100 / Math.max(4, activeParties.length)) * 0.20;
       const base = TH26.clamp(basePop + incEffect + manScore * 0.42 + fundBoost + rng.float(-2.5, 2.5), 2.5, 48);
       polls[p.id] = base;
       sumPop += base;
@@ -121,8 +136,10 @@
     const el = world.election;
     if (!el.active) {
       const termAge = world.tick - (world.parliament.termStartTick || 0);
-      if (termAge >= 1460) {
-        startElectionCampaign(world, rng, 'ครบวาระสภาผู้แทนราษฎร 4 ปี');
+      const houseTermYears = (world.constitution && world.constitution.houseTermYears) || 4;
+      const houseTermDays = Math.max(365, houseTermYears * 365);
+      if (termAge >= houseTermDays) {
+        startElectionCampaign(world, rng, `ครบวาระสภาผู้แทนราษฎร ${houseTermYears} ปี`);
       } else if (!world.parliament.activeNoConfidence && world.parliament.govSeats < 245 && rng.chance(0.05)) {
         startElectionCampaign(world, rng, 'รัฐบาลเสียงข้างน้อยประกาศยุบสภาคืนอำนาจประชาชน');
       }
@@ -238,6 +255,13 @@
       const sp = world.pillars.speakers;
       if (sp) { if (sp.houseSpeakerId) protectedIds.add(sp.houseSpeakerId); protectedIds.add(sp.senateSpeakerId); if (sp.oppLeaderId) protectedIds.add(sp.oppLeaderId); }
       for (let i = 0; i < (world.pillars.bureaucrats || []).length; i++) protectedIds.add(world.pillars.bureaucrats[i].npcId);
+      // v0.5.2: Protect sidelined inspectors under age 60 in inspectorPool
+      if (Array.isArray(world.pillars.inspectorPool)) {
+        for (let i = 0; i < world.pillars.inspectorPool.length; i++) {
+          const insp = world.npcById[world.pillars.inspectorPool[i]];
+          if (insp && insp.alive && !insp.retired && insp.age < 60) protectedIds.add(insp.id);
+        }
+      }
     }
     if (world.regulatorsState) {
       for (let i = 0; i < (world.regulatorsState.regulators || []).length; i++) protectedIds.add(world.regulatorsState.regulators[i].chiefId);
@@ -287,25 +311,16 @@
     pruneInactiveNpcs(world);
     const usedNames = new Set(world.npcs.map((n) => n.name));
 
-    // 1. Party-List 100 Seats (National ideological/manifesto ballot — distinct from constituency!)
-    let plRemaining = 100;
+    // 1. Pre-compute National Party-List Ballot Shares (used for PARALLEL or MMP top-up after Constituency 400!)
+    const conEl = world.constitution || {};
     const mediaNoise = (100 - (world.society.media.mediaTrust || 60)) * 0.04;
     const plTemp = activeParties.map((p) => {
       const manBonus = computeManifestoScore(world, p) * 0.35;
-      const share = Math.max(0.5, (el.polls[p.id] || 2) + manBonus + rng.gaussian(0, 1.8 + mediaNoise));
-      return { p, share };
+      const eVoteBonus = conEl.digitalVotingEnabled && p.ideology6 && (p.ideology6.social || 0) > 15 ? 1.4 : 0;
+      const share = Math.max(0.5, (el.polls[p.id] || 2) + manBonus + eVoteBonus + rng.gaussian(0, 1.8 + mediaNoise));
+      p.partyListSeats = 0;
+      return { p, share, rem: 0 };
     });
-    const plSum = plTemp.reduce((s, x) => s + x.share, 0);
-    for (let i = 0; i < plTemp.length; i++) {
-      const seats = Math.floor((plTemp[i].share / plSum) * 100);
-      plTemp[i].p.partyListSeats = seats;
-      plTemp[i].rem = (plTemp[i].share / plSum) * 100 - seats;
-      plRemaining -= seats;
-    }
-    plTemp.sort((a, b) => b.rem - a.rem);
-    for (let i = 0; i < plRemaining && i < plTemp.length; i++) {
-      plTemp[i].p.partyListSeats++;
-    }
 
     // 2. Constituency 400 Seats across 77 provinces (Split-ticket: Clan + PAO + Local Rally + Local Economy + Poll)
     const activeLeaderIds = new Set(activeParties.map((p) => p.leaderId));
@@ -320,12 +335,16 @@
         const p = activeParties[j];
         const pollBase = el.polls[p.id] || 2;
         const incumbentBonus = seat.partyId === p.id ? (prov && prov.approval > 50 ? 4.2 : 1.5) : 0;
-        const paoBonus = prov && prov.paoPartyId === p.id ? 4.5 : 0;
+        // v0.5.2 Urban/Rural District Split (Muang district #1, BKK & high-GPP urban hubs vs rural constituencies)
+        const isUrbanDistrict = !!(prov && (prov.id === 'BKK' || prov.gppB >= 260 || (seat.districtNo === 1 && prov.mpSeats >= 3)));
+        const paoBonus = prov && prov.paoPartyId === p.id ? (isUrbanDistrict ? 2.8 : 5.2) : 0;
         const ldr = world.npcById[p.leaderId];
         const isBaanYaiParty = ldr && ldr.mind && ldr.mind.preset === 'BAAN_YAI';
-        const clanBonus = prov && prov.clan && prov.clan.partyId === p.id ? (prov.clan.power * (isBaanYaiParty ? 0.22 : 0.16)) : 0;
+        const clanMult = isUrbanDistrict ? (isBaanYaiParty ? 0.14 : 0.10) : (isBaanYaiParty ? 0.25 : 0.18);
+        const clanBonus = prov && prov.clan && prov.clan.partyId === p.id ? (prov.clan.power * clanMult) : 0;
+        const urbanIdeologyBonus = isUrbanDistrict ? ((p.ideology6 && (p.ideology6.social || 0) > 15 ? 2.2 : 0) + computeManifestoScore(world, p) * 0.18) : 0;
         const rallyBonus = (el.provBoosts && el.provBoosts[`${seat.provinceId}_${p.id}`]) || 0;
-        const score = pollBase * 0.96 + incumbentBonus + paoBonus + clanBonus + rallyBonus + rng.gaussian(0, 7.6);
+        const score = pollBase * (isUrbanDistrict ? 1.04 : 0.94) + incumbentBonus + paoBonus + clanBonus + urbanIdeologyBonus + rallyBonus + rng.gaussian(0, 7.4);
         if (score > bestVal) {
           bestVal = score;
           bestP = p;
@@ -360,6 +379,46 @@
       }
     }
 
+    // 2b. Allocate EXACT 100 Party-List Seats (PARALLEL or MMP Top-up + optional 5% Threshold — ALWAYS 400+100=500 MPs!)
+    const constCountByParty = Object.create(null);
+    for (let i = 0; i < world.constituencies.length; i++) {
+      const pid = world.constituencies[i].partyId;
+      constCountByParty[pid] = (constCountByParty[pid] || 0) + 1;
+    }
+    const rawPlSum = plTemp.reduce((s, x) => s + x.share, 0) || 1;
+    const thresholdPct = (typeof conEl.partyListThresholdPct === 'number' && conEl.partyListThresholdPct > 0)
+      ? conEl.partyListThresholdPct : 0;
+    let eligiblePl = plTemp.filter((x) => (x.share / rawPlSum) * 100 >= thresholdPct);
+    if (!eligiblePl.length) eligiblePl = plTemp; // Fallback so exact 100 seats always allocated
+
+    const formula = conEl.electoralFormula || 'PARALLEL';
+    let plWeights;
+    if (formula === 'MMP') {
+      // MMP Top-up inside the 100 party-list seats: compensate parties under-represented in constituency seats!
+      const elSum = eligiblePl.reduce((s, x) => s + x.share, 0) || 1;
+      plWeights = eligiblePl.map((x) => {
+        const idealTotal = (x.share / elSum) * 500;
+        const cSeats = constCountByParty[x.p.id] || 0;
+        const deficit = Math.max(0.15, idealTotal - cSeats);
+        return { p: x.p, weight: deficit, rem: 0 };
+      });
+    } else {
+      plWeights = eligiblePl.map((x) => ({ p: x.p, weight: x.share, rem: 0 }));
+    }
+    const wSum = plWeights.reduce((s, x) => s + x.weight, 0) || 1;
+    let plRemaining = 100;
+    for (let i = 0; i < plWeights.length; i++) {
+      const exact = (plWeights[i].weight / wSum) * 100;
+      const seats = Math.floor(exact);
+      plWeights[i].p.partyListSeats = seats;
+      plWeights[i].rem = exact - seats;
+      plRemaining -= seats;
+    }
+    plWeights.sort((a, b) => b.rem - a.rem);
+    for (let i = 0; i < plRemaining && i < plWeights.length; i++) {
+      plWeights[i].p.partyListSeats++;
+    }
+
     // Update popularity, dissolve dead micro-parties, and recount
     for (let i = 0; i < activeParties.length; i++) {
       const p = activeParties[i];
@@ -369,18 +428,37 @@
     }
     TH26.recountSeats(world);
 
+    let dissolvedAny = false;
     for (let i = 0; i < activeParties.length; i++) {
       const p = activeParties[i];
       if (p.totalSeats <= 3 && p.popularity < 4.5) {
         p.zeroSeatStreak = (p.zeroSeatStreak || 0) + 1;
-        if (p.zeroSeatStreak >= 2 && activeParties.filter((x) => x.active).length > 5) {
+        const survivors = activeParties.filter((x) => x.active && x.id !== p.id);
+        if (p.zeroSeatStreak >= 2 && survivors.length >= 5) {
+          // NEW-01: Transfer any remaining constituency & party-list seats to an active surviving party so totalSeats === 500 ALWAYS holds!
+          const absorber = survivors.slice().sort((a, b) => b.totalSeats - a.totalSeats)[0];
+          if (absorber && (p.constituencySeats > 0 || p.partyListSeats > 0)) {
+            for (let c = 0; c < world.constituencies.length; c++) {
+              if (world.constituencies[c].partyId === p.id) {
+                world.constituencies[c].partyId = absorber.id;
+                const mp = world.npcById[world.constituencies[c].mpId];
+                if (mp) mp.partyId = absorber.id;
+              }
+            }
+            absorber.partyListSeats = (absorber.partyListSeats || 0) + (p.partyListSeats || 0);
+          }
+          p.constituencySeats = 0;
+          p.partyListSeats = 0;
+          p.totalSeats = 0;
           p.active = false;
-          TH26.addChronicle(world, 'POLITICS', `${p.name} ประกาศยุติบทบาท/ยุบรวมพรรคหลังได้ สส. ต่ำกว่าเกณฑ์ 2 สมัยติด`, `คะแนนนิยมต่ำกว่าเกณฑ์ต่อเนื่อง กรรมการบริหารพรรคลงมติยุบเลิกกิจการ`, p.leaderId, 'minor', 'ได้ สส. ต่ำกว่าเกณฑ์ 2 สมัยติดต่อกัน');
+          dissolvedAny = true;
+          TH26.addChronicle(world, 'POLITICS', `${p.name} ประกาศยุติบทบาท/ยุบรวมพรรคหลังได้ สส. ต่ำกว่าเกณฑ์ 2 สมัยติด`, `คะแนนนิยมต่ำกว่าเกณฑ์ต่อเนื่อง กรรมการบริหารพรรคลงมติยุบเลิกกิจการ${absorber ? ` และโอน สส. ที่เหลือสังกัด${absorber.name}` : ''}`, p.leaderId, 'minor', 'ได้ สส. ต่ำกว่าเกณฑ์ 2 สมัยติดต่อกัน');
         }
       } else {
         p.zeroSeatStreak = 0;
       }
     }
+    if (dissolvedAny) TH26.recountSeats(world);
 
     // Dynamic Baan Yai clan.power & headNpc party sync based on actual provincial election results!
     for (let i = 0; i < world.provinces.length; i++) {
@@ -461,6 +539,7 @@
       const p = world.parties[i];
       if (!p.active) continue;
       p.termsInGov = p.inGovernment ? ((p.prevInGov ? (p.termsInGov || 1) : 0) + 1) : 0;
+      p.termAchievementScore = 0; // Reset for new parliamentary term
       // Replenish baseline campaign war chest after election
       p.fundsM = Math.round(TH26.clamp(p.fundsM + 35 + p.totalSeats * 0.4, 25, 320));
     }
@@ -493,32 +572,105 @@
       `บัตร 2 ใบ + อิทธิพลบ้านใหญ่ 77 จังหวัด (${el.reasonTh})`
     );
     world.bus.emit('ELECTION_COMPLETED', world, { lead, govSeats: world.parliament.govSeats }, rng);
+    world.bus.emit('GOVERNMENT_CHANGED', world, {
+      pmNpcId: world.parliament.pmNpcId,
+      pmPartyId: world.parliament.pmPartyId,
+      reason: 'GENERAL_ELECTION'
+    }, rng);
+    if (TH26.FactionsPromises) TH26.FactionsPromises.onGovernmentChanged(world, rng);
   }
 
   function runLocalExecutiveElections(world, rng) {
     const activeParties = world.parties.filter((p) => p.active);
     if (!activeParties.length) return;
+    const conLoc = world.constitution || {};
+    const govMode = conLoc.electedGovernorMode || 'NONE';
+    const tier1Set = (TH26.ConstitutionalPolitics && TH26.ConstitutionalPolitics.TIER1_GOVERNOR_PROVINCES) || new Set();
     let changed = 0;
+    let electedGovCount = 0;
+    let needCabRealloc = false;
     for (let i = 0; i < world.provinces.length; i++) {
       const pr = world.provinces[i];
-      if (rng.chance(0.32)) {
-        const winnerP = rng.pick(activeParties);
+      const hasElectedGov = !pr.isSpecial && (govMode === 'ALL_76' || (govMode === 'TIER1_15' && tier1Set.has(pr.id)));
+      const curPartyId = pr.isSpecial
+        ? (world.npcById[pr.governorId] ? world.npcById[pr.governorId].partyId : null)
+        : pr.paoPartyId;
+      let winnerP = activeParties[0];
+      let bestScore = -1e9;
+      for (let j = 0; j < activeParties.length; j++) {
+        const p = activeParties[j];
+        const popW = (p.popularity || 10) * (pr.isSpecial ? 1.15 : 0.82);
+        const incW = (curPartyId === p.id) ? ((pr.approval || 50) > 48 ? 10 : 3) : 0;
+        const clanW = (!pr.isSpecial && pr.clan && pr.clan.partyId === p.id) ? (pr.clan.power * 0.34) : 0;
+        const sc = popW + incW + clanW + rng.gaussian(0, 11.5);
+        if (sc > bestScore) { bestScore = sc; winnerP = p; }
+      }
+      if (winnerP.id !== curPartyId) {
         if (pr.isSpecial) {
           const gov = world.npcById[pr.governorId];
           if (gov) gov.partyId = winnerP.id;
         } else {
           pr.paoPartyId = winnerP.id;
           const pao = world.npcById[pr.paoId];
-          if (pao) pao.partyId = winnerP.id;
-          if (pr.clan && rng.chance(0.45)) pr.clan.partyId = winnerP.id;
+          if (pao && pao.id !== world.parliament.pmNpcId) pao.partyId = winnerP.id;
+          if (hasElectedGov) {
+            const gov = world.npcById[pr.governorId];
+            if (gov) {
+              gov.partyId = winnerP.id;
+              gov.roleTitle = `ผู้ว่าราชการจังหวัด${pr.name} (เลือกตั้งโดยตรง)`;
+              electedGovCount++;
+            }
+          }
+          if (pr.clan && pr.clan.partyId !== winnerP.id && rng.chance(0.35)) {
+            pr.clan.partyId = winnerP.id;
+            const head = world.npcById[pr.clan.headNpcId];
+            if (head) {
+              head.partyId = winnerP.id;
+              if ((world.parliament.cabinet || []).some((c) => c && c.ministerId === head.id)) {
+                needCabRealloc = true;
+              }
+            }
+          }
         }
         changed++;
       }
     }
+    if (needCabRealloc && TH26.allocateCabinet) TH26.allocateCabinet(world, rng);
+    // CLU-02: Pattaya Mayor (เมืองพัทยา — องค์กรปกครองส่วนท้องถิ่นรูปแบบพิเศษ) election alongside PAO/BKK!
+    let pattayaNote = '';
+    if (world.clusters && world.clusters.pattayaMayorId) {
+      const cbi = world.provinceById.CBI;
+      const oldMayor = world.npcById[world.clusters.pattayaMayorId];
+      const patWinner = cbi && cbi.paoPartyId
+        ? (activeParties.find((p) => p.id === cbi.paoPartyId) || rng.pick(activeParties))
+        : rng.pick(activeParties);
+      if (oldMayor && (oldMayor.age >= 64 || rng.chance(0.45))) {
+        oldMayor.retired = true;
+        oldMayor.roleTitle = 'อดีตนายกเมืองพัทยา';
+        const usedNames = new Set(world.npcs.map((n) => n.name));
+        const nm = TH26.genThaiName(rng, null, usedNames);
+        const newMayor = {
+          id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_PATTAYA') : ('NPC_PATTAYA_' + world.tick),
+          name: nm.name, gender: nm.gender, age: rng.int(40, 56),
+          alive: true, roleType: 'LOCAL_EXEC', roleTitle: 'นายกเมืองพัทยา (อปท. พิเศษ)',
+          partyId: patWinner.id, provinceId: 'CBI',
+          mind: TH26.Mind.createMind(rng, rng.pick(['BAAN_YAI', 'TYCOON', 'TECHNOCRAT'])),
+          humanThought: 'ผลักดันเมืองพัทยาสู่ศูนย์กลางท่องเที่ยวและเศรษฐกิจ EEC'
+        };
+        world.npcs.push(newMayor);
+        world.npcById[newMayor.id] = newMayor;
+        world.clusters.pattayaMayorId = newMayor.id;
+        world.clusters.pattayaMayorName = newMayor.name;
+        pattayaNote = ` | เมืองพัทยาได้นายกคนใหม่: ${newMayor.name}`;
+      } else if (oldMayor) {
+        oldMayor.partyId = patWinner.id;
+        pattayaNote = ` | นายกเมืองพัทยา ${oldMayor.name} รักษาแชมป์สำเร็จ`;
+      }
+    }
     TH26.addChronicle(
       world, 'ELECTION',
-      `ศึกเลือกตั้งท้องถิ่น (นายก อบจ. 76 จังหวัด & ผู้ว่าฯ กทม.): เปลี่ยนขั้ว ${changed} จังหวัด`,
-      `ผลเลือกตั้งระดับท้องถิ่นปรับสมดุลฐานเสียงและเครือข่ายบ้านใหญ่ทั่วประเทศ ส่งผลโดยตรงต่อศึกเลือกตั้งใหญ่รอบถัดไป`,
+      `ศึกเลือกตั้งท้องถิ่น (นายก อบจ. 76 จังหวัด, ผู้ว่าฯ กทม.${govMode !== 'NONE' ? ` & ผู้ว่าฯ เลือกตั้ง ${govMode === 'ALL_76' ? '76 จว.' : '15 จว.'}` : ''} & พัทยา): เปลี่ยนขั้ว ${changed} จังหวัด`,
+      `ผลเลือกตั้งท้องถิ่นสะท้อนพลังบ้านใหญ่และกระแสพรรคการเมืองในพื้นที่${pattayaNote} ส่งผลต่อฐานเสียงเลือกตั้งใหญ่รอบถัดไป`,
       null, 'major', 'ครบวาระผู้บริหารท้องถิ่น 4 ปี'
     );
   }
@@ -527,4 +679,6 @@
   TH26.startElectionCampaign = startElectionCampaign;
   TH26.stepElectionDaily = stepElectionDaily;
   TH26.pruneInactiveNpcs = pruneInactiveNpcs;
+  TH26.runLocalExecutiveElections = runLocalExecutiveElections;
+  TH26.resolveElectionDay = resolveElectionDay;
 })(typeof window !== 'undefined' ? window : globalThis);

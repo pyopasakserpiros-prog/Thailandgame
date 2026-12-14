@@ -77,7 +77,26 @@
     APPOINT_CDF: 'แต่งตั้ง ผบ.สส.',
     APPOINT_NAVY: 'แต่งตั้ง ผบ.ทร.',
     APPOINT_AIR: 'แต่งตั้ง ผบ.ทอ.',
-    APPOINT_NSC: 'แต่งตั้งเลขาฯ สมช.'
+    APPOINT_NSC: 'แต่งตั้งเลขาฯ สมช.',
+    SENATE_CONFIRM_AG: 'วุฒิสภารับรองอัยการสูงสุด',
+    SENATE_CONFIRM_ADMIN: 'วุฒิสภารับรองตุลาการศาลปกครอง',
+    JUDICIAL_MERIT: 'พิจารณาแต่งตั้งตุลาการ',
+    ADMIN_COURT_TRANSFER: 'ศาลปกครองวินิจฉัยคดีโยกย้าย',
+    PROPOSE_AMENDMENT: 'เสนอร่างแก้ไขรัฐธรรมนูญ',
+    VOTE_AMENDMENT: 'ลงมติร่างแก้ไขรัฐธรรมนูญ',
+    CC_AMENDMENT_REVIEW: 'ศาล รธน. วินิจฉัยร่างแก้ รธน.',
+    FACTION_REVOLT: 'มุ้งการเมืองกดดัน/ย้ายพรรค',
+    PROPOSE_MEGAPROJECT: 'อนุมัติเมกะโปรเจกต์ชาติ',
+    MEGAPROJECT_EIA: 'ชี้ขาดข้อพิพาท EIA/เวนคืน',
+    POLICY_REGIME_SHIFT: 'ปรับนโยบายโครงสร้างประเทศ',
+    DEFENSE_PROCUREMENT: 'จัดซื้อยุทโธปกรณ์กลาโหม',
+    BORDER_CRISIS: 'รับมือวิกฤตชายแดน',
+    SPACE_PROGRAM: 'ยุทธศาสตร์อวกาศแห่งชาติ',
+    CYBER_RESPONSE: 'รับมือภัยคุกคามไซเบอร์'
+  };
+  const REG_SHORT_TH = {
+    NBTC: 'กสทช.',
+    TCCT: 'กขค.'
   };
   function formatDomainTh(domain) {
     const key = String(domain || '');
@@ -93,7 +112,15 @@
     timer: null,
     autoPauseHeadline: false,
     activeTab: 'map',
-    mapLayer: 'party', // party | clan | approval | sme | flood | pm25
+    lastRenderedTab: null,
+    scrollMemory: {},
+    mapLayer: 'party', // party | clan | army | cluster | approval | sme | flood | drought | pm25 | referendum
+    parlSubTab: 'overview', // overview | constitution
+    elecSubTab: 'overview', // overview | factions
+    clusterSubTab: 'overview', // overview | megaprojects
+    econSubTab: 'overview', // overview | sovereign
+    secSubTab: 'overview', // overview | defense | space
+    chronSubTab: 'feed', // feed | powerweb
     mapZoom: 1,
     selectedProvinceId: 'BKK',
     selectedNpcId: null,
@@ -160,10 +187,12 @@
 
     $('btnSave').onclick = () => {
       const blob = new Blob([TH26.serializeWorld(state.world)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = `thailand2026_seed${state.world.seed}_day${state.world.tick}.json`;
       a.click();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 1000);
     };
 
     $('inpLoadFile').onchange = (e) => {
@@ -236,6 +265,164 @@
         renderAll(true);
         return;
       }
+      const watchPartyBtn = e.target.closest('[data-watch-party]');
+      if (watchPartyBtn) {
+        toggleWatch('partyIds', sId(watchPartyBtn.dataset.watchParty));
+        renderAll(true);
+        return;
+      }
+      const watchCorpBtn = e.target.closest('[data-watch-corp]');
+      if (watchCorpBtn) {
+        toggleWatch('corpIds', sId(watchCorpBtn.dataset.watchCorp));
+        renderAll(true);
+        return;
+      }
+      const parlSubBtn = e.target.closest('[data-parl-sub]');
+      if (parlSubBtn) {
+        state.parlSubTab = parlSubBtn.dataset.parlSub === 'constitution' ? 'constitution' : 'overview';
+        renderAll(true);
+        return;
+      }
+      const elecSubBtn = e.target.closest('[data-elec-sub]');
+      if (elecSubBtn) {
+        state.elecSubTab = elecSubBtn.dataset.elecSub === 'factions' ? 'factions' : 'overview';
+        renderAll(true);
+        return;
+      }
+      const facRevoltBtn = e.target.closest('[data-fac-revolt]');
+      if (facRevoltBtn && TH26.FactionsPromises && state.world && !state.world.election.active) {
+        const [pId, fId] = String(facRevoltBtn.dataset.facRevolt || '').split('|');
+        const pObj = state.world.parties.find((p) => p.id === pId);
+        const fObj = pObj && Array.isArray(pObj.factions) ? pObj.factions.find((fc) => fc.id === fId) : null;
+        if (pObj && fObj) {
+          pushUndo();
+          const rng = new TH26.SeededRNG(1);
+          rng.state = state.world.rngState >>> 0;
+          TH26.FactionsPromises.evaluateFactionRevolt(state.world, pObj, fObj, rng, false);
+          state.world.rngState = rng.state >>> 0;
+          saveAutosave();
+          renderAll(true);
+        }
+        return;
+      }
+      const refMapBtn = e.target.closest('[data-open-ref-map]');
+      if (refMapBtn) {
+        state.mapLayer = 'referendum';
+        state.activeTab = 'map';
+        document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === 'map'));
+        renderAll(true);
+        return;
+      }
+      const amendTrigBtn = e.target.closest('[data-propose-amend]');
+      if (amendTrigBtn) {
+        const sel = document.getElementById('selAmendPattern');
+        const patId = sel ? sel.value : '';
+        if (patId && TH26.ConstitutionalPolitics && state.world && !state.world.election.active) {
+          pushUndo();
+          const rng = new TH26.SeededRNG(1);
+          rng.state = state.world.rngState >>> 0;
+          const pmId = state.world.parliament && state.world.parliament.pmNpcId;
+          const created = TH26.ConstitutionalPolitics.proposePattern(state.world, patId, rng, pmId, 'PARLIAMENT');
+          state.world.rngState = rng.state >>> 0;
+          if (created) saveAutosave();
+          renderAll(true);
+        }
+        return;
+      }
+      const cSubBtn = e.target.closest('[data-cluster-sub]');
+      if (cSubBtn) {
+        state.clusterSubTab = cSubBtn.dataset.clusterSub;
+        renderActiveTab();
+        return;
+      }
+      const secSubBtn = e.target.closest('[data-sec-sub]');
+      if (secSubBtn) {
+        state.secSubTab = secSubBtn.dataset.secSub;
+        renderActiveTab();
+        return;
+      }
+      const chronSubBtn = e.target.closest('[data-chron-sub]');
+      if (chronSubBtn) {
+        state.chronSubTab = chronSubBtn.dataset.chronSub;
+        renderActiveTab();
+        return;
+      }
+      const procBtn = e.target.closest('[data-procure-arm]');
+      if (procBtn && TH26.Defense) {
+        pushUndo('จัดซื้อยุทโธปกรณ์ ' + procBtn.dataset.procureArm);
+        const rng = new TH26.SeededRNG(1); rng.state = state.world.rngState >>> 0;
+        TH26.Defense.procureSystem(state.world, procBtn.dataset.procureArm, rng);
+        state.world.rngState = rng.state >>> 0;
+        saveAutosave(); renderAll(true);
+        return;
+      }
+      const emgBtn = e.target.closest('[data-proclaim-emergency]');
+      if (emgBtn && TH26.Defense) {
+        pushUndo('ประกาศ พ.ร.ก. ฉุกเฉิน 14 วัน');
+        const rng = new TH26.SeededRNG(1); rng.state = state.world.rngState >>> 0;
+        TH26.Defense.proclaimEmergencyDecree(state.world, rng, 'คำสั่งทดลอง God-Sandbox');
+        state.world.rngState = rng.state >>> 0;
+        saveAutosave(); renderAll(true);
+        return;
+      }
+      const satBtn = e.target.closest('[data-launch-sat]');
+      if (satBtn && TH26.SpaceCyber) {
+        pushUndo('ปล่อยดาวเทียมสอดแนมแห่งชาติ');
+        const rng = new TH26.SeededRNG(1); rng.state = state.world.rngState >>> 0;
+        TH26.SpaceCyber.launchReconSatellite(state.world, rng);
+        state.world.rngState = rng.state >>> 0;
+        saveAutosave(); renderAll(true);
+        return;
+      }
+      const spBtn = e.target.closest('[data-start-spaceport]');
+      if (spBtn && TH26.SpaceCyber) {
+        pushUndo('อนุมัติโครงการท่าอวกาศยานภาคใต้');
+        const rng = new TH26.SeededRNG(1); rng.state = state.world.rngState >>> 0;
+        TH26.SpaceCyber.startOrAdvanceSpaceport(state.world, rng);
+        state.world.rngState = rng.state >>> 0;
+        saveAutosave(); renderAll(true);
+        return;
+      }
+      const eSubBtn = e.target.closest('[data-econ-sub]');
+      if (eSubBtn) {
+        state.econSubTab = eSubBtn.dataset.econSub;
+        renderActiveTab();
+        return;
+      }
+      const regimeBtn = e.target.closest('[data-cycle-regime]');
+      if (regimeBtn) {
+        const key = regimeBtn.dataset.cycleRegime;
+        const spec = TH26.Sovereign && TH26.Sovereign.POLICY_SPECS && TH26.Sovereign.POLICY_SPECS[key];
+        if (spec && state.world.policyRegimes) {
+          const cur = state.world.policyRegimes[key];
+          const idx = spec.options.indexOf(cur);
+          const nextVal = spec.options[(idx + 1) % spec.options.length];
+          pushUndo('ปรับนโยบาย ' + spec.labelTh);
+          const rng = new TH26.SeededRNG(1);
+          rng.state = state.world.rngState >>> 0;
+          const pmId = state.world.parliament && state.world.parliament.pmNpcId;
+          TH26.Sovereign.setPolicyRegime(state.world, key, nextVal, rng, pmId);
+          state.world.rngState = rng.state >>> 0;
+          saveAutosave();
+          renderAll(true);
+        }
+        return;
+      }
+      const launchMegaBtn = e.target.closest('[data-launch-mega]');
+      if (launchMegaBtn) {
+        const tplId = launchMegaBtn.dataset.launchMega;
+        if (TH26.Megaprojects && TH26.Megaprojects.launch) {
+          pushUndo('อนุมัติเมกะโปรเจกต์ชาติ ' + tplId);
+          const rng = new TH26.SeededRNG(1);
+          rng.state = state.world.rngState >>> 0;
+          const pmId = state.world.parliament && state.world.parliament.pmNpcId;
+          const created = TH26.Megaprojects.launch(state.world, tplId, rng, pmId);
+          state.world.rngState = rng.state >>> 0;
+          if (created) saveAutosave();
+          renderAll(true);
+        }
+        return;
+      }
     });
   }
 
@@ -253,10 +440,13 @@
   }
 
   function toggleWatch(listKey, id) {
+    if (!state.world.watchlist) state.world.watchlist = { npcIds: [], provinceIds: [], partyIds: [], corpIds: [] };
+    if (!Array.isArray(state.world.watchlist[listKey])) state.world.watchlist[listKey] = [];
     const arr = state.world.watchlist[listKey];
     const idx = arr.indexOf(id);
     if (idx >= 0) arr.splice(idx, 1);
     else arr.push(id);
+    saveAutosave();
   }
 
   function togglePlay() {
@@ -318,7 +508,13 @@
   function renderActiveTab() {
     const t = state.activeTab;
     const el = $('mainView');
-    const prevScroll = el.scrollTop;
+    const sameTab = state.lastRenderedTab === t;
+    if (state.lastRenderedTab) {
+      const boxEls = el.querySelectorAll('.table-wrap, [data-scroll-box]');
+      const boxScrolls = [];
+      boxEls.forEach((b) => boxScrolls.push({ top: b.scrollTop || 0, left: b.scrollLeft || 0 }));
+      state.scrollMemory[state.lastRenderedTab] = { mainTop: el.scrollTop || 0, boxes: boxScrolls };
+    }
     if (t === 'map') renderMapTab(el);
     else if (t === 'parliament') renderParliamentTab(el);
     else if (t === 'elections') renderElectionsTab(el);
@@ -334,7 +530,21 @@
     else if (t === 'chronicle') renderChronicleTab(el);
     else if (t === 'watchlist') renderWatchlistTab(el);
     else if (t === 'edit') renderEditTab(el);
-    el.scrollTop = prevScroll;
+
+    if (sameTab && state.scrollMemory[t]) {
+      const mem = state.scrollMemory[t];
+      el.scrollTop = mem.mainTop || 0;
+      const boxEls = el.querySelectorAll('.table-wrap, [data-scroll-box]');
+      boxEls.forEach((b, i) => {
+        if (mem.boxes[i]) {
+          b.scrollTop = mem.boxes[i].top;
+          b.scrollLeft = mem.boxes[i].left;
+        }
+      });
+    } else {
+      el.scrollTop = 0;
+    }
+    state.lastRenderedTab = t;
   }
 
   // Reusable Mini SVG Sparkline (Sonnet 4-KPI Style!)
@@ -390,6 +600,7 @@
     if (state.mapLayer === 'approval') return pr.approval >= 60 ? '#10b981' : pr.approval >= 45 ? '#f59e0b' : '#ef4444';
     if (state.mapLayer === 'sme') return pr.smeHealth >= 60 ? '#38bdf8' : pr.smeHealth >= 45 ? '#a855f7' : '#ef4444';
     if (state.mapLayer === 'flood') return pr.floodSeverity > 35 ? '#2563eb' : pr.floodSeverity > 12 ? '#38bdf8' : '#334155';
+    if (state.mapLayer === 'drought') return pr.droughtSeverity > 35 ? '#d97706' : pr.droughtSeverity > 15 ? '#fbbf24' : '#334155';
     if (state.mapLayer === 'army') {
       const aid = TH26.getProvinceArmyArea ? TH26.getProvinceArmyArea(pr.region) : 'ARMY1';
       return aid === 'ARMY1' ? '#f59e0b' : aid === 'ARMY2' ? '#10b981' : aid === 'ARMY3' ? '#38bdf8' : '#f43f5e';
@@ -399,12 +610,35 @@
       const cm = { EEC: '#f59e0b', TOURISM_HUB: '#ec4899', FRUIT_EAST: '#a855f7', RUBBER_PALM: '#10b981', SUGARCANE_BELT: '#f97316', RICE_GENERAL: '#64748b' };
       return cm[cid] || '#64748b';
     }
+    if (state.mapLayer === 'referendum') {
+      const ref = w.constitution && w.constitution.lastReferendum;
+      const pRef = ref && ref.provinces && ref.provinces[pr.id];
+      if (!pRef) return '#334155';
+      return pRef.yesPct >= 60 ? '#10b981' : pRef.yesPct > 50 ? '#34d399' : pRef.yesPct >= 40 ? '#f97316' : '#ef4444';
+    }
     return pr.pm25 > 90 ? '#dc2626' : pr.pm25 > 55 ? '#f97316' : '#22c55e';
   }
 
   function buildThailandSvg(w) {
     const outlinePts = TH26.THAILAND_OUTLINE_GEO.map(([lo, la]) => geoToSvg(lo, la).join(',')).join(' ');
     const phuketPts = TH26.PHUKET_OUTLINE_GEO.map(([lo, la]) => geoToSvg(lo, la).join(',')).join(' ');
+    const mpState = w.megaprojects;
+    const renderCorridor = (proj, isCompleted) => {
+      const pts = (proj.routeProvs || []).map((pid) => {
+        const p = w.provinceById[pid];
+        return p ? geoToSvg(p.lon, p.lat).join(',') : null;
+      }).filter(Boolean).join(' ');
+      if (!pts || (proj.routeProvs || []).length < 2) return '';
+      const col = sColor(proj.color || '#f59e0b');
+      const dash = isCompleted ? '' : ' stroke-dasharray="5,3"';
+      const sw = isCompleted ? '2.8' : '2.1';
+      const op = isCompleted ? '0.88' : '0.78';
+      return `<polyline class="mega-corridor" points="${pts}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"${dash} opacity="${op}"><title>${esc(proj.shortName || proj.name)} (${isCompleted ? 'เปิดใช้งานแล้ว' : esc(proj.phaseLabelTh || proj.phase)})</title></polyline>`;
+    };
+    const corridorLines = mpState ? [
+      ...(mpState.completed || []).map((p) => renderCorridor(p, true)),
+      ...(mpState.active || []).map((p) => renderCorridor(p, false))
+    ].join('') : '';
     const bmrSet = new Set(TH26.BMR_IDS || []);
 
     const nodes = w.provinces.map((pr) => {
@@ -449,6 +683,7 @@
       <rect width="440" height="612" fill="#0a0806" />
       <polygon points="${outlinePts}" fill="#1a150e" stroke="#4a3d2b" stroke-width="1.8" />
       <polygon points="${phuketPts}" fill="#1a150e" stroke="#4a3d2b" stroke-width="1.4" />
+      <g class="mega-corridors">${corridorLines}</g>
       ${nodes}
       <g>
         <rect x="268" y="10" width="160" height="156" rx="9" fill="#14100a" stroke="#574832" stroke-width="1.2" />
@@ -471,7 +706,7 @@
     const layerBtns = [
       ['party', 'สีพรรค สส.'], ['clan', '👑 บ้านใหญ่'], ['army', '🛡️ กองทัพภาค'],
       ['cluster', '🏭 คลัสเตอร์'], ['approval', 'ความพอใจ'],
-      ['sme', 'สุขภาพ SME'], ['flood', 'น้ำท่วม'], ['pm25', 'ฝุ่น PM2.5']
+      ['sme', 'สุขภาพ SME'], ['flood', 'น้ำท่วม'], ['drought', 'ภัยแล้ง'], ['pm25', 'ฝุ่น PM2.5'], ['referendum', '🗳️ ผลประชามติ']
     ].map(([k, lbl]) => `<button class="btn-sm ${state.mapLayer === k ? 'active' : ''}" data-layer="${k}">${lbl}</button>`).join('');
 
     function buildMapLegend() {
@@ -496,6 +731,14 @@
       if (state.mapLayer === 'flood') {
         return '<span><i class="dot" style="background:#2563eb"></i>น้ำท่วมหนัก (&gt;35)</span><span><i class="dot" style="background:#38bdf8"></i>เฝ้าระวัง (13–35)</span><span><i class="dot" style="background:#334155"></i>ปกติ (≤12)</span>';
       }
+      if (state.mapLayer === 'drought') {
+        return '<span><i class="dot" style="background:#d97706"></i>ภัยแล้งหนัก (&gt;35)</span><span><i class="dot" style="background:#fbbf24"></i>เริ่มแล้ง (16–35)</span><span><i class="dot" style="background:#334155"></i>ปกติ (≤15)</span>';
+      }
+      if (state.mapLayer === 'referendum') {
+        const ref = w.constitution && w.constitution.lastReferendum;
+        if (!ref) return '<span class="muted">ยังไม่มีผลประชามติระดับประเทศ (รอสภาผ่านร่างแก้ รธน. วาระ 3)</span>';
+        return `<span><b>${esc(ref.shortTitle)}</b> (ทั่วประเทศ ${pct(ref.nationalYesPct)}%)</span><span><i class="dot" style="background:#10b981"></i>เห็นชอบสูง (≥60%)</span><span><i class="dot" style="background:#34d399"></i>เห็นชอบ (&gt;50%)</span><span><i class="dot" style="background:#f97316"></i>ไม่เห็นชอบ (40–50%)</span><span><i class="dot" style="background:#ef4444"></i>คว่ำหนัก (&lt;40%)</span>`;
+      }
       return '<span><i class="dot" style="background:#dc2626"></i>ฝุ่นวิกฤต (&gt;90)</span><span><i class="dot" style="background:#f97316"></i>เริ่มมีผลกระทบ (56–90)</span><span><i class="dot" style="background:#22c55e"></i>อากาศดี (≤55)</span>';
     }
     const legendHtml = buildMapLegend();
@@ -511,7 +754,7 @@
       </tr>`;
     }).join('');
 
-    el.innerHTML = `${renderFourKpiSparkGrid(w)}
+    el.innerHTML = `${econSubBar}${renderFourKpiSparkGrid(w)}
     <div class="grid-map">
       <div class="card">
         <div class="toolbar">
@@ -532,7 +775,7 @@
           <div class="kpi"><div class="kpi-l">ประชากร</div><div class="kpi-v">${fmtFix(num(pr.popK) / 1000, 2)} ล้าน</div></div>
           <div class="kpi"><div class="kpi-l">GPP จังหวัด</div><div class="kpi-v">${fmtInt(pr.gppB)} พันล.</div></div>
           <div class="kpi"><div class="kpi-l">ความพอใจ</div><div class="kpi-v">${pct(pr.approval)}%</div></div>
-          <div class="kpi"><div class="kpi-l">ฝุ่น / น้ำท่วม</div><div class="kpi-v">${num(pr.pm25)} / ${pct(pr.floodSeverity)}</div></div>
+          <div class="kpi"><div class="kpi-l">ฝุ่น / ท่วม / แล้ง</div><div class="kpi-v">${num(pr.pm25)} / ${pct(pr.floodSeverity)} / ${pct(pr.droughtSeverity)}</div></div>
         </div>
 
         <div class="subbox">
@@ -581,15 +824,104 @@
     </tr>`).join('') || '<tr><td colspan="5" class="muted">ยังไม่มีประวัติซักฟอก ม.151</td></tr>';
 
     const ch = w.constitution || (TH26.Constitution && TH26.Constitution.createDefault());
-    const chBar = ch ? `<div class="subbox" style="margin-bottom:10px"><b>📜 ${esc(ch.charterName)}</b> • สส. ${num(ch.constituencySeats, 400)} เขต + ${num(ch.partyListSeats, 100)} บัญชีรายชื่อ (วาระ ${num(ch.houseTermYears, 4)} ปี) • สว. ${num(ch.senateSeats, 200)} คน (วาระ ${num(ch.senateTermYears, 5)} ปี) • แก้ไข รธน. แล้ว <b>${(ch.amendmentHistory || []).length}</b> ครั้ง</div>` : '';
-    el.innerHTML = `${chBar}${nc ? `<div class="alert-box"><b>🔥 กำลังอยู่ในศึกอภิปรายไม่ไว้วางใจ (ม.151)!</b> เป้าหมาย: <b>${nc.isPM ? 'นายกรัฐมนตรี ' : ''}${esc(nc.targetName)}</b> | น้ำหนักหลักฐาน ${pct(nc.evidenceScore)}/100 | ลงมติวันที่ ${esc(TH26.tickToDateObj(num(nc.voteTick)).th)}</div>` : ''}
+    const actAm = ch && ch.activeAmendment;
+    const subTabBar = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn-sm ${state.parlSubTab === 'overview' ? 'active' : ''}" data-parl-sub="overview">🏛️ ครม. &amp; ร่างกฎหมาย</button>
+      <button class="btn-sm ${state.parlSubTab === 'constitution' ? 'active' : ''}" data-parl-sub="constitution">📜 รัฐธรรมนูญ &amp; ประชามติ${actAm ? ' (กำลังพิจารณา!)' : ''}</button>
+    </div>`;
+
+    if (state.parlSubTab === 'constitution' && ch) {
+      const senModeLabel = ch.senateSeats === 0
+        ? 'สภาเดี่ยว (ยุบ ส.ว. แล้ว)'
+        : (ch.senateSelectionMode === 'DIRECT_ELECTION' ? 'เลือกตั้งโดยตรง 77 จังหวัด' : 'เลือกกันเอง 20 กลุ่มอาชีพ');
+      const govModeLabel = ch.electedGovernorMode === 'ALL_76'
+        ? 'เลือกตั้งผู้ว่าฯ ครบ 76 จังหวัด'
+        : ch.electedGovernorMode === 'TIER1_15' ? 'นำร่องเลือกตั้งผู้ว่าฯ 15 จว.เศรษฐกิจ' : 'แต่งตั้งจากส่วนกลาง (ยกเว้น กทม.)';
+      const formulaLabel = ch.electoralFormula === 'MMP' ? 'จัดสรรปันส่วนผสม (MMP Top-up)' : 'ระบบคู่ขนาน (Parallel 400+100)';
+
+      let activeBox = '<div class="subbox muted">ขณะนี้ยังไม่มีร่างแก้ไขเพิ่มเติมรัฐธรรมนูญค้างพิจารณาในรัฐสภา (พรรคการเมืองและภาคประชาชนจะเสนอขึ้นเองตามเงื่อนไขการเมือง)</div>';
+      if (actAm) {
+        const s1 = actAm.stage1Votes;
+        const s3 = actAm.stage3Votes;
+        const ccTxt = actAm.ccReviewStatus === 'ALLOWED' ? 'ศาล รธน. ยกคำร้อง (เดินหน้าต่อได้)'
+          : actAm.ccReviewStatus === 'REQUIRE_REFERENDUM' ? 'ศาล รธน. ชี้ขาดให้ทำประชามติ 77 จังหวัด'
+          : 'ยังไม่ยื่นตีความ';
+        activeBox = `<div class="alert-box" style="margin-bottom:10px">
+          <div><b>📜 ร่างแก้ รธน. ที่กำลังพิจารณา: ${esc(actAm.title)}</b></div>
+          <div style="margin-top:4px;font-size:12px">ผู้เสนอ: <b>${esc(actAm.proposerLabel)}</b> • สถานะ: <span class="badge b-head">${esc(actAm.stageLabelTh)}</span> • ศาล รธน.: ${esc(ccTxt)}</div>
+          ${s1 ? `<div style="margin-top:4px;font-size:12px">ผลวาระ 1: ส.ส. ${num(s1.houseYes)}/${num(s1.houseYes + s1.houseNo)} (เกณฑ์ ${num(s1.houseNeed)})${s1.activeSenSeats > 0 ? ` | ส.ว. ${num(s1.senateYes)}/${num(s1.activeSenSeats)} (เกณฑ์ ${num(s1.senNeed)})` : ''}</div>` : ''}
+          ${s3 ? `<div style="margin-top:4px;font-size:12px">ผลวาระ 3: ส.ส. ${num(s3.houseYes)}/${num(s3.houseYes + s3.houseNo)}${s3.activeSenSeats > 0 ? ` | ส.ว. ${num(s3.senateYes)}/${num(s3.activeSenSeats)}` : ''} | ฝ่ายค้าน ${num(s3.oppYes)}</div>` : ''}
+          ${actAm.stage === 'REFERENDUM' ? `<div style="margin-top:4px;font-size:12px"><b>🗳️ นับถอยหลังประชามติ 77 จังหวัด: เหลือ ${num(actAm.referendumDaysLeft)} วัน</b> (โพลคาดการณ์เห็นชอบ ${pct(actAm.referendumPollYesPct)}%)</div>` : ''}
+        </div>`;
+      }
+
+      const lastRef = ch.lastReferendum;
+      const refBox = lastRef
+        ? `<div class="subbox" style="margin-top:10px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+              <div><b>🗳️ ผลประชามติล่าสุด (${esc(lastRef.dateTh)}): ${esc(lastRef.shortTitle)}</b></div>
+              <button class="btn-sm" data-open-ref-map="1">🗺️ ดูแผนที่ 77 จังหวัด</button>
+            </div>
+            <div style="margin-top:4px;font-size:12px">เห็นชอบทั่วประเทศ <b class="${lastRef.passed ? 'pos' : 'neg'}">${pct(lastRef.nationalYesPct)}%</b> (ไม่เห็นชอบ ${pct(lastRef.nationalNoPct)}%) • ผู้มาใช้สิทธิ์ ${pct(lastRef.nationalTurnoutPct)}% • เห็นชอบนำ <b>${num(lastRef.yesProvinces)}</b> จว. / ไม่เห็นชอบนำ <b>${num(lastRef.noProvinces)}</b> จว. • ผล: <b class="${lastRef.passed ? 'pos' : 'neg'}">${lastRef.passed ? 'ผ่านประชามติ!' : 'คว่ำร่างแก้ไข'}</b></div>
+          </div>`
+        : '<div class="subbox muted" style="margin-top:10px">ยังไม่มีประวัติการจัดทำประชามติ 77 จังหวัด</div>';
+
+      const histRows = (ch.amendmentHistory || []).map((a) => `<tr>
+        <td>${esc(a.dateTh)}</td><td><b>${esc(a.title)}</b></td><td class="pos">ประกาศใช้แล้ว</td>
+      </tr>`).join('') || '<tr><td colspan="3" class="muted">ยังไม่มีการแก้ไขรัฐธรรมนูญสำเร็จ</td></tr>';
+
+      const attRows = (ch.amendmentAttempts || []).map((a) => `<tr>
+        <td>${esc(a.dateTh)}</td><td>${esc(a.title)}</td><td>${esc(a.proposerLabel || '-')}</td>
+        <td class="${a.passed ? 'pos' : 'neg'}">${a.passed ? 'ผ่านบังคับใช้' : esc(a.stageFailed || 'ตกไป')}</td>
+      </tr>`).join('') || '<tr><td colspan="4" class="muted">ยังไม่มีประวัติญัตติขอแก้รัฐธรรมนูญ</td></tr>';
+
+      const allPats = (TH26.ConstitutionalPolitics && TH26.ConstitutionalPolitics.PATTERNS) || [];
+      const availPats = allPats.filter((p) => !p.isAlreadyActive(ch));
+      const patOpts = availPats.map((p) => `<option value="${esc(p.id)}">[${esc(p.categoryTh)}] ${esc(p.shortTitle)}${p.requiresReferendum ? ' (ประชามติ)' : ''}</option>`).join('');
+      const sandboxBox = availPats.length ? `<div class="subbox" style="margin-top:10px">
+        <div style="font-size:12px;margin-bottom:6px"><b>⚡ โหมดทดลองผู้สังเกตการณ์ (God-Sandbox):</b> ทดลองยื่นร่างแก้รัฐธรรมนูญเข้าสู่วาระที่ 1 ทันที</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <select id="selAmendPattern" class="inp" style="flex:1;min-width:200px">${patOpts}</select>
+          <button class="btn-sm" data-propose-amend="1" ${actAm || w.election.active ? 'disabled' : ''}>📜 เสนอร่างเข้าสภา</button>
+        </div>
+      </div>` : '';
+
+      el.innerHTML = `${subTabBar}${activeBox}
+      <div class="grid-2">
+        <div class="card">
+          <h3>📜 โครงสร้างรัฐธรรมนูญที่บังคับใช้อยู่ปัจจุบัน</h3>
+          <div class="kpi-grid" style="margin-top:8px">
+            <div class="kpi"><div class="kpi-l">สูตรเลือกตั้ง (500 ส.ส.)</div><div class="kpi-v" style="font-size:13px">${esc(formulaLabel)}</div></div>
+            <div class="kpi"><div class="kpi-l">เกณฑ์ขั้นต่ำ / E-Vote</div><div class="kpi-v" style="font-size:13px">${num(ch.partyListThresholdPct, 0)}% / ${ch.digitalVotingEnabled ? 'เปิดใช้' : 'ปกติ'}</div></div>
+            <div class="kpi"><div class="kpi-l">วุฒิสภา (${num(ch.senateSeats, 200)} คน)</div><div class="kpi-v" style="font-size:13px">${esc(senModeLabel)}</div></div>
+            <div class="kpi"><div class="kpi-l">วาระสภา / เพดานนายกฯ</div><div class="kpi-v" style="font-size:13px">${num(ch.houseTermYears, 4)} ปี / ${ch.pmTermLimitYears === 0 ? 'ไม่จำกัด' : num(ch.pmTermLimitYears, 8) + ' ปี'}</div></div>
+            <div class="kpi"><div class="kpi-l">ผู้ว่าราชการจังหวัด</div><div class="kpi-v" style="font-size:13px">${esc(govModeLabel)}</div></div>
+            <div class="kpi"><div class="kpi-l">ภาษีท้องถิ่น / เพดานหนี้</div><div class="kpi-v" style="font-size:13px">${num(ch.localFiscalSharePct, 30)}% / ${num(ch.constitutionalDebtCeilingPct, 70)}% GDP</div></div>
+            <div class="kpi"><div class="kpi-l">ม.151 / เลือกนายกฯ ตรง</div><div class="kpi-v" style="font-size:13px">${ch.constructiveM151 ? 'เชิงสร้างสรรค์' : 'ปกติ'} / ${ch.directPmElection ? 'เลือกตรง' : 'สภาเลือก'}</div></div>
+            <div class="kpi"><div class="kpi-l">ยุบพรรค / ถอดถอนองค์กรอิสระ</div><div class="kpi-v" style="font-size:13px">${ch.partyDissolutionRestricted ? 'จำกัดเฉพาะ กก.บห.' : 'ปกติ'} / ${ch.parliamentCanImpeachWatchdog ? 'ถอดถอนได้' : 'ไม่ได้'}</div></div>
+          </div>
+          ${refBox}
+          ${sandboxBox}
+        </div>
+        <div class="card">
+          <h3>ทำเนียบการแก้ไขรัฐธรรมนูญที่บังคับใช้แล้ว (${(ch.amendmentHistory || []).length})</h3>
+          <div class="table-wrap" style="max-height:190px"><table><thead><tr><th>วันที่</th><th>สาระสำคัญที่แก้ไข</th><th>สถานะ</th></tr></thead><tbody>${histRows}</tbody></table></div>
+          <h3 style="margin-top:12px">ประวัติญัตติแก้รัฐธรรมนูญทั้งหมด (3 วาระ &amp; ประชามติ)</h3>
+          <div class="table-wrap" style="max-height:210px"><table><thead><tr><th>วันที่</th><th>ร่างแก้ไข</th><th>ผู้เสนอ</th><th>ผลลัพธ์</th></tr></thead><tbody>${attRows}</tbody></table></div>
+        </div>
+      </div>`;
+      return;
+    }
+
+    const chBar = ch ? `<div class="subbox" style="margin-bottom:10px"><b>📜 ${esc(ch.charterName)}</b> • สส. ${num(ch.constituencySeats, 400)} เขต + ${num(ch.partyListSeats, 100)} บัญชีรายชื่อ (${ch.electoralFormula === 'MMP' ? 'MMP' : 'คู่ขนาน'}, วาระ ${num(ch.houseTermYears, 4)} ปี) • สว. ${num(ch.senateSeats, 200)} คน (วาระ ${num(ch.senateTermYears, 5)} ปี) • แก้ไข รธน. แล้ว <b>${(ch.amendmentHistory || []).length}</b> ครั้ง</div>` : '';
+    el.innerHTML = `${subTabBar}${chBar}${nc ? `<div class="alert-box"><b>🔥 กำลังอยู่ในศึกอภิปรายไม่ไว้วางใจ (ม.151)!</b> เป้าหมาย: <b>${nc.isPM ? 'นายกรัฐมนตรี ' : ''}${esc(nc.targetName)}</b> | น้ำหนักหลักฐาน ${pct(nc.evidenceScore)}/100 | ลงมติวันที่ ${esc(TH26.tickToDateObj(num(nc.voteTick)).th)}</div>` : ''}
     <div class="grid-2">
       <div class="card">
         <h3>คณะรัฐมนตรี 20 กระทรวง (รวมสำนักนายกฯ)</h3>
         <div class="table-wrap"><table><thead><tr><th>กระทรวง</th><th>รัฐมนตรี</th><th>โควตาพรรค</th><th>ผลงาน</th><th>แผลฉาว</th></tr></thead><tbody>${cabRows}</tbody></table></div>
       </div>
       <div class="card">
-        <h3>การพิจารณาร่างกฎหมาย &amp; งบประมาณประจำปี (สส. 500 + สว. 200)</h3>
+        <h3>การพิจารณาร่างกฎหมาย &amp; งบประมาณประจำปี (สส. 500 + สว. ${num(ch && ch.senateSeats, 200)})</h3>
         <div class="table-wrap" style="max-height:220px"><table><thead><tr><th>วันที่</th><th>ร่างกฎหมาย</th><th>สส.</th><th>สว.</th><th>ผล</th></tr></thead><tbody>${billRows}</tbody></table></div>
         <h3 style="margin-top:12px">ประวัติศึกซักฟอก (ม.151)</h3>
         <div class="table-wrap" style="max-height:170px"><table><thead><tr><th>วันที่</th><th>ประเภท</th><th>เป้าหมาย</th><th>คะแนน</th><th>ผลลัพธ์</th></tr></thead><tbody>${debateRows}</tbody></table></div>
@@ -603,10 +935,12 @@
   function renderElectionsTab(el) {
     const w = state.world;
     const elObj = w.election;
+    const watchedParties = (w.watchlist && w.watchlist.partyIds) || [];
     const partyRows = w.parties.filter((p) => p.active).sort((a, b) => b.totalSeats - a.totalSeats).map((p) => {
       const ldr = w.npcById[p.leaderId];
+      const isWp = watchedParties.includes(p.id);
       return `<tr>
-        <td><i class="dot" style="background:${sColor(p.color)}"></i><b>${esc(p.name)}</b></td>
+        <td><button class="btn-sm ${isWp ? 'active' : ''}" style="padding:1px 5px;margin-right:4px" data-watch-party="${sId(p.id)}" title="ติดตามพรรค">${isWp ? '★' : '☆'}</button><i class="dot" style="background:${sColor(p.color)}"></i><b>${esc(p.name)}</b></td>
         <td>${ldr ? `<a href="#" data-npc="${sId(ldr.id)}">${esc(ldr.name)}</a>` : '-'}</td>
         <td><span class="badge ${p.inGovernment ? 'b-gov' : 'b-opp'}">${p.inGovernment ? 'รัฐบาล' : 'ฝ่ายค้าน'}</span></td>
         <td><b>${num(p.totalSeats)}</b> (${num(p.constituencySeats)}+${num(p.partyListSeats)})</td>
@@ -626,7 +960,71 @@
       <td>ครั้งที่ ${num(h.electionNo)}</td><td>${esc(h.dateTh)}</td><td><b>${esc(h.winnerName)}</b> (${num(h.winnerSeats)})</td><td>${esc(h.coalitionStr)}</td>
     </tr>`).join('') || '<tr><td colspan="4" class="muted">ยังไม่มีการเลือกตั้งใหม่ตั้งแต่ ม.ค. 2569</td></tr>';
 
-    el.innerHTML = `${elObj.active ? `<div class="alert-box"><b>🗳️ อยู่ระหว่างหาเสียงเลือกตั้ง 45 วัน!</b> เหตุผล: ${esc(elObj.reasonTh)} | เหลืออีก <b>${num(elObj.daysLeft)} วัน</b> (เข้าคูหา ${esc(TH26.tickToDateObj(num(elObj.voteTick)).th)})</div>` : ''}
+    const elecSubBar = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn-sm ${state.elecSubTab === 'overview' ? 'active' : ''}" data-elec-sub="overview">🗳️ พรรคการเมือง &amp; ตลาดดูด</button>
+      <button class="btn-sm ${state.elecSubTab === 'factions' ? 'active' : ''}" data-elec-sub="factions">🧩 มุ้งในพรรค &amp; สัญญา</button>
+    </div>`;
+
+    if (state.elecSubTab === 'factions') {
+      const mou = w.parliament && w.parliament.coalitionMou;
+      const pork = w.parliament && w.parliament.lastPorkSummary;
+      const mouBox = mou
+        ? `<div class="${mou.crossIdeology ? 'alert-box' : 'subbox'}" style="margin-bottom:10px">
+            <b>🤝 สัตยาบัน MOU รัฐบาล (${esc(mou.dateTh)}):</b> พรรคร่วม ${esc((mou.partnerNames || []).join(' + '))} • ระยะห่างอุดมการณ์ <b>${num(mou.ideologyGap)}</b> จุด
+            ${mou.crossIdeology ? ` • <span class="neg"><b>จับมือข้ามขั้ว!</b> (แรงต้านฐานเสียงเหลือ ${num(mou.backlashMonthsLeft)} เดือน)</span>` : ' • <span class="pos">อุดมการณ์ไปในทิศทางเดียวกัน</span>'}
+            ${pork ? ` • <b>งบลงพื้นที่ล่าสุด (${esc(pork.dateTh)}):</b> จัดสรร ${num(pork.totalPorkB)} พันล้าน ให้ ${num(pork.boostedProvs)} จังหวัดฐานเสียง` : ''}
+          </div>`
+        : '';
+
+      const facRows = [];
+      w.parties.filter((p) => p.active && Array.isArray(p.factions) && p.factions.length).sort((a, b) => b.totalSeats - a.totalSeats).forEach((p) => {
+        p.factions.forEach((fc) => {
+          const satCls = num(fc.satisfaction) < 42 ? 'neg' : num(fc.satisfaction) >= 65 ? 'pos' : '';
+          facRows.push(`<tr>
+            <td><i class="dot" style="background:${sColor(p.color)}"></i><b>${esc(p.name)}</b></td>
+            <td>${esc(fc.name)}${fc.cobraReady ? ' <span class="badge b-head">งูเห่าพร้อม!</span>' : ''}</td>
+            <td><a href="#" data-npc="${sId(fc.leaderId)}">${esc(fc.leaderName)}</a></td>
+            <td><b>${num(fc.seatCount)}</b></td>
+            <td>${p.inGovernment ? `${num(fc.actualMinisters)}/${num(fc.quotaMinisters)}` : '<span class="muted">ฝ่ายค้าน</span>'}</td>
+            <td class="${satCls}">${pct(fc.satisfaction)}% / ${pct(fc.loyalty)}%</td>
+            <td><button class="btn-sm" data-fac-revolt="${sId(p.id)}|${sId(fc.id)}" ${elObj.active ? 'disabled' : ''}>⚡ ทดสอบ</button></td>
+          </tr>`);
+        });
+      });
+
+      const statusLabel = (st) => st === 'KEPT' ? '<span class="pos">ทำสำเร็จ!</span>'
+        : st === 'BROKEN' ? '<span class="neg">ผิดสัญญา (1.6x)</span>'
+        : st === 'BLOCKED_EXTERNALLY' ? '<span class="muted">ถูกสกัดนอกสภา (30%)</span>'
+        : 'กำลังติดตาม';
+
+      const pledgeRows = ((w.parliament && w.parliament.activePledges) || []).map((pl) => `<tr>
+        <td><b>${esc(pl.partyName)}</b></td>
+        <td>${esc(pl.title)}</td>
+        <td>${esc(TH26.tickToDateObj(num(pl.deadlineTick)).th)}</td>
+        <td>${statusLabel(pl.status)}</td>
+      </tr>`).join('') || '<tr><td colspan="4" class="muted">ยังไม่มีคำสัญญาหาเสียงที่กำลังติดตาม</td></tr>';
+
+      const plHistRows = ((w.parliament && w.parliament.pledgeHistory) || []).slice(0, 12).map((h) => `<tr>
+        <td>${esc(h.dateTh)}</td><td>${esc(h.partyName)}</td><td>${esc(h.title)}</td><td>${statusLabel(h.status)}</td>
+      </tr>`).join('') || '<tr><td colspan="4" class="muted">ยังไม่มีประวัติประเมินคำสัญญา</td></tr>';
+
+      el.innerHTML = `${elecSubBar}${mouBox}
+      <div class="grid-2">
+        <div class="card">
+          <h3>🧩 มุ้งการเมืองในพรรค (พรรคตั้งแต่ 35 ส.ส. ขึ้นไป)</h3>
+          <div class="table-wrap"><table><thead><tr><th>พรรค</th><th>ชื่อมุ้ง</th><th>แกนนำมุ้ง</th><th>เสียง</th><th>โควตา ครม.</th><th>พอใจ/ภักดี</th><th>ทดลอง</th></tr></thead><tbody>${facRows.join('') || '<tr><td colspan="7" class="muted">ไม่มีพรรคขนาดใหญ่ที่มีมุ้งการเมือง</td></tr>'}</tbody></table></div>
+        </div>
+        <div class="card">
+          <h3>📋 สมุดพกคำสัญญาหาเสียง (โทษผิดสัญญา 1.6x | ถูกสกัดนอกสภา 30%)</h3>
+          <div class="table-wrap" style="max-height:200px"><table><thead><tr><th>พรรค</th><th>นโยบายที่หาเสียงไว้</th><th>เส้นตาย 2 ปี</th><th>สถานะ</th></tr></thead><tbody>${pledgeRows}</tbody></table></div>
+          <h3 style="margin-top:12px">ประวัติการทวงสัญญา &amp; ผลลัพธ์</h3>
+          <div class="table-wrap" style="max-height:180px"><table><thead><tr><th>วันที่</th><th>พรรค</th><th>นโยบาย</th><th>ผล</th></tr></thead><tbody>${plHistRows}</tbody></table></div>
+        </div>
+      </div>`;
+      return;
+    }
+
+    el.innerHTML = `${elecSubBar}${elObj.active ? `<div class="alert-box"><b>🗳️ อยู่ระหว่างหาเสียงเลือกตั้ง 45 วัน!</b> เหตุผล: ${esc(elObj.reasonTh)} | เหลืออีก <b>${num(elObj.daysLeft)} วัน</b> (เข้าคูหา ${esc(TH26.tickToDateObj(num(elObj.voteTick)).th)})</div>` : ''}
     <div class="grid-2">
       <div class="card">
         <h3>พรรคการเมืองไทยทั้งหมด (${w.parties.filter((p) => p.active).length} พรรค)</h3>
@@ -648,15 +1046,28 @@
     const w = state.world;
     const eco = w.economy;
     const dev = eco.development;
+    const sv = w.sovereign || { bondYield10YPct: 2.55, creditRating: 'BBB+', outlook: 'STABLE', bidToCover: 2.15, foreignHoldingPct: 16.5, history: [] };
+    const econSubBar = `<div class="toolbar" style="margin-bottom:10px;gap:6px;flex-wrap:wrap">
+      <button class="btn-sm ${state.econSubTab === 'overview' ? 'active' : ''}" data-econ-sub="overview">📈 ภาพรวมเศรษฐกิจ &amp; หุ้น SET</button>
+      <button class="btn-sm ${state.econSubTab === 'sovereign' ? 'active' : ''}" data-econ-sub="sovereign">📊 พันธบัตร &amp; นโยบายโครงสร้าง (เรตติ้ง ${esc(sv.creditRating)})</button>
+    </div>`;
+    if (state.econSubTab === 'sovereign') {
+      renderSovereignRegimesSubTab(el, econSubBar);
+      return;
+    }
 
-    const corpRows = eco.corporations.slice().sort((a, b) => b.marketCapB - a.marketCapB).map((c) => `<tr>
-      <td><b>${esc(c.ticker)}</b></td>
+    const watchedCorps = (w.watchlist && w.watchlist.corpIds) || [];
+    const corpRows = eco.corporations.slice().sort((a, b) => b.marketCapB - a.marketCapB).map((c) => {
+      const isWc = watchedCorps.includes(c.id);
+      return `<tr>
+      <td><button class="btn-sm ${isWc ? 'active' : ''}" style="padding:1px 5px;margin-right:4px" data-watch-corp="${sId(c.id)}" title="ติดตามหุ้น">${isWc ? '★' : '☆'}</button><b>${esc(c.ticker)}</b></td>
       <td>${esc(c.name)}<div class="muted" style="font-size:11px">${esc(c.sectorName)}</div></td>
       <td><a href="#" data-npc="${sId(c.ceoId)}">${esc(c.ceoName)}</a></td>
       <td>${fmtFix(c.price, 2)}</td>
       <td class="${num(c.changePct) >= 0 ? 'pos' : 'neg'}">${num(c.changePct) >= 0 ? '+' : ''}${num(c.changePct)}%</td>
       <td>${fmtInt(c.marketCapB)} พันล.</td>
-    </tr>`).join('');
+    </tr>`;
+    }).join('');
 
     const devBars = [
       ['โครงสร้างพื้นฐาน', dev.infra], ['อุตสาหกรรม S-Curve', dev.industry],
@@ -692,6 +1103,64 @@
     </div>`;
   }
 
+  function renderSovereignRegimesSubTab(el, econSubBar) {
+    const w = state.world;
+    const eco = w.economy;
+    const sv = w.sovereign || { bondYield10YPct: 2.55, creditRating: 'BBB+', outlook: 'STABLE', bidToCover: 2.15, foreignHoldingPct: 16.5, history: [] };
+    const pr = w.policyRegimes || {};
+    const specs = (TH26.Sovereign && TH26.Sovereign.POLICY_SPECS) || {};
+    const eff = (TH26.Sovereign && TH26.Sovereign.getEffects) ? TH26.Sovereign.getEffects(w) : { taxReliefMonthly: 0, growthOffset: 0, fdiOffset: 0, exportOffset: 0, ftOffset: 0 };
+
+    const outlookTh = sv.outlook === 'POSITIVE' ? 'เชิงบวก (Positive)' : sv.outlook === 'NEGATIVE' ? 'เชิงลบ (Negative)' : 'มีเสถียรภาพ (Stable)';
+    const ratingCls = ['AAA', 'AA+', 'AA', 'AA-', 'A+', 'A', 'A-'].includes(sv.creditRating) ? 'pos' : ['BBB-', 'BB+'].includes(sv.creditRating) ? 'neg' : '';
+
+    const regimeRows = Object.keys(specs).map((k) => {
+      const sp = specs[k];
+      const cur = pr[k];
+      const lbl = (sp.labels && sp.labels[cur]) ? sp.labels[cur] : String(cur);
+      return `<tr>
+        <td><b>${esc(sp.labelTh)}</b></td>
+        <td><span class="badge">${esc(lbl)}</span></td>
+        <td><button class="btn-sm" data-cycle-regime="${sId(k)}">🔄 สลับนโยบาย (God-Sandbox)</button></td>
+      </tr>`;
+    }).join('');
+
+    const histRows = (sv.history || []).slice(0, 12).map((h) => `<tr>
+      <td>${esc(h.dateTh)}</td>
+      <td><b class="${h.change === 'UPGRADE' ? 'pos' : 'neg'}">${esc(h.rating)}</b></td>
+      <td>${h.change === 'UPGRADE' ? '<span class="pos">ปรับเพิ่มอันดับ</span>' : '<span class="neg">หั่นอันดับ</span>'}</td>
+      <td>${fmtFix(h.yieldPct, 2)}%</td>
+      <td>${num(h.debtPct)}%</td>
+    </tr>`).join('') || '<tr><td colspan="5" class="muted">ยังไม่มีการปรับเปลี่ยนอันดับความน่าเชื่อถือจากระดับเริ่มต้น</td></tr>';
+
+    el.innerHTML = econSubBar + `
+      <div class="kpi-row">
+        <div class="kpi"><div class="kpi-l">เครดิตเรตติ้งประเทศไทย</div><div class="kpi-v ${ratingCls}">${esc(sv.creditRating)}</div><div class="muted" style="font-size:10px">${esc(outlookTh)}</div></div>
+        <div class="kpi"><div class="kpi-l">บอนด์ยีลด์รัฐบาล 10 ปี</div><div class="kpi-v">${fmtFix(sv.bondYield10YPct, 2)}%</div></div>
+        <div class="kpi"><div class="kpi-l">ดอกเบี้ยเฉลี่ยหนี้สาธารณะ</div><div class="kpi-v">${fmtFix(eco.avgDebtCouponPct || 2.65, 2)}%</div></div>
+        <div class="kpi"><div class="kpi-l">Bid-to-Cover ประมูลพันธบัตร</div><div class="kpi-v ${num(sv.bidToCover) < 1.55 ? 'neg' : 'pos'}">${fmtFix(sv.bidToCover, 2)}x</div></div>
+        <div class="kpi"><div class="kpi-l">สัดส่วนต่างชาติถือบอนด์</div><div class="kpi-v">${fmtFix(sv.foreignHoldingPct, 1)}%</div></div>
+      </div>
+      <div class="subbox" style="margin-bottom:10px">
+        <b>ผลรวมเชิงโครงสร้างของ 8 คันโยก + เรตติ้งปัจจุบัน:</b>
+        ดุลการคลังรายเดือน ${eff.taxReliefMonthly <= 0 ? '<span class="pos">' + fmtFix(-eff.taxReliefMonthly, 3) + '% ช่วยลดหนี้</span>' : 'ปกติ'} |
+        GDP ${eff.growthOffset >= 0 ? '+' : ''}${fmtFix(eff.growthOffset, 2)}% |
+        FDI ${eff.fdiOffset >= 0 ? '+' : ''}${fmtFix(eff.fdiOffset, 1)} |
+        ส่งออก ${eff.exportOffset >= 0 ? '+' : ''}${fmtFix(eff.exportOffset, 1)} |
+        ค่าไฟ Ft ${eff.ftOffset >= 0 ? '+' : ''}${fmtFix(eff.ftOffset, 2)} บ.
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>🎛️ 8 คันโยกนโยบายโครงสร้างประเทศ (Human Core &amp; God-Sandbox)</h3>
+          <div class="table-wrap"><table><thead><tr><th>คันโยกนโยบาย</th><th>สถานะปัจจุบัน</th><th>ทดลองปรับ</th></tr></thead><tbody>${regimeRows}</tbody></table></div>
+        </div>
+        <div class="card">
+          <h3>📜 ประวัติการจัดอันดับความน่าเชื่อถือไทย (Credit Rating History)</h3>
+          <div class="table-wrap"><table><thead><tr><th>วันที่</th><th>อันดับ</th><th>ทิศทาง</th><th>ยีลด์ 10 ปี</th><th>หนี้/GDP</th></tr></thead><tbody>${histRows}</tbody></table></div>
+        </div>
+      </div>`;
+  }
+
 
   // ============================================================================
   // TAB 4B: LIVING ECONOMIC CLUSTERS, SOEs, FT ELECTRICITY & SOFT POWER (v0.3.0)
@@ -700,11 +1169,20 @@
     const w = state.world;
     const cl = w.clusters;
     if (!cl) { el.innerHTML = '<div class="card">ไม่พบข้อมูลคลัสเตอร์เศรษฐกิจ</div>'; return; }
+    const mp = w.megaprojects || { active: [], completed: [], structuralGdpBoost: 0, floodMitigationPct: 0, droughtMitigationPct: 0 };
+    const subBar = `<div class="toolbar" style="margin-bottom:10px;gap:6px;flex-wrap:wrap">
+      <button class="btn-sm ${state.clusterSubTab === 'overview' ? 'active' : ''}" data-cluster-sub="overview">🏭 คลัสเตอร์ &amp; รัฐวิสาหกิจ</button>
+      <button class="btn-sm ${state.clusterSubTab === 'megaprojects' ? 'active' : ''}" data-cluster-sub="megaprojects">🏗️ เมกะโปรเจกต์ชาติ (${(mp.active || []).length} สร้าง / ${(mp.completed || []).length} เสร็จ)</button>
+    </div>`;
+    if (state.clusterSubTab === 'megaprojects') {
+      renderMegaprojectsSubTab(el, subBar);
+      return;
+    }
 
     const cropList = Object.values(cl.crops || {}).map((c) => `<div class="bar-row">
       <span>${esc(c.name)}</span>
       <div class="bar-bg"><div class="bar-fg" style="width:${pct(c.health)}%"></div></div>
-      <b>${pct(c.health)}%</b>
+      <b>${pct(c.health)}% • ราคา ${num(c.priceIdx, 100)}</b>
     </div>`).join('');
 
     const hubList = Object.values(cl.tourismHubs || {}).map((h) => `<div class="bar-row">
@@ -721,7 +1199,7 @@
       <td>${pct(s.efficiency)}%</td>
     </tr>`).join('');
 
-    el.innerHTML = `
+    el.innerHTML = subBar + `
       <div class="kpi-row">
         <div class="kpi"><div class="kpi-l">ดัชนี EEC (ชลบุรี-ระยอง-ฉะเชิงเทรา)</div><div class="kpi-v">${pct(cl.eecIndex)}/100</div></div>
         <div class="kpi"><div class="kpi-l">ค่าไฟฟ้า Ft ปัจจุบัน</div><div class="kpi-v">${fmtFix(cl.ftRateBaht, 2)} บ./หน่วย</div></div>
@@ -747,6 +1225,58 @@
       </div>`;
   }
 
+  function renderMegaprojectsSubTab(el, subBar) {
+    const w = state.world;
+    const mp = w.megaprojects || { active: [], completed: [], structuralGdpBoost: 0, floodMitigationPct: 0, droughtMitigationPct: 0 };
+    const ext = w.external || {};
+    const cl = w.clusters || {};
+    const catalog = (TH26.Megaprojects && TH26.Megaprojects.CATALOG) ? TH26.Megaprojects.CATALOG : [];
+    const usedIds = new Set([...(mp.active || []).map((p) => p.templateId), ...(mp.completed || []).map((p) => p.templateId)]);
+    const availTpls = catalog.filter((t) => !usedIds.has(t.id));
+
+    const activeRows = (mp.active || []).map((p) => `<tr>
+      <td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${sColor(p.color || '#f59e0b')};margin-right:5px"></span><b>${esc(p.shortName || p.name)}</b><div class="muted" style="font-size:11px">${esc((p.routeProvs || []).join(' → '))}</div></td>
+      <td><span class="badge">${esc(p.phaseLabelTh || p.phase)}</span>${num(p.delayMonths) > 0 ? ` <span class="neg" style="font-size:11px">(ล่าช้า ${num(p.delayMonths)} ด.)</span>` : ''}</td>
+      <td><div class="bar-bg"><div class="bar-fg" style="width:${pct(p.progressPct)}%"></div></div><div class="muted" style="font-size:11px">${fmtFix(p.progressPct, 1)}% (${num(p.monthsElapsed)}/${num(p.durationMonths)} ด.)</div></td>
+      <td><b>${esc(p.contractorTicker || '-')}</b><div class="muted" style="font-size:11px">${esc(p.contractorName || '-')}</div></td>
+      <td>${fmtFix(p.spentB, 1)} / ${fmtFix(p.budgetB, 1)} พันล.${num(p.overrunPct) > 0 ? ` <span class="neg">(+${num(p.overrunPct)}%)</span>` : ''}</td>
+    </tr>`).join('') || '<tr><td colspan="5" class="muted">ยังไม่มีเมกะโปรเจกต์ที่กำลังก่อสร้างในขณะนี้ (รัฐบาลจะพิจารณาอนุมัติอัตโนมัติตามสมอง NPC และวินัยการคลัง)</td></tr>';
+
+    const doneRows = (mp.completed || []).map((p) => `<div class="subbox">
+      <div class="toolbar"><span><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${sColor(p.color || '#10b981')};margin-right:5px"></span><b>${esc(p.name)}</b></span><span class="badge b-gov">เปิดใช้งานแล้ว</span></div>
+      <div class="muted" style="font-size:11px">เส้นทาง: ${esc((p.routeProvs || []).join(' → '))} | ผู้รับเหมาหลัก: <b>${esc(p.contractorTicker || '-')}</b> | ใช้งบจริง ${fmtFix(p.spentB, 1)} พันล. (เสร็จ ${esc(p.completedDateTh || '-')})</div>
+    </div>`).join('') || '<div class="muted">ยังไม่มีเมกะโปรเจกต์ที่ก่อสร้างแล้วเสร็จ</div>';
+
+    const launchBtns = availTpls.map((t) => `<div class="subbox" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div><b>${esc(t.shortName)}</b> <span class="muted">(${num(t.costB)} พันล. • ${Math.round(num(t.durationMonths) / 12)} ปี • ${esc(t.routeProvs.join('–'))})</span></div>
+      <button class="btn-sm" data-launch-mega="${sId(t.id)}">🏗️ อนุมัติเริ่มโครงการ</button>
+    </div>`).join('') || '<div class="muted">เมกะโปรเจกต์แห่งชาติครบทั้ง 12 โครงการแล้ว!</div>';
+
+    el.innerHTML = subBar + `
+      <div class="kpi-row">
+        <div class="kpi"><div class="kpi-l">โบนัสศักยภาพ GDP ถาวร</div><div class="kpi-v pos">+${fmtFix(mp.structuralGdpBoost, 2)}%</div></div>
+        <div class="kpi"><div class="kpi-l">โบนัส FDI เชิงโครงสร้าง</div><div class="kpi-v pos">+${fmtFix(ext.structuralFdiOffset, 1)}</div></div>
+        <div class="kpi"><div class="kpi-l">โบนัสส่งออกเชิงโครงสร้าง</div><div class="kpi-v pos">+${fmtFix(ext.structuralExportOffset, 1)}</div></div>
+        <div class="kpi"><div class="kpi-l">ลดต้นทุนค่าไฟ Ft ถาวร</div><div class="kpi-v pos">${fmtFix(cl.structuralFtOffset, 2)} บ.</div></div>
+        <div class="kpi"><div class="kpi-l">ลดความรุนแรงน้ำท่วม/แล้ง</div><div class="kpi-v">-${num(mp.floodMitigationPct)}% / -${num(mp.droughtMitigationPct)}%</div></div>
+      </div>
+      <div class="card" style="margin-bottom:10px">
+        <h3>🚧 เมกะโปรเจกต์ที่กำลังประมูล / เวนคืน EIA / ก่อสร้าง (${(mp.active || []).length} โครงการ)</h3>
+        <div class="table-wrap"><table><thead><tr><th>โครงการ &amp; แนวเส้นทาง</th><th>สถานะ/เฟส</th><th>ความคืบหน้า</th><th>ผู้รับเหมา SET</th><th>งบที่ใช้ / วงเงิน</th></tr></thead><tbody>${activeRows}</tbody></table></div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>🏛️ ทำเนียบเมกะโปรเจกต์ที่เปิดใช้งานจริงแล้ว (${(mp.completed || []).length}/12)</h3>
+          ${doneRows}
+        </div>
+        <div class="card">
+          <h3>⚡ อนุมัติเมกะโปรเจกต์ทันที (God-Sandbox / เลือกโครงการ)</h3>
+          <div class="muted" style="font-size:11px;margin-bottom:8px">เส้นทางเมกะโปรเจกต์ที่กำลังสร้าง (เส้นประ) และเปิดใช้งานแล้ว (เส้นทึบ) จะแสดงบนแผนที่ 77 จังหวัดโดยอัตโนมัติ</div>
+          ${launchBtns}
+        </div>
+      </div>`;
+  }
+
   // ============================================================================
   // TAB 5B: DEEP SECURITY INSTITUTIONS, 4 ARMY AREAS & GREY CAPITAL (v0.3.0)
   // ============================================================================
@@ -754,6 +1284,15 @@
     const w = state.world;
     const sec = w.security;
     if (!sec) { el.innerHTML = '<div class="card">ไม่พบข้อมูลความมั่นคง</div>'; return; }
+    const df = w.defense || { readiness: 62, arsenal: [], frontiers: [], emergencyDecreeDaysLeft: 0, nonAlignedVendors: { RUS: 62 }, procurementLog: [] };
+    const sc = w.spaceCyber || { satellitesActive: 1, reconSatelliteLaunched: false, spaceportStatus: 'NOT_STARTED', spaceportProgressPct: 0, spaceRevenueB: 0, cyberShield: 58, infoWarfareMult: 1.04, cyberLog: [] };
+    const secSubBar = `<div class="toolbar" style="margin-bottom:10px;gap:6px;flex-wrap:wrap">
+      <button class="btn-sm ${state.secSubTab === 'overview' ? 'active' : ''}" data-sec-sub="overview">🛡️ ความมั่นคง &amp; 4 ภาค</button>
+      <button class="btn-sm ${state.secSubTab === 'defense' ? 'active' : ''}" data-sec-sub="defense">⚔️ จัดซื้ออาวุธ &amp; ชายแดน (พร้อมรบ ${pct(df.readiness)}%)</button>
+      <button class="btn-sm ${state.secSubTab === 'space' ? 'active' : ''}" data-sec-sub="space">🛰️ อวกาศ &amp; ไซเบอร์ (เกราะ ${pct(sc.cyberShield)}%)</button>
+    </div>`;
+    if (state.secSubTab === 'defense') { renderDefenseSubTab(el, secSubBar); return; }
+    if (state.secSubTab === 'space') { renderSpaceCyberSubTab(el, secSubBar); return; }
 
     const areaRows = (sec.armyAreas || []).map((a) => `<tr>
       <td><b>${esc(a.name)}</b></td>
@@ -768,7 +1307,7 @@
       <div>${esc(o.summary)}</div>
     </div>`).join('') || '<div class="muted">ยังไม่มีบันทึกปฏิบัติการชายแดน/ทุนเทาล่าสุด</div>';
 
-    el.innerHTML = `
+    el.innerHTML = secSubBar + `
       <div class="kpi-row">
         <div class="kpi"><div class="kpi-l">ความเชื่อใจพลเรือน-กองทัพ</div><div class="kpi-v">${pct(sec.civilMilitaryTrust)}/100</div></div>
         <div class="kpi"><div class="kpi-l">ความเชื่อมั่นตำรวจ (ตร.)</div><div class="kpi-v">${pct(sec.policeTrust)}/100</div></div>
@@ -787,7 +1326,74 @@
         </div>
         <div class="card">
           <h3>🕵️ ปฏิบัติการชายแดน &amp; กวาดล้างทุนเทา</h3>
-          <div style="max-height:420px;overflow-y:auto">${opRows}</div>
+          <div data-scroll-box style="max-height:420px;overflow-y:auto">${opRows}</div>
+        </div>
+      </div>`;
+  }
+
+  function renderDefenseSubTab(el, secSubBar) {
+    const w = state.world;
+    const df = w.defense || { readiness: 62, arsenal: [], frontiers: [], emergencyDecreeDaysLeft: 0, nonAlignedVendors: { RUS: 62 }, procurementLog: [] };
+    const catalog = (TH26.Defense && TH26.Defense.ARMS_CATALOG) || [];
+    const frontierRows = (df.frontiers || []).map((f) => `<tr>
+      <td><b>${esc(f.name)}</b><div class="muted" style="font-size:11px">${esc((f.provIds || []).join(', '))}</div></td>
+      <td><div class="bar-bg"><div class="bar-fg" style="width:${pct(f.tension)}%"></div></div><b>${pct(f.tension)}%</b></td>
+    </tr>`).join('');
+    const logRows = (df.procurementLog || []).slice(0, 10).map((l) => `<tr>
+      <td>${esc(l.dateTh)}</td><td><b>${esc(l.name)}</b></td><td>${esc(l.vendorBloc)}</td><td>${num(l.costB)} พันล.</td><td>${esc(l.buyerName)}${l.flagged ? ' <span class="neg">(จับตา)</span>' : ''}</td>
+    </tr>`).join('') || '<tr><td colspan="5" class="muted">ยังไม่มีการจัดซื้ออาวุธใหม่</td></tr>';
+    const buyBtns = catalog.slice(0, 8).map((a) => `<div class="subbox" style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+      <span><b>${esc(a.name)}</b> <span class="muted">(${esc(a.vendorBloc)} • ${num(a.costB)} พันล.)</span></span>
+      <button class="btn-sm" data-procure-arm="${sId(a.id)}">ซื้อ</button>
+    </div>`).join('');
+
+    el.innerHTML = secSubBar + `
+      <div class="kpi-row">
+        <div class="kpi"><div class="kpi-l">ความพร้อมรบกองทัพไทย</div><div class="kpi-v pos">${pct(df.readiness)}/100</div></div>
+        <div class="kpi"><div class="kpi-l">ยุทโธปกรณ์ในคลัง</div><div class="kpi-v">${(df.arsenal || []).length} แบบ</div></div>
+        <div class="kpi"><div class="kpi-l">ความสัมพันธ์สายนอกขั้ว (RUS)</div><div class="kpi-v">${pct(df.nonAlignedVendors && df.nonAlignedVendors.RUS)}/100</div></div>
+        <div class="kpi"><div class="kpi-l">พ.ร.ก. ฉุกเฉิน 14 วัน</div><div class="kpi-v ${num(df.emergencyDecreeDaysLeft) > 0 ? 'neg' : ''}">${num(df.emergencyDecreeDaysLeft) > 0 ? 'เหลือ ' + num(df.emergencyDecreeDaysLeft) + ' วัน' : 'ปกติ'}</div></div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="toolbar"><h3>🚧 แนวชายแดน &amp; พ.ร.ก. ฉุกเฉิน</h3><button class="btn-sm" data-proclaim-emergency="1" ${num(df.emergencyDecreeDaysLeft) > 0 ? 'disabled' : ''}>🚨 ประกาศ พ.ร.ก. ฉุกเฉิน 14 วัน</button></div>
+          <div class="table-wrap"><table><thead><tr><th>แนวชายแดน</th><th>ความตึงเครียด</th></tr></thead><tbody>${frontierRows}</tbody></table></div>
+          <h4 style="margin-top:10px">ประวัติจัดหาอาวุธยุทโธปกรณ์</h4>
+          <div class="table-wrap" style="max-height:200px"><table><thead><tr><th>วันที่</th><th>ระบบอาวุธ</th><th>ขั้ว</th><th>งบ</th><th>ผู้อนุมัติ</th></tr></thead><tbody>${logRows}</tbody></table></div>
+        </div>
+        <div class="card">
+          <h3>⚔️ แค็ตตาล็อกจัดซื้อยุทโธปกรณ์ (God-Sandbox)</h3>
+          ${buyBtns}
+        </div>
+      </div>`;
+  }
+
+  function renderSpaceCyberSubTab(el, secSubBar) {
+    const w = state.world;
+    const sc = w.spaceCyber || { satellitesActive: 1, reconSatelliteLaunched: false, spaceportStatus: 'NOT_STARTED', spaceportProgressPct: 0, spaceRevenueB: 0, cyberShield: 58, infoWarfareMult: 1.04, cyberLog: [] };
+    const statusTh = sc.spaceportStatus === 'OPERATIONAL' ? 'เปิดใช้งานเชิงพาณิชย์แล้ว!' : sc.spaceportStatus === 'CONSTRUCTION' ? 'กำลังก่อสร้าง' : sc.spaceportStatus === 'PLANNING' ? 'กำลังศึกษาความเหมาะสม' : 'ยังไม่เริ่มโครงการ';
+    const cLogs = (sc.cyberLog || []).map((c) => `<div class="subbox"><b>${esc(c.dateTh)}</b> — ${esc(c.title)} <span class="badge">${esc(c.outcome)}</span></div>`).join('') || '<div class="muted">ยังไม่มีเหตุการณ์โจมตีไซเบอร์ล่าสุด</div>';
+
+    el.innerHTML = secSubBar + `
+      <div class="kpi-row">
+        <div class="kpi"><div class="kpi-l">ตัวคูณข่าวกรอง/ดาวเทียม</div><div class="kpi-v pos">${fmtFix(sc.infoWarfareMult, 2)}x</div></div>
+        <div class="kpi"><div class="kpi-l">เกราะป้องกันไซเบอร์ชาติ</div><div class="kpi-v">${pct(sc.cyberShield)}/100</div></div>
+        <div class="kpi"><div class="kpi-l">ดาวเทียมประจำการ</div><div class="kpi-v">${num(sc.satellitesActive)} ดวง</div></div>
+        <div class="kpi"><div class="kpi-l">ท่าอวกาศยานภาคใต้</div><div class="kpi-v">${esc(statusTh)}</div></div>
+        <div class="kpi"><div class="kpi-l">รายได้อุตสาหกรรมอวกาศ</div><div class="kpi-v pos">${fmtFix(sc.spaceRevenueB, 1)} พันล./ปี</div></div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>🚀 ยุทธศาสตร์อวกาศไทย (TH_SPACEPORT_SOUTH &amp; ดาวเทียมสอดแนม)</h3>
+          <div class="subbox">ความคืบหน้าท่าอวกาศยาน (${esc(sc.spaceportProvId || 'CPN')}): <div class="bar-bg"><div class="bar-fg" style="width:${pct(sc.spaceportProgressPct)}%"></div></div> <b>${fmtFix(sc.spaceportProgressPct, 1)}%</b></div>
+          <div class="toolbar" style="margin-top:8px;gap:6px">
+            <button class="btn-sm" data-launch-sat="1" ${sc.reconSatelliteLaunched ? 'disabled' : ''}>🛰️ ปล่อยดาวเทียมสอดแนม</button>
+            <button class="btn-sm" data-start-spaceport="1" ${sc.spaceportStatus !== 'NOT_STARTED' ? 'disabled' : ''}>🚀 เริ่มโครงการท่าอวกาศยานใต้</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>🛡️ บันทึกเหตุการณ์สงครามไซเบอร์ (MDES &amp; สมช.)</h3>
+          ${cLogs}
         </div>
       </div>`;
   }
@@ -847,7 +1453,7 @@
           <h3>⚖️ ธปท. &amp; เสาหลักตุลาการ/อัยการ (พร้อมที่มาผู้แต่งตั้ง)</h3>
           <div class="table-wrap"><table><thead><tr><th>ตำแหน่ง</th><th>ผู้ดำรงตำแหน่ง</th><th>ที่มา / ผู้แต่งตั้ง</th></tr></thead><tbody>${judBotRows}</tbody></table></div>
           <h4 style="margin-top:12px">คำพิพากษาศาลปกครอง &amp; คดีพิเศษ DSI/อสส.</h4>
-          <div style="max-height:200px;overflow-y:auto">${rulingRows}</div>
+          <div data-scroll-box style="max-height:200px;overflow-y:auto">${rulingRows}</div>
         </div>
         <div class="card">
           <h3>🏛️ ประมุขรัฐสภา, 4 เหล่าทัพ &amp; ปลัดกระทรวง/เทคโนแครต</h3>
@@ -878,7 +1484,7 @@
     </tr>`).join('');
 
     const mergerRows = (rw.recentMergerRulings || []).slice(0, 8).map((m) => `<div class="subbox">
-      <div class="muted" style="font-size:11px">${esc(m.dateTh)} • <span class="badge">${esc(m.agency)}</span></div>
+      <div class="muted" style="font-size:11px">${esc(m.dateTh)} • <span class="badge">${esc(REG_SHORT_TH[m.agency] || m.agency)}</span></div>
       <div>${esc(m.summary)}</div>
     </div>`).join('') || '<div class="muted">ยังไม่มีคำชี้ขาดดีลควบรวมทุนใหญ่ล่าสุด</div>';
 
@@ -897,7 +1503,7 @@
           <h3>📡 องค์กรกำกับดูแลเศรษฐกิจ &amp; กสม. (พร้อมผู้แต่งตั้ง)</h3>
           <div class="table-wrap"><table><thead><tr><th>องค์กร</th><th>ประธาน</th><th>ที่มา / ผู้แต่งตั้ง</th><th>เชื่อมั่น</th></tr></thead><tbody>${regRows}</tbody></table></div>
           <h4 style="margin-top:12px">คำชี้ขาดดีลควบรวม &amp; ผูกขาด (กขค. / กสทช.)</h4>
-          <div style="max-height:200px;overflow-y:auto">${mergerRows}</div>
+          <div data-scroll-box style="max-height:200px;overflow-y:auto">${mergerRows}</div>
         </div>
         <div class="card">
           <h3>🤝 กกร. (3 สถาบันเอกชน) &amp; สภาองค์กรของผู้บริโภค</h3>
@@ -1000,7 +1606,7 @@
     </tr>`).join('');
 
     const evRows = ext.recentEvents.map((ev) => `<div class="subbox">
-      <div class="muted" style="font-size:11px">${esc(ev.dateTh)} • ${esc(ev.bloc)}</div>
+      <div class="muted" style="font-size:11px">${esc(ev.dateTh)} • ${esc((TH26.BLOC_LABELS_TH && TH26.BLOC_LABELS_TH[ev.bloc]) || ev.bloc)}</div>
       <b>${esc(ev.title)}</b>
       <div style="font-size:12px">${esc(ev.detail)}</div>
     </div>`).join('') || '<div class="muted">ยังไม่มีเหตุการณ์ช็อกใหญ่จากต่างประเทศ</div>';
@@ -1014,7 +1620,7 @@
     </div>
     <div class="grid-2">
       <div class="card"><h3>6 ขั้วมหาอำนาจ &amp; ความสัมพันธ์การทูต</h3><div class="table-wrap"><table><thead><tr><th>ขั้วอำนาจ</th><th>ความสัมพันธ์</th></tr></thead><tbody>${blocRows}</tbody></table></div></div>
-      <div class="card"><h3>เหตุการณ์โลกที่ส่งผลต่อไทย</h3><div style="max-height:360px;overflow-y:auto">${evRows}</div></div>
+      <div class="card"><h3>เหตุการณ์โลกที่ส่งผลต่อไทย</h3><div data-scroll-box style="max-height:360px;overflow-y:auto">${evRows}</div></div>
     </div>`;
   }
 
@@ -1023,22 +1629,32 @@
   // ============================================================================
   function buildNpcListHtml(w, selectedId) {
     const q = state.npcSearch.trim().toLowerCase();
-    const list = w.npcs.filter((n) => {
-      if (state.npcRoleFilter !== 'ALL' && n.roleType !== state.npcRoleFilter) return false;
+    const spk = w.pillars && w.pillars.speakers;
+    const matched = w.npcs.filter((n) => {
+      if (state.npcRoleFilter !== 'ALL') {
+        if (state.npcRoleFilter === 'SPEAKER') {
+          const isSpk = n.roleType === 'SPEAKER' || (spk && (n.id === spk.houseSpeakerId || n.id === spk.senateSpeakerId));
+          if (!isSpk) return false;
+        } else if (n.roleType !== state.npcRoleFilter) {
+          return false;
+        }
+      }
       if (q && !n.name.toLowerCase().includes(q) && !(n.roleTitle || '').toLowerCase().includes(q)) return false;
       return true;
-    }).slice(0, 70);
+    });
+    const total = matched.length;
+    const list = matched.slice(0, 70);
     const rows = list.map((n) => `<tr class="${selectedId && n.id === selectedId ? 'row-sel' : ''}">
       <td><a href="#" data-npc="${sId(n.id)}">${esc(n.name)}</a> ${!n.alive ? '🕯️' : n.retired ? '🪑' : ''}</td>
       <td class="muted">${esc(n.roleTitle)}</td>
       <td>${Math.floor(num(n.age))}</td>
     </tr>`).join('') || '<tr><td colspan="3" class="muted">ไม่พบบุคคลที่ตรงเงื่อนไข</td></tr>';
-    return { list, rows };
+    return { list, total, rows };
   }
 
   function renderNpcsTab(el) {
     const w = state.world;
-    const { list, rows } = buildNpcListHtml(w, state.selectedNpcId);
+    const { list, total, rows } = buildNpcListHtml(w, state.selectedNpcId);
     const npc = w.npcById[state.selectedNpcId] || list[0] || w.npcs[0];
     const facets = npc && npc.mind ? TH26.Mind.deriveFacets(npc) : null;
     const party = npc && npc.partyId ? getParty(npc.partyId) : null;
@@ -1071,6 +1687,7 @@
               <option value="SPEAKER" ${state.npcRoleFilter === 'SPEAKER' ? 'selected' : ''}>ประธานสภา/วุฒิฯ</option>
               <option value="GOVERNOR" ${state.npcRoleFilter === 'GOVERNOR' ? 'selected' : ''}>ผู้ว่าฯ</option>
               <option value="PAO" ${state.npcRoleFilter === 'PAO' ? 'selected' : ''}>นายก อบจ.</option>
+              <option value="CLAN_HEAD" ${state.npcRoleFilter === 'CLAN_HEAD' ? 'selected' : ''}>ผู้นำบ้านใหญ่</option>
               <option value="TYCOON" ${state.npcRoleFilter === 'TYCOON' ? 'selected' : ''}>ซีอีโอ</option>
               <option value="WATCHDOG" ${state.npcRoleFilter === 'WATCHDOG' ? 'selected' : ''}>องค์กรอิสระ</option>
               <option value="SECURITY" ${state.npcRoleFilter === 'SECURITY' ? 'selected' : ''}>กองทัพ/ตำรวจ</option>
@@ -1081,6 +1698,7 @@
           </div>
         </div>
         <div class="table-wrap"><table><thead><tr><th>ชื่อ-นามสกุล</th><th>ตำแหน่ง</th><th>อายุ</th></tr></thead><tbody id="npcTableBody">${rows}</tbody></table></div>
+        <div id="npcMatchNote" class="muted" style="font-size:11px;margin-top:6px">แสดง ${list.length} จาก ${total} คนที่ตรงเงื่อนไข</div>
       </div>
 
       <div class="card">
@@ -1093,9 +1711,9 @@
           <div><b>ตำแหน่ง:</b> ${esc(npc.roleTitle)} ${party ? `• <span class="badge" style="border-color:${sColor(party.color)}">${esc(party.name)}</span>` : ''}</div>
           ${npc.civilGrade ? `<div style="margin-top:3px"><b>🎖️ ประเภท/ระดับตำแหน่ง:</b> <span class="badge">${esc(npc.civilGrade.track)}</span> <span class="badge b-head">${esc(npc.civilGrade.code)} • ${esc(npc.civilGrade.cEquiv)}</span>${npc.networkTag ? ` <span class="badge">🔗 ${esc(npc.networkTag)}</span>` : ''}</div>` : (npc.networkTag ? `<div style="margin-top:3px"><b>🔗 สายรุ่น/เครือข่าย:</b> <span class="badge">${esc(npc.networkTag)}</span></div>` : '')}
           ${npc.appointment ? `<div style="margin-top:3px;color:#93c5fd"><b>📌 ที่มา / ผู้แต่งตั้ง:</b> ${esc(npc.appointment.appointedBy)}${npc.appointment.termYears ? ` (วาระ ${num(npc.appointment.termYears)} ปี)` : ''}${npc.appointment.appointerNpcId ? ` • ผู้เคาะชื่อ: <a href="#" data-npc="${sId(npc.appointment.appointerNpcId)}">${esc(npc.appointment.appointerNpcName)}</a> <span class="badge">${esc(npc.appointment.selectionStyle || '')}</span>` : ''}<div class="muted" style="font-size:11px">${esc(npc.appointment.processTh)}</div></div>` : ''}
-          <div><b>สายตัวละคร:</b> ${esc(facets.archetypeLabel)} | <b>สมรรถนะ:</b> ${pct(facets.competence)} | <b>ซื่อสัตย์สุทธิ:</b> ${pct(facets.effectiveIntegrity)}${npc.mind.locks && npc.mind.locks.integrity !== undefined ? ' 🔒' : ''} | <b>เสี่ยงทุจริต:</b> ${pct(facets.corruptionRisk)}%</div>
-          <div><b>สภาพจิตใจ:</b> อารมณ์ ${num(npc.mind.affect.mood)} | ความเครียด ${pct(npc.mind.affect.stress)} | ความลำพอง ${pct(npc.mind.affect.hubris)} | ห้องเสียงสะท้อน ${pct(npc.mind.echoChamberPct)}%</div>
-          <div><b>เส้นแดง:</b> ${npc.mind.redLines.map((r) => esc(TH26.Mind.RED_LINE_LABELS[r] || r)).join(', ')}</div>
+          ${facets ? `<div><b>สายตัวละคร:</b> ${esc(facets.archetypeLabel)} | <b>สมรรถนะ:</b> ${pct(facets.competence)} | <b>ซื่อสัตย์สุทธิ:</b> ${pct(facets.effectiveIntegrity)}${npc.mind && npc.mind.locks && npc.mind.locks.integrity !== undefined ? ' 🔒' : ''} | <b>เสี่ยงทุจริต:</b> ${pct(facets.corruptionRisk)}%</div>` : ''}
+          ${npc.mind ? `<div><b>สภาพจิตใจ:</b> อารมณ์ ${num(npc.mind.affect.mood)} | ความเครียด ${pct(npc.mind.affect.stress)} | ความลำพอง ${pct(npc.mind.affect.hubris)} | ห้องเสียงสะท้อน ${pct(npc.mind.echoChamberPct)}%</div>
+          <div><b>เส้นแดง:</b> ${(npc.mind.redLines || []).map((r) => esc(TH26.Mind.RED_LINE_LABELS[r] || r)).join(', ')}</div>` : ''}
           <div style="margin-top:4px;color:var(--gold-hi)"><b>ความคิดล่าสุด:</b> "${esc(npc.humanThought)}"</div>
         </div>
         <h4>11 คุณลักษณะ (Human Core v3.3)</h4>
@@ -1103,7 +1721,7 @@
         <h4 style="margin-top:10px">ความสัมพันธ์ 6 มิติ</h4>
         <div class="subbox">${relRows}</div>
         <h4 style="margin-top:10px">บันทึกการตัดสินใจ</h4>
-        <div style="max-height:170px;overflow-y:auto">${logRows}</div>
+        <div data-scroll-box style="max-height:170px;overflow-y:auto">${logRows}</div>
         ` : '<div class="muted">เลือกบุคคลจากด้านซ้าย</div>'}
       </div>
     </div>`;
@@ -1114,7 +1732,10 @@
     const refreshRowsOnly = () => {
       const tbody = $('npcTableBody');
       if (!tbody) return;
-      tbody.innerHTML = buildNpcListHtml(state.world, state.selectedNpcId).rows;
+      const res = buildNpcListHtml(state.world, state.selectedNpcId);
+      tbody.innerHTML = res.rows;
+      const note = $('npcMatchNote');
+      if (note) note.textContent = `แสดง ${res.list.length} จาก ${res.total} คนที่ตรงเงื่อนไข`;
     };
     inpSearch.addEventListener('compositionstart', () => { composing = true; });
     inpSearch.addEventListener('compositionend', (e) => {
@@ -1134,6 +1755,14 @@
   // ============================================================================
   function renderChronicleTab(el) {
     const w = state.world;
+    const chronSubBar = `<div class="toolbar" style="margin-bottom:10px;gap:6px;flex-wrap:wrap">
+      <button class="btn-sm ${state.chronSubTab === 'feed' ? 'active' : ''}" data-chron-sub="feed">📜 พงศาวดารข่าวสาร (${w.chronicle.length})</button>
+      <button class="btn-sm ${state.chronSubTab === 'powerweb' ? 'active' : ''}" data-chron-sub="powerweb">🕸️ ผังใยอำนาจ &amp; ทำเนียบนายกฯ (${(w.pmHallOfFame || []).length})</button>
+    </div>`;
+    if (state.chronSubTab === 'powerweb') {
+      renderPowerWebAndHallTab(el, chronSubBar);
+      return;
+    }
     const catMap = {
       ALL: 'ทั้งหมด', ELECTION: 'เลือกตั้ง', DEBATE: 'อภิปราย', SCANDAL: 'ทุจริต',
       POLITICS: 'การเมือง', PARLIAMENT: 'รัฐสภา', ECONOMY: 'เศรษฐกิจ',
@@ -1147,7 +1776,7 @@
       return true;
     }).slice(0, 90);
 
-    el.innerHTML = `<div class="card">
+    el.innerHTML = chronSubBar + `<div class="card">
       <div class="toolbar">
         <h3>📜 พงศาวดารประเทศไทย (${w.chronicle.length} เหตุการณ์)</h3>
         <div style="display:flex;flex-wrap:wrap;gap:4px">
@@ -1157,7 +1786,7 @@
         </div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px">${cats.map((c) => `<button class="btn-sm ${state.chronicleFilter === c ? 'active' : ''}" data-cflt="${c}">${catMap[c] || c}</button>`).join('')}</div>
-      <div style="max-height:520px;overflow-y:auto">
+      <div data-scroll-box style="max-height:520px;overflow-y:auto">
         ${filtered.map((c) => `<div class="subbox" style="${c.tier === 'headline' ? 'border-color:#f59e0b' : ''}">
           <div class="muted" style="font-size:11px">${esc(c.dateTh)} • <span class="badge ${c.tier === 'headline' ? 'b-head' : ''}">${esc(catMap[c.category] || c.category)}</span> ${c.actorId ? `• <a href="#" data-npc="${sId(c.actorId)}">ดูบุคคลที่เกี่ยวข้อง</a>` : ''}</div>
           <div><b>${esc(c.title)}</b></div>
@@ -1166,6 +1795,58 @@
         </div>`).join('')}
       </div>
     </div>`;
+  }
+
+  function renderPowerWebAndHallTab(el, chronSubBar) {
+    const w = state.world;
+    const pm = w.npcById[w.parliament && w.parliament.pmNpcId];
+    const br = (w.pillars && w.pillars.brass) || {};
+    const ecoP = (w.pillars && w.pillars.economic) || {};
+    const spk = (w.pillars && w.pillars.speakers) || {};
+    const rawNodes = [
+      { id: pm && pm.id, label: 'นายกฯ: ' + (pm ? pm.name.split(' ')[0] : '-'), x: 220, y: 145, col: '#f59e0b', r: 19 },
+      { id: spk.oppLeaderId, label: 'ผู้นำฝ่ายค้าน', x: 75, y: 55, col: '#ef4444', r: 13 },
+      { id: spk.houseSpeakerId, label: 'ประธานสภา', x: 155, y: 40, col: '#38bdf8', r: 12 },
+      { id: spk.senateSpeakerId, label: 'ประธาน สว.', x: 285, y: 40, col: '#a855f7', r: 12 },
+      { id: ecoP.botGovId, label: 'ผู้ว่าฯ ธปท.', x: 370, y: 55, col: '#10b981', r: 13 },
+      { id: br.cdfId, label: 'ผบ.สส.', x: 85, y: 235, col: '#64748b', r: 12 },
+      { id: w.security && w.security.armyChiefId, label: 'ผบ.ทบ.', x: 160, y: 255, col: '#22c55e', r: 12 },
+      { id: w.security && w.security.policeChiefId, label: 'ผบ.ตร.', x: 245, y: 255, col: '#3b82f6', r: 12 },
+      { id: br.nscId, label: 'เลขาฯ สมช.', x: 335, y: 235, col: '#eab308', r: 12 }
+    ];
+    const cabMins = (w.parliament && w.parliament.cabinet ? w.parliament.cabinet.slice(1, 5) : []);
+    cabMins.forEach((c, idx) => {
+      rawNodes.push({ id: c.ministerId, label: 'รมว.' + c.short, x: 55 + idx * 108, y: 105, col: '#fbbf24', r: 11 });
+    });
+    const wds = (w.corruption && w.corruption.watchdogs ? w.corruption.watchdogs.slice(0, 3) : []);
+    wds.forEach((wd, idx) => {
+      rawNodes.push({ id: wd.chiefId, label: wd.short || wd.name.slice(0, 8), x: 90 + idx * 130, y: 195, col: '#ec4899', r: 11 });
+    });
+
+    const lines = rawNodes.slice(1).map((n) => `<line x1="220" y1="145" x2="${n.x}" y2="${n.y}" stroke="#475569" stroke-width="1.2" opacity="0.65" />`).join('');
+    const svgNodes = rawNodes.map((n) => `<g class="prov-node" data-npc="${sId(n.id || '')}" style="cursor:pointer">
+      <circle cx="${n.x}" cy="${n.y}" r="${n.r}" fill="${n.col}" stroke="#0d0b08" stroke-width="1.8" />
+      <text x="${n.x}" y="${n.y + n.r + 11}" text-anchor="middle" fill="#f3f4f6" font-size="9.5" font-weight="600">${esc(n.label)}</text>
+    </g>`).join('');
+
+    const hallRows = (w.pmHallOfFame || []).map((h, idx) => `<tr>
+      <td>${idx + 1}</td>
+      <td><a href="#" data-npc="${sId(h.npcId)}"><b>${esc(h.name)}</b></a></td>
+      <td>${esc(h.partyName)}</td>
+      <td><span class="badge b-head">${esc(h.epithetTh)}</span></td>
+      <td>${num(h.daysServed)} วัน (${esc(h.endDateTh)})</td>
+    </tr>`).join('') || '<tr><td colspan="5" class="muted">ยังไม่มีอดีตนายกรัฐมนตรีในทำเนียบ (บันทึกอัตโนมัติเมื่อมีการเปลี่ยนตัวนายกฯ)</td></tr>';
+
+    el.innerHTML = chronSubBar + `<div class="grid-2">
+      <div class="card">
+        <h3>🕸️ ผังใยอำนาจการเมืองไทย (คลิกโหนดเพื่อส่องสมอง NPC)</h3>
+        <svg viewBox="0 0 440 295" style="width:100%;background:#0a0806;border-radius:8px;border:1px solid #3f3422">${lines}${svgNodes}</svg>
+      </div>
+      <div class="card">
+        <h3>🏛️ ทำเนียบนายกรัฐมนตรี &amp; ฉายาประจำยุค</h3>
+        <div class="table-wrap"><table><thead><tr><th>#</th><th>นายกรัฐมนตรี</th><th>พรรค</th><th>ฉายาประจำยุค</th><th>วาระ</th></tr></thead><tbody>${hallRows}</tbody></table></div>
+      </div>
+    </div>`
 
     el.querySelectorAll('[data-cflt]').forEach((b) => { b.onclick = () => { state.chronicleFilter = b.dataset.cflt; renderChronicleTab(el); }; });
     el.querySelectorAll('[data-ctier]').forEach((b) => { b.onclick = () => { state.chronicleTier = b.dataset.ctier; renderChronicleTab(el); }; });
@@ -1196,9 +1877,31 @@
       </div>`;
     }).join('') || '<div class="muted">ยังไม่มีจังหวัดที่ติดตาม</div>';
 
+    const partyCards = (w.watchlist.partyIds || []).map((id) => {
+      const p = getParty(id);
+      if (!p) return '';
+      return `<div class="subbox">
+        <div class="toolbar"><span><i class="dot" style="background:${sColor(p.color)}"></i><b>${esc(p.name)}</b> <span class="badge ${p.inGovernment ? 'b-gov' : 'b-opp'}">${p.inGovernment ? 'รัฐบาล' : 'ฝ่ายค้าน'}</span></span><button class="btn-sm" data-watch-party="${sId(p.id)}">เอาออก</button></div>
+        <div class="muted">ที่นั่ง ${num(p.totalSeats)} (${num(p.constituencySeats)}+${num(p.partyListSeats)}) | นิยม ${pct(p.popularity)}% | ทุน ${num(p.fundsM)} ล.</div>
+      </div>`;
+    }).join('') || '<div class="muted">ยังไม่มีพรรคการเมืองที่ติดตาม (กด ☆ ในแท็บเลือกตั้ง &amp; พรรค)</div>';
+
+    const corpCards = (w.watchlist.corpIds || []).map((id) => {
+      const c = w.economy.corporations.find((x) => x.id === id);
+      if (!c) return '';
+      return `<div class="subbox">
+        <div class="toolbar"><span><b>${esc(c.ticker)}</b> • ${esc(c.name)}</span><button class="btn-sm" data-watch-corp="${sId(c.id)}">เอาออก</button></div>
+        <div class="muted">ราคา ${fmtFix(c.price, 2)} (<span class="${num(c.changePct) >= 0 ? 'pos' : 'neg'}">${num(c.changePct) >= 0 ? '+' : ''}${num(c.changePct)}%</span>) | มาร์เก็ตแคป ${fmtInt(c.marketCapB)} พันล. | CEO: <a href="#" data-npc="${sId(c.ceoId)}">${esc(c.ceoName)}</a></div>
+      </div>`;
+    }).join('') || '<div class="muted">ยังไม่มีบริษัทจดทะเบียนที่ติดตาม (กด ☆ ในแท็บเศรษฐกิจ &amp; หุ้น)</div>';
+
     el.innerHTML = `<div class="grid-2">
       <div class="card"><h3>👁️ บุคคลที่กำลังติดตาม</h3>${npcCards}</div>
       <div class="card"><h3>📍 จังหวัดที่กำลังติดตาม</h3>${provCards}</div>
+    </div>
+    <div class="grid-2" style="margin-top:10px">
+      <div class="card"><h3>🏛️ พรรคการเมืองที่กำลังติดตาม</h3>${partyCards}</div>
+      <div class="card"><h3>📈 หุ้น/บริษัทใหญ่ที่กำลังติดตาม</h3>${corpCards}</div>
     </div>`;
   }
 
@@ -1269,26 +1972,33 @@
       if (!npc) return;
       pushUndo(`ล็อกความซื่อสัตย์ ${npc.name} = 96`);
       npc.mind.traits.integrity = 96; npc.mind.affect.integrityScar = 0; npc.mind.locks.integrity = 96;
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
     $('edCorrupt').onclick = () => {
       if (!npc) return;
       pushUndo(`ปรับสมอง ${npc.name} เป็นสายทะเยอทะยานเสี่ยงทุจริต`);
       delete npc.mind.locks.integrity; npc.mind.traits.integrity = 18; npc.mind.traits.ambition = 95;
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
     $('edMemory').onclick = () => {
       if (!npc) return;
       pushUndo(`ปลูกความทรงจำหักหลังให้ ${npc.name}`);
-      TH26.Mind.addMemory(w, npc, 'BETRAYAL', 'ถูกพันธมิตรหักหลังกลางศึกสภา (แทรกแซงโดย God-Sandbox)', 95, w.parliament.pmNpcId, true);
+      let betrayerId = w.parliament.pmNpcId;
+      if (!betrayerId || betrayerId === npc.id) {
+        const opp = w.parties.filter((p) => p.active && !p.inGovernment).sort((a, b) => b.totalSeats - a.totalSeats)[0];
+        const alt = (opp && opp.leaderId && opp.leaderId !== npc.id) ? opp.leaderId
+          : (w.npcs.find((x) => x.alive && !x.retired && x.id !== npc.id) || {}).id || null;
+        betrayerId = alt;
+      }
+      TH26.Mind.addMemory(w, npc, 'BETRAYAL', 'ถูกพันธมิตรหักหลังกลางศึกสภา (แทรกแซงโดย God-Sandbox)', 95, betrayerId, true);
       TH26.Mind.injectAffect(npc, { stress: 22, mood: -25, paranoia: 18 });
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
     $('edUnlock').onclick = () => {
       if (!npc) return;
       pushUndo(`ปลดล็อกความซื่อสัตย์ ${npc.name}`);
       npc.mind.locks = {};
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
     $('edElection').onclick = () => {
       if (w.parliament.activeNoConfidence) {
@@ -1299,9 +2009,13 @@
       const rng = new TH26.SeededRNG(w.rngState);
       TH26.startElectionCampaign(w, rng, 'ประกาศยุบสภา (God-Sandbox)');
       w.rngState = rng.state;
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
     $('edM151').onclick = () => {
+      if (w.election && w.election.active) {
+        alert('ไม่สามารถยื่นญัตติซักฟอก (ม.151) ได้ระหว่างฤดูเลือกตั้ง');
+        return;
+      }
       pushUndo('จุดชนวนศึกซักฟอก ม.151');
       const rng = new TH26.SeededRNG(w.rngState);
       const opp = w.parties.filter((p) => p.active && !p.inGovernment).sort((a, b) => b.totalSeats - a.totalSeats)[0];
@@ -1309,29 +2023,29 @@
       w.parliament.lastM151Year = 0;
       TH26.triggerNoConfidence(w, rng, opp, oppLdr, 'แทรกแซงโดย God-Sandbox');
       w.rngState = rng.state;
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
-    $('edOil').onclick = () => { pushUndo('สงครามน้ำมันตะวันออกกลาง'); TH26.applyExternalEvent(w, TH26.EXTERNAL_EVENTS[0]); renderAll(true); };
+    $('edOil').onclick = () => { pushUndo('สงครามน้ำมันตะวันออกกลาง'); TH26.applyExternalEvent(w, TH26.EXTERNAL_EVENTS[0]); saveAutosave(); renderAll(true); };
     $('edFlood').onclick = () => {
       pushUndo('มหาอุทกภัยลุ่มน้ำหลัก');
       w.provinces.forEach((p) => { if (p.basin === 'CHAOPHRAYA' || p.basin === 'PING' || p.basin === 'NAN') p.floodSeverity = 78; });
       w.climate.floodIndex = 14.5;
       TH26.addChronicle(w, 'CLIMATE', 'วิกฤตมหาอุทกภัยลุ่มน้ำเจ้าพระยา-ปิง-น่าน! (God-Sandbox)', 'มวลน้ำมหาศาลไหลบ่าเข้าพื้นที่เศรษฐกิจและเกษตรกรรมภาคกลาง-เหนือ', null, 'headline', 'แทรกแซงจำลองภัยพิบัติโดย God-Sandbox');
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
-    $('edBoom').onclick = () => { pushUndo('กระตุ้นท่องเที่ยวและ FDI'); TH26.applyExternalEvent(w, TH26.EXTERNAL_EVENTS[5]); TH26.applyExternalEvent(w, TH26.EXTERNAL_EVENTS[8]); renderAll(true); };
+    $('edBoom').onclick = () => { pushUndo('กระตุ้นท่องเที่ยวและ FDI'); TH26.applyExternalEvent(w, TH26.EXTERNAL_EVENTS[5]); TH26.applyExternalEvent(w, TH26.EXTERNAL_EVENTS[8]); saveAutosave(); renderAll(true); };
     $('edFakeNews').onclick = () => {
       pushUndo('ปล่อยพายุข่าวปลอม/IO');
       w.society.media.fakeNewsHeat = 88;
       w.society.media.mediaTrust = TH26.round1(Math.max(18, w.society.media.mediaTrust - 14));
       TH26.addChronicle(w, 'SOCIETY', 'พายุข่าวปลอม/IO ถล่มโซเชียลทั่วประเทศ! (God-Sandbox)', 'ความเชื่อมั่นสื่อดิ่งฮวบ สร้างความสับสนในกระแสสังคม', null, 'major', 'แทรกแซงโดย God-Sandbox');
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
     $('edRateCut').onclick = () => {
       pushUndo('ลดดอกเบี้ย กนง. -0.50%');
       w.economy.policyRatePct = TH26.round2(Math.max(0.5, w.economy.policyRatePct - 0.5));
       TH26.addChronicle(w, 'ECONOMY', `กนง. ลดดอกเบี้ยฉุกเฉินเหลือ ${w.economy.policyRatePct.toFixed(2)}% (God-Sandbox)`, 'กระตุ้นสภาพคล่อง SME และตลาดทุน', null, 'major', 'แทรกแซงโดย God-Sandbox');
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
     $('edFtSpike').onclick = () => {
       pushUndo('เรียกประชุมเคาะค่าไฟ Ft ฉุกเฉิน');
@@ -1339,21 +2053,21 @@
       const rng = new TH26.SeededRNG(w.rngState);
       if (TH26.runFtElectricityDecision) TH26.runFtElectricityDecision(w, rng);
       w.rngState = rng.state;
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
     $('edGreyOp').onclick = () => {
       pushUndo('ปฏิบัติการกวาดล้างทุนเทาชายแดน');
       const rng = new TH26.SeededRNG(w.rngState);
       if (TH26.runBorderAndGreyCapitalOp) TH26.runBorderAndGreyCapitalOp(w, rng);
       w.rngState = rng.state;
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
     $('edDinner').onclick = () => {
       pushUndo('จัดวงดินเนอร์พรรคร่วมรัฐบาล');
       const rng = new TH26.SeededRNG(w.rngState);
       if (TH26.runCoalitionDinnerTalks) TH26.runCoalitionDinnerTalks(w, rng);
       w.rngState = rng.state;
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
     $('edSoftPower').onclick = () => {
       pushUndo('จุดกระแส Soft Power มหาสงกรานต์บูม');
@@ -1362,47 +2076,47 @@
         Object.values(w.clusters.tourismHubs || {}).forEach((h) => { h.idx = TH26.round1(Math.min(170, h.idx + 10)); });
       }
       TH26.addChronicle(w, 'ECONOMY', 'กระแส Soft Power & มหาสงกรานต์ไทยบูมทั่วโลก! (God-Sandbox)', 'นักท่องเที่ยวและยอดส่งออกวัฒนธรรมพุ่งทะยานทั่ว 5 เมืองท่องเที่ยวหลัก', null, 'major', 'แทรกแซงโดย God-Sandbox');
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
     $('edBotClash').onclick = () => {
       pushUndo('ศึกงัดข้อ รมว.คลัง vs ผู้ว่าฯ ธปท.');
       const rng = new TH26.SeededRNG(w.rngState);
       if (TH26.runBotMpcDecision) TH26.runBotMpcDecision(w, rng, true);
       w.rngState = rng.state;
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
     $('edAdminCourt').onclick = () => {
       pushUndo('คดีสัมปทานเข้าศาลปกครองสูงสุด');
       const rng = new TH26.SeededRNG(w.rngState);
       if (TH26.runAdminCourtRuling) TH26.runAdminCourtRuling(w, rng);
       w.rngState = rng.state;
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
     $('edMerger').onclick = () => {
       pushUndo('ทุนใหญ่ยื่นดีลควบรวมเข้า กขค./กสทช.');
       const rng = new TH26.SeededRNG(w.rngState);
       if (TH26.runMergerAntitrustReview) TH26.runMergerAntitrustReview(w, rng);
       w.rngState = rng.state;
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
     $('edNhsoCrunch').onclick = () => {
       pushUndo('วิกฤตงบ สปสช. โรงพยาบาลรัฐขาดสภาพคล่อง');
       if (TH26.triggerNhsoHospitalCrunch) TH26.triggerNhsoHospitalCrunch(w);
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
     $('edAppointSeason').onclick = () => {
       pushUndo('เปิดโผแต่งตั้งปลัด มท. & ผู้ว่าฯ ธปท. ผ่านสมอง Human Core');
       const rng = new TH26.SeededRNG(w.rngState);
       if (TH26.runHumanCoreAppointmentSeason) TH26.runHumanCoreAppointmentSeason(w, rng, true);
       w.rngState = rng.state;
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
     $('edTransferPolitics').onclick = () => {
       pushUndo('จำลองเกมโยกย้ายผู้ว่าฯ (ย้ายเนียน vs ศาลปกครองเพิกถอน)');
       const rng = new TH26.SeededRNG(w.rngState);
       if (TH26.runPoliticalTransferOrSideline) TH26.runPoliticalTransferOrSideline(w, rng, true);
       w.rngState = rng.state;
-      renderAll(true);
+      saveAutosave(); renderAll(true);
     };
   }
 

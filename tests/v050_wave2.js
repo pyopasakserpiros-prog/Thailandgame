@@ -62,6 +62,7 @@ assert(
 const SEEDS = [20260101, 13372026, 88888888, 42424242, 99999999];
 
 let oppMinDays = 0;
+let dupCabinetMinDays = 0;
 let duplicateOneTimeBills = 0;
 let senateBlockedBills = 0;
 let totalSenateBills = 0;
@@ -98,7 +99,9 @@ for (const seed of SEEDS) {
   const seenBillTicks = new Set();
   const seenArchiveIds = new Set();
   let nhsoCrunchesSeed = 0;
-  let lastChronTitle = '';
+  const seenChronIds = new Set();
+  const cropMinPx = { rice: 999, rubberPalm: 999, sugarcane: 999, fruit: 999 };
+  const cropMaxPx = { rice: 0, rubberPalm: 0, sugarcane: 0, fruit: 0 };
 
   for (let d = 1; d <= 10950; d++) {
     TH26.stepDay(w);
@@ -109,11 +112,26 @@ for (const seed of SEEDS) {
     if (curSso < minSso) minSso = curSso;
     if (curSso > maxSso) maxSso = curSso;
 
-    // Check opposition in Cabinet daily (only when not mid-election transition)
+    // Check opposition in Cabinet AND unique ministerId daily (when not mid-election transition)
     if (!w.election.active) {
       const govSet = new Set(w.parties.filter((p) => p.active && p.inGovernment).map((p) => p.id));
+      const seenMinIds = new Set();
+      let hasOpp = false;
+      let hasDup = false;
       for (const c of w.parliament.cabinet) {
-        if (!govSet.has(c.partyId)) { oppMinDays++; break; }
+        const mn = w.npcById[c.ministerId];
+        if (!govSet.has(c.partyId) || (mn && mn.partyId && !govSet.has(mn.partyId))) hasOpp = true;
+        if (seenMinIds.has(c.ministerId)) hasDup = true;
+        seenMinIds.add(c.ministerId);
+      }
+      if (hasOpp) oppMinDays++;
+      if (hasDup) dupCabinetMinDays++;
+    }
+    if (d % 30 === 0) {
+      for (const ck of ['rice', 'rubberPalm', 'sugarcane', 'fruit']) {
+        const px = w.clusters.crops[ck].priceIdx;
+        if (px < cropMinPx[ck]) cropMinPx[ck] = px;
+        if (px > cropMaxPx[ck]) cropMaxPx[ck] = px;
       }
     }
 
@@ -144,17 +162,16 @@ for (const seed of SEEDS) {
       }
     }
 
-    // Track chronicle events
-    if (w.chronicle[0] && w.chronicle[0].title !== lastChronTitle) {
-      lastChronTitle = w.chronicle[0].title;
-      for (let ci = 0; ci < Math.min(4, w.chronicle.length); ci++) {
-        const ch = w.chronicle[ci];
-        if (ch.tick !== w.tick) break;
-        if (ch.title.includes('ครบวาระวุฒิสภา')) senateRotations++;
-        if (ch.title.includes('โหวตนายกฯ กลางสภา')) sittingHousePmVotes++;
-        if (ch.title.includes('วิกฤตงบบัตรทอง')) nhsoCrunchesSeed++;
-        if (ch.title.includes('รวมตัวประท้วง')) organicProtests++;
-      }
+    // Track ALL chronicle events fired on this tick
+    for (let ci = 0; ci < w.chronicle.length; ci++) {
+      const ch = w.chronicle[ci];
+      if (ch.tick !== w.tick) break;
+      if (seenChronIds.has(ch.id)) continue;
+      seenChronIds.add(ch.id);
+      if (ch.title.includes('ครบวาระวุฒิสภา')) senateRotations++;
+      if (ch.title.includes('โหวตนายกฯ กลางสภา')) sittingHousePmVotes++;
+      if (ch.title.includes('วิกฤตงบบัตรทอง')) nhsoCrunchesSeed++;
+      if (ch.title.includes('รวมตัวประท้วง')) organicProtests++;
     }
   }
 
@@ -166,7 +183,7 @@ for (const seed of SEEDS) {
   viralTempY30s.push(w.society.media.socialViralTemp);
 
   for (const ck of ['rice', 'rubberPalm', 'sugarcane', 'fruit']) {
-    if (Math.abs(w.clusters.crops[ck].priceIdx - 100) > 1.5) cropsPriceMoved++;
+    if ((cropMaxPx[ck] - cropMinPx[ck]) > 4.0) cropsPriceMoved++;
   }
 
   for (let i = 0; i < w.provinces.length; i++) {
@@ -206,6 +223,7 @@ for (const seed of SEEDS) {
 }
 
 assert(oppMinDays === 0, 'Zero days with opposition party ministers sitting in Cabinet (5 seeds x 30Y)', `oppMinDays=${oppMinDays}`);
+assert(dupCabinetMinDays === 0, 'Zero duplicate ministerIds across all 20 Cabinet seats (5 seeds x 30Y)', `dupDays=${dupCabinetMinDays}`);
 assert(duplicateOneTimeBills === 0, 'Zero duplicate re-passing of one-time structural reform bills', `dups=${duplicateOneTimeBills}`);
 assert(senateRotations >= 25, 'Senate rotates every 5 years across 30Y (5 seeds x ~5-6 rotations)', `rotations=${senateRotations}`);
 assert(senateBlockedBills > 0 && (senateBlockedBills / Math.max(1, totalSenateBills)) >= 0.02, 'Senate acts as real check (not 99.0% rubber stamp)', `blocked=${senateBlockedBills}/${totalSenateBills} (${(100*senateBlockedBills/Math.max(1,totalSenateBills)).toFixed(1)}%)`);

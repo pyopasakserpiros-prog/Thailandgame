@@ -6,7 +6,30 @@
   'use strict';
 
   const TH26 = (root.TH26 = root.TH26 || {});
-  TH26.VERSION = '0.5.0';
+  TH26.VERSION = '1.0.0';
+  TH26.LIMITS = {
+    SET_MIN: 650,
+    SET_MAX: 5200,
+    DEBT_MIN: 40,
+    DEBT_MAX: 95,
+    FAIR_PRICE_MIN: 10,
+    FAIR_PRICE_MAX: 550,
+    TARGET_PRICE_MIN: 6,
+    TARGET_PRICE_MAX: 750
+  };
+  TH26.BLOC_LABELS_TH = {
+    USA: 'สหรัฐฯ',
+    CHN: 'จีน',
+    JPN_KOR: 'ญี่ปุ่น-เกาหลีใต้',
+    EU: 'สหภาพยุโรป',
+    ME: 'ตะวันออกกลาง',
+    ASEAN: 'อาเซียน'
+  };
+  TH26.SENATE_MODE_LABELS_TH = {
+    OCCUPATIONAL_20_GROUPS: 'ระบบเลือกกันเอง 20 กลุ่มอาชีพ',
+    DIRECT_PROVINCE: 'เลือกตั้งตรงระดับจังหวัด',
+    MIXED: 'ระบบผสม'
+  };
   TH26.START_YEAR = 2026;
 
   function clamp(v, lo, hi) {
@@ -53,6 +76,30 @@
 
   function safePct(v, fallback = 0) {
     return safeNum(v, fallback, 0, 100);
+  }
+
+  function sanitizeStr(s, maxLen = 200) {
+    return String(s == null ? '' : s).replace(/[<>]/g, '').slice(0, maxLen);
+  }
+
+  function getBlocObj(world, id) {
+    if (!world || !world.external || !Array.isArray(world.external.blocs)) return null;
+    for (let i = 0; i < world.external.blocs.length; i++) {
+      if (world.external.blocs[i] && world.external.blocs[i].id === id) return world.external.blocs[i];
+    }
+    return null;
+  }
+
+  function getBlocRelation(world, id, fallback = 65) {
+    const b = getBlocObj(world, id);
+    return b && Number.isFinite(b.relation) ? b.relation : fallback;
+  }
+
+  function adjustBlocRelation(world, id, delta) {
+    const b = getBlocObj(world, id);
+    if (!b) return null;
+    b.relation = round1(clamp(finiteNum(b.relation, 65) + finiteNum(delta, 0), 5, 98));
+    return b.relation;
   }
 
   // Mulberry32 deterministic PRNG (zero native-random)
@@ -312,6 +359,10 @@
   TH26.safeId = safeId;
   TH26.safeNum = safeNum;
   TH26.safePct = safePct;
+  TH26.sanitizeStr = sanitizeStr;
+  TH26.getBlocObj = getBlocObj;
+  TH26.getBlocRelation = getBlocRelation;
+  TH26.adjustBlocRelation = adjustBlocRelation;
   TH26.SeededRNG = SeededRNG;
   TH26.WorldEventBus = WorldEventBus;
   TH26.tickToDateObj = tickToDateObj;

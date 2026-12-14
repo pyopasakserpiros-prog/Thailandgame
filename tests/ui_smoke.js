@@ -14,6 +14,7 @@ try {
 
 const ROOT = path.resolve(__dirname, '..');
 const HTML_PATH = path.join(ROOT, 'index.html');
+const PKG_VER = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
 let passed = 0;
 let failed = 0;
@@ -78,7 +79,7 @@ async function run() {
   const mainView = document.getElementById('mainView');
 
   check('index.html boots with zero runtime errors', runtimeErrors.length === 0, runtimeErrors.join('; '));
-  check('Header version & start date rendered', Boolean(hdrVer && hdrVer.textContent.includes('v0.5.0') && hdrDate && hdrDate.textContent.includes('2569')), `${hdrVer?.textContent} / ${hdrDate?.textContent}`);
+  check('Header version & start date rendered', Boolean(hdrVer && hdrVer.textContent.includes('v' + PKG_VER) && hdrDate && hdrDate.textContent.includes('2569')), `${hdrVer?.textContent} / ${hdrDate?.textContent}`);
 
   // Check initial SVG 77-province map
   const provNodes = document.querySelectorAll('#mainView [data-prov]');
@@ -96,7 +97,7 @@ async function run() {
     btn.click();
     const txt = (mainView.textContent || '').trim();
     if (txt.length < 30) tabEmpty.push(tab);
-    if (/\bundefined\b|\bNaN\b/.test(txt)) tabBadText.push(tab);
+    if (/undefined|NaN/.test(txt)) tabBadText.push(tab);
   }
   check('All 15 tabs render non-empty content cleanly', tabEmpty.length === 0, tabEmpty.join(','));
   check('Zero "undefined" or "NaN" leaked across all 15 tabs', tabBadText.length === 0, tabBadText.join(','));
@@ -117,7 +118,7 @@ async function run() {
     const tab = btn.getAttribute('data-tab');
     btn.click();
     const txt = (mainView.textContent || '').trim();
-    if (/\bundefined\b|\bNaN\b/.test(txt)) postSimBad.push(tab);
+    if (/undefined|NaN/.test(txt)) postSimBad.push(tab);
   }
   check('All 15 tabs stay NaN/undefined-free after +395 simulated days', postSimBad.length === 0, postSimBad.join(','));
 

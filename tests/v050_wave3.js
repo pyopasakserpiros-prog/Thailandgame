@@ -25,8 +25,15 @@ function assert(cond, msg) {
 
 console.log('=== THAILAND 2026 v0.5.0 WAVE 3 VERIFICATION ===');
 
+const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const cmpSemVer = (a, b) => {
+  const pa = String(a).split('.').map(Number);
+  const pb = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  return 0;
+};
 // 1. Version & OMB Label Check
-assert(TH26.VERSION === '0.5.0', `TH26.VERSION is 0.5.0 (got ${TH26.VERSION})`);
+assert(cmpSemVer(TH26.VERSION, '0.5.0') >= 0 && TH26.VERSION === pkg.version, `TH26.VERSION >= 0.5.0 & matches package.json (got ${TH26.VERSION})`);
 const w0 = TH26.createWorld(20260101);
 const omb = w0.corruption.watchdogs.find((x) => x.id === 'OMB');
 assert(omb && omb.name === 'ผู้ตรวจการแผ่นดิน (ผตผ.)' && !omb.name.includes('กสม.'), `OMB label fixed without กสม. duplication (${omb && omb.name})`);
@@ -56,6 +63,10 @@ raw.npcs[0].mind.traits.integrity = STYLE_XSS;
 raw.npcs[0].mind.affect.mood = XSS;
 if (!raw.npcs[0].mind.log.length) raw.npcs[0].mind.log.push({ dateTh: '1 ม.ค.', domain: 'TEST', reasonTh: '' });
 raw.npcs[0].mind.log[0].reasonTh = XSS;
+raw.constitution.senateOverrideThreshold = XSS;
+raw.provinces[0].droughtSeverity = STYLE_XSS;
+raw.npcs[0].mind.ideology6.economic = XSS;
+raw.clusters.crops.rice.priceIdx = XSS;
 
 const cleaned = TH26.deserializeWorld(JSON.stringify(raw));
 assert(!cleaned.version.includes('<') && !cleaned.version.includes('>'), 'deserializeWorld strips < > from version');
@@ -71,6 +82,10 @@ assert(typeof cleaned.clusters.ftRateBaht === 'number' && Number.isFinite(cleane
 assert(typeof cleaned.regulatorsState.welfare.ssoFundTrillionThb === 'number' && Number.isFinite(cleaned.regulatorsState.welfare.ssoFundTrillionThb), 'Numeric coercion neutralizes XSS in ssoFundTrillionThb');
 assert(typeof cleaned.npcs[0].mind.traits.integrity === 'number' && cleaned.npcs[0].mind.traits.integrity <= 100, 'Pct coercion neutralizes style XSS in NPC traits');
 assert(!cleaned.npcs[0].mind.log[0].reasonTh.includes('<'), 'Nested NPC mind.log reasonTh sanitized');
+assert(Number.isFinite(cleaned.constitution.senateOverrideThreshold) && cleaned.constitution.senateOverrideThreshold >= 1, 'Constitution senateOverrideThreshold sanitized');
+assert(Number.isFinite(cleaned.provinces[0].droughtSeverity) && Number.isFinite(cleaned.clusters.crops.rice.priceIdx), 'Province droughtSeverity & crop priceIdx sanitized');
+TH26.stepDays(cleaned, 30);
+assert(Number.isFinite(cleaned.economy.setIndex) && Number.isFinite(cleaned.society.overallApproval), 'Poisoned save survives +30d simulation cleanly with zero NaN');
 
 // 3. Save -> Load -> +365d 100% bit-exact determinism preserved after Wave 3 hardening
 const wA = TH26.createWorld(20260505);
@@ -105,7 +120,7 @@ assert(uiSrc.includes("state.undoStack = []") && uiSrc.includes("e.target.value 
 assert(uiSrc.includes("if (state.activeTab !== 'map')") && uiSrc.includes("state.activeTab = 'map'"), 'Watchlist province click switches activeTab to map');
 assert(uiSrc.includes("value=\"TECHNOCRAT_MIN\"") && uiSrc.includes("'SYSTEM'"), 'TECHNOCRAT_MIN NPC filter and SYSTEM Chronicle filter added');
 assert(uiSrc.includes("function buildMapLegend()"), 'Dynamic map legend implemented for all 8 map layers');
-assert(htmlSrc.includes('(v0.5.0)') && htmlSrc.includes('.btn.active, .btn-sm.active, .nav-btn.active') && htmlSrc.includes('id="btnSpd1">1x</button>'), 'index.html updated to v0.5.0 with .btn.active CSS');
+assert(htmlSrc.includes(`(v${pkg.version})`) && htmlSrc.includes('.btn.active, .btn-sm.active, .nav-btn.active') && htmlSrc.includes('id="btnSpd1">1x</button>'), `index.html synced to v${pkg.version} with .btn.active CSS`);
 assert(htmlSrc.includes('.npc-filter-row') && htmlSrc.includes('overflow-x:auto'), 'Mobile 360px responsive CSS rules present in index.html');
 
 console.log(`\n=== WAVE 3 SUMMARY: ${passed} passed, ${failed} failed ===`);

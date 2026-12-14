@@ -45,7 +45,7 @@ console.log('=== THAILAND 2026 v0.2.0 Long-Run Audit Regression (12 Seeds x 20 Y
   const w = TH26.createWorld(20260101);
   const pm = w.npcById[w.parliament.pmNpcId];
   const age0 = pm.age;
-  TH26.stepDays(w, 360); // 12 monthly ticks
+  TH26.stepDays(w, 365); // 12 monthly ticks
   const delta = pm.age - age0;
   check('Exact NPC aging (+1.00 yr per 12 monthly ticks)', Math.abs(delta - 1.0) < 0.02, `delta=${delta.toFixed(3)}`);
 }
@@ -65,7 +65,6 @@ console.log('=== THAILAND 2026 v0.2.0 Long-Run Audit Regression (12 Seeds x 20 Y
 // 3. Zero Real-Party Name Collisions across 50 seeds
 {
   let realHit = 0;
-  let dupWord = 0;
   for (let s = 1; s <= 50; s++) {
     const w = TH26.createWorld(9000 + s * 17);
     for (const p of w.parties) {
@@ -89,8 +88,26 @@ console.log('=== THAILAND 2026 v0.2.0 Long-Run Audit Regression (12 Seeds x 20 Y
 
 // 5. 12 Seeds x 20 Years (87,660 total days) Equilibrium & Living-World Check
 {
+  function hasNonFinite(obj, seen = new Set()) {
+    if (obj === null || obj === undefined) return false;
+    if (typeof obj === 'number') return !Number.isFinite(obj);
+    if (typeof obj !== 'object') return false;
+    if (seen.has(obj)) return false;
+    seen.add(obj);
+    if (Array.isArray(obj)) {
+      for (let i = 0; i < obj.length; i++) if (hasNonFinite(obj[i], seen)) return true;
+      return false;
+    }
+    for (const k of Object.keys(obj)) {
+      if (k === 'bus' || k === 'npcById' || k === 'provinceById') continue;
+      if (hasNonFinite(obj[k], seen)) return true;
+    }
+    return false;
+  }
   const SEEDS = 12;
   const DAYS = 7305;
+  const setMinEdge = (TH26.LIMITS ? TH26.LIMITS.SET_MIN : 650) + 1;
+  const setMaxEdge = (TH26.LIMITS ? TH26.LIMITS.SET_MAX : 5200) - 1;
   let setEdgeDays = 0, totalDays = 0, pmM151 = 0, m151Ousted = 0, nanFound = 0;
   let totalScandals = 0, totalClimate = 0, totalClanMoves = 0, retiredOrDead = 0;
   const debts = [], transps = [], stabs = [];
@@ -101,7 +118,7 @@ console.log('=== THAILAND 2026 v0.2.0 Long-Run Audit Regression (12 Seeds x 20 Y
     for (let d = 0; d < DAYS; d++) {
       TH26.stepDay(w);
       totalDays++;
-      if (w.economy.setIndex <= 651 || w.economy.setIndex >= 3199) setEdgeDays++;
+      if (w.economy.setIndex <= setMinEdge || w.economy.setIndex >= setMaxEdge) setEdgeDays++;
     }
     debts.push(w.economy.publicDebtPct);
     transps.push(w.corruption.transparencyIndex);
@@ -116,8 +133,7 @@ console.log('=== THAILAND 2026 v0.2.0 Long-Run Audit Regression (12 Seeds x 20 Y
       if (c.category === 'CLIMATE') totalClimate++;
       if (c.title.includes('บ้านใหญ่')) totalClanMoves++;
     }
-    const ser = TH26.serializeWorld(w);
-    if (ser.includes('NaN') || ser.includes('Infinity')) nanFound++;
+    if (hasNonFinite(w)) nanFound++;
   }
   const ms = Date.now() - t0;
   const edgePct = (setEdgeDays / totalDays) * 100;

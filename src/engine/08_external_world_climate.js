@@ -48,13 +48,27 @@
     const eco = world.economy;
     const dt = TH26.tickToDateObj(world.tick);
 
-    // Gentle mean reversion of global indicators
-    ext.oilPriceUsd = TH26.round1(TH26.clamp(ext.oilPriceUsd * 0.87 + 77 * 0.13 + rng.float(-3.5, 3.5), 48, 142));
+    // v0.5.2 Active 6-Bloc Geopolitical Linkage + Structural Offsets
+    const relUSA = TH26.getBlocRelation(world, 'USA', 68);
+    const relCHN = TH26.getBlocRelation(world, 'CHN', 74);
+    const relJPN = TH26.getBlocRelation(world, 'JPN_KOR', 82);
+    const relEU = TH26.getBlocRelation(world, 'EU', 66);
+    const relME = TH26.getBlocRelation(world, 'ME', 64);
+    const relASEAN = TH26.getBlocRelation(world, 'ASEAN', 72);
+
+    const sovExt = TH26.Sovereign ? TH26.Sovereign.getEffects(world) : { fdiOffset: 0, exportOffset: 0 };
+    const fdiTarget = 100 + (ext.structuralFdiOffset || 0) + sovExt.fdiOffset + (relJPN - 72) * 0.26 + (relUSA - 68) * 0.22 + (relCHN - 72) * 0.16;
+    const exportTarget = 100 + (ext.structuralExportOffset || 0) + sovExt.exportOffset + (relUSA - 68) * 0.18 + (relEU - 66) * 0.20 + (relASEAN - 72) * 0.22 + (ext.globalGrowthPct - 2.7) * 5.0;
+    const tourismTarget = 102 + (relCHN - 72) * 0.24 + (relEU - 66) * 0.16 + (relASEAN - 72) * 0.18;
+    const oilTarget = 77 - (relME - 64) * 0.22;
+    const cheapTarget = 44 + Math.max(0, relCHN - 70) * 0.18 - Math.max(0, 68 - relUSA) * 0.08;
+
+    ext.oilPriceUsd = TH26.round1(TH26.clamp(ext.oilPriceUsd * 0.87 + oilTarget * 0.13 + rng.float(-3.5, 3.5), 48, 142));
     ext.globalGrowthPct = TH26.round2(TH26.clamp(ext.globalGrowthPct * 0.87 + 2.7 * 0.13 + rng.float(-0.22, 0.22), -1.5, 5.2));
-    ext.tourismIndex = TH26.round1(TH26.clamp(ext.tourismIndex * 0.89 + 102 * 0.11 + rng.float(-3, 3), 55, 155));
-    ext.fdiIndex = TH26.round1(TH26.clamp(ext.fdiIndex * 0.89 + 100 * 0.11 + rng.float(-3, 3), 55, 155));
-    ext.exportDemandIndex = TH26.round1(TH26.clamp(ext.exportDemandIndex * 0.89 + 100 * 0.11 + rng.float(-3, 3), 60, 145));
-    ext.cheapImportPressure = TH26.round1(TH26.clamp(ext.cheapImportPressure * 0.90 + 44 * 0.10 + rng.float(-2.5, 2.5), 18, 90));
+    ext.tourismIndex = TH26.round1(TH26.clamp(ext.tourismIndex * 0.89 + tourismTarget * 0.11 + rng.float(-3, 3), 55, 155));
+    ext.fdiIndex = TH26.round1(TH26.clamp(ext.fdiIndex * 0.89 + fdiTarget * 0.11 + rng.float(-3, 3), 55, 155));
+    ext.exportDemandIndex = TH26.round1(TH26.clamp(ext.exportDemandIndex * 0.89 + exportTarget * 0.11 + rng.float(-3, 3), 60, 145));
+    ext.cheapImportPressure = TH26.round1(TH26.clamp(ext.cheapImportPressure * 0.90 + cheapTarget * 0.10 + rng.float(-2.5, 2.5), 18, 90));
 
     // Balanced foreign bloc relation dynamics (mean-reverts around 68 with symmetric MFA competence effect)
     const mfaCab = world.parliament.cabinet.find((c) => c.ministryId === 'MFA');
@@ -80,9 +94,10 @@
     for (let i = 0; i < world.provinces.length; i++) {
       const pr = world.provinces[i];
 
-      // PM2.5 season (months 1-4: North, BKK, Central, Isan)
-      if (m >= 1 && m <= 4 && (pr.region === 'NORTH' || pr.id === 'BKK' || pr.region === 'CENTRAL' || pr.region === 'NORTHEAST')) {
-        const basePm = pr.region === 'NORTH' ? 98 : pr.id === 'BKK' ? 76 : 58;
+      // PM2.5 season (months 1-4: Upper North lat>=17.2 severe, BKK/Central/Isan/West/East moderate)
+      if (m >= 1 && m <= 4 && (pr.region === 'NORTH' || pr.id === 'BKK' || pr.region === 'CENTRAL' || pr.region === 'NORTHEAST' || pr.region === 'WEST' || pr.region === 'EAST')) {
+        const isUpperNorth = pr.region === 'NORTH' && (pr.lat || 0) >= 17.2;
+        const basePm = isUpperNorth ? 104 : pr.region === 'NORTH' ? 74 : pr.id === 'BKK' ? 76 : (pr.region === 'WEST' || pr.region === 'EAST') ? 54 : 58;
         const mitigated = Math.max(20, basePm - (eco.development.climate - 50) * 0.65 + rng.float(-12, 28));
         pr.pm25 = Math.round(TH26.clamp(mitigated, 15, 220));
       } else {
@@ -90,9 +105,10 @@
       }
       if (pr.pm25 > maxPm25) maxPm25 = pr.pm25;
 
-      // Drought season (months 3-5: Isan, North, Central-Upper)
-      if (m >= 3 && m <= 5 && (pr.region === 'NORTHEAST' || pr.region === 'NORTH')) {
-        pr.droughtSeverity = Math.round(TH26.clamp(32 - (eco.development.climate - 50) * 0.4 + rng.float(-8, 28), 0, 92));
+      // Drought season (months 3-5: Isan, North, West, East)
+      if (m >= 3 && m <= 5 && (pr.region === 'NORTHEAST' || pr.region === 'NORTH' || pr.region === 'WEST' || pr.region === 'EAST')) {
+        const baseDr = (pr.region === 'NORTHEAST' || pr.region === 'NORTH') ? 32 : 24;
+        pr.droughtSeverity = Math.round(TH26.clamp(baseDr - (eco.development.climate - 50) * 0.4 + rng.float(-8, 28), 0, 92));
       } else {
         pr.droughtSeverity = Math.round(pr.droughtSeverity * 0.35);
       }
@@ -117,7 +133,7 @@
     world.climate.peakPm25 = maxPm25;
 
     // Governor Human Core Disaster Relief Decision when severe flooding hits!
-    if ((m === 9 || m === 11) && world.climate.floodIndex >= 5.5 && worstFloodProv) {
+    if (m >= 8 && m <= 12 && world.climate.floodIndex >= 5.5 && worstFloodProv) {
       const gov = world.npcById[worstFloodProv.governorId];
       let reliefNote = '';
       if (gov && gov.alive && gov.mind) {
@@ -181,7 +197,8 @@
       detail: ev.detail
     });
     if (ext.recentEvents.length > 16) ext.recentEvents.length = 16;
-    TH26.addChronicle(world, 'EXTERNAL', ev.title, ev.detail, null, 'major', `แรงกระเพื่อมจากภูมิรัฐศาสตร์ขั้ว ${ev.bloc}`);
+    const blocTh = (TH26.BLOC_LABELS_TH && TH26.BLOC_LABELS_TH[ev.bloc]) || ev.bloc;
+    TH26.addChronicle(world, 'EXTERNAL', ev.title, ev.detail, null, 'major', `แรงกระเพื่อมจากภูมิรัฐศาสตร์ขั้ว${blocTh}`);
   }
 
   TH26.GLOBAL_BLOCS_TEMPLATE = GLOBAL_BLOCS_TEMPLATE;

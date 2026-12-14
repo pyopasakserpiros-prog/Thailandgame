@@ -1,14 +1,30 @@
-# THAILAND 2026 — PROJECT CHECKPOINT
+# THAILAND 2026 — Project Checkpoint (v1.0.0)
 
-- **Current Version:** `v0.5.0` ("Grand Hardening, Data-Driven Constitution & Thai Observer Polish")
-- **Last Verified:** 2026-12-13 (`npm run verify` + `npm run long-run` = **153/153 PASS, 0 FAIL** across 8 test suites; 5 seeds × 30Y + 12 seeds × 20Y)
-- **Standalone Build:** `index.html` (514.9 KB, 100% offline single-file HTML)
+- **Current Version:** `1.0.0` (Milestone 7 — **กลาโหม-อาวุธ, อวกาศ-ไซเบอร์ & Creative Observer UX** — **All 7 Milestones Complete**)
+- **Built Bundle:** `index.html` (`791.3 KB`, 20 engine modules `01_..20_` + `src/ui.js`)
+- **Verification Status:** **297 / 297 PASS, 0 FAIL** across all 14 `npm run verify` suites + **17 / 17 PASS** on `npm run long-run` (12 seeds × 20Y at `0.079 ms/day`, `avgDebt=69.6%`, `0.000%` SET clamp, `Transparency avg=48.0`, `GovStability avg=67.4`, `pmM151=154 / ousted=6`; 5 seeds × 30Y torture test + `15/15` bit-exact Save/Load `+1,000d`, `maxSave=2.71 MB`).
+- **Hard Locks Verified:** Zero `Math.random()`, zero `NaN`/`Infinity`, exact 77 real Thai provinces (`CMI` Chiang Mai, `TAK` in `FRONTIER_NORTH_WEST`), exact **400 constituency + 100 party-list = 500 MPs**, 200 default Senators, 20 official ministries (`MOIND`), 22 SET corps, 8 citizen groups, 6 global blocs, exact 15 top-level `.nav-btn` tabs (`360px+` mobile).
 
-## Module Architecture (14 Engine Modules + `src/ui.js`)
-- `01`–`09`: Core RNG/Bus (`safeNum`/`safePct`), 77 Provinces/400 EC Seats, Human Core v3.3 (defensive schema & relation guards, unique `TH26.nextNpcId`, fatigue/affect balance), Data-Driven `world.constitution` + Parliament/20 Ministries (Hamilton Cabinet allocation, M.151 sitting-House PM vote, 5-yr Senate rotation), Elections/Living Clans, Macro Economy/SET-MarketCap Link/Cyclical Recessions/Debt70%, 7 Watchdogs (`SEC`/`AMLO` + `OMB` ผตผ. + realistic dismissal rate)/Media Decay/Organic Protests, External/Climate, Master Loop/Bit-Exact XSS-Hardened Save
-- `10_deep_institutions.js`: 4 Army Areas (`ARMY1`–`ARMY4`), Army Chief (MOD), Police Chief (PMO), Sep Reshuffle Drama, Apr Conscription, Border Scam / Grey Capital ops
-- `11_living_economy_clusters.js`: EEC (normalized) + Pattaya Special Mayor, 4 Regional Crops (dynamic `priceIdx`), 5 Tourism Hubs, 6 Giant SOEs (efficiency/fiscal link), 4-Month Ft Electricity Tariff (`ERC` connected), Songkran/Loy Krathong Soft Power (dynamic decay), Aging Workforce Strain (GDP feedback)
-- `12_political_drama_backroom.js`: 6 Deep Bills (16 total, one-time reform deduplication), Quarterly Coalition Dinner Talks, Viral `#แบน<ticker>` + SEC oversight
-- `13_pillars_judiciary_bot.js`: Thai Civil Service Classification (พ.ร.บ. 2551 แท่ง + เทียบซี vs การเมืองไม่มีซี), Appointment Provenance (`appointedBy`), Supreme/Admin Court, AG, DSI, Unified Bank of Thailand MPC loop (Taylor rule + Human Core), Speakers (`สภาล่ม`), 4 Armed Forces + NSC, 4 Permanent Secretaries/Technocrats (`เกียร์ว่าง`) & Sep MOI Governor promotion pipeline
-- `14_regulators_welfare_lobby.js`: NBTC, ERC, TCCT (antitrust mergers), NHRC, JSCCIB (3 private lobbies), Consumer Council (active on mergers), NHSO (30-Baht cooldown + budget relief) & SSO (2.5T+ pension fund with 4-decimal dynamic tracking)
-- `src/ui.js`: 15-Tab Warm Dark Gold/Amber Observer UI, 100% Thai-localized keys/traits/domains, DOM XSS-hardened numeric/style sinks, Thai IME-safe NPC search, dynamic 8-layer Map Legend, active Constitution bar, and 360px mobile-first responsive layout
+## What Shipped in v1.0.0 (Milestone 7 — Final Release)
+1. **New Engine Module `src/engine/19_defense_procurement_conflict.js`:**
+   - **12 Reconciled Defense Arms Systems (`ARMS_CATALOG`):** Air, Naval, Armor/Land, and Air-Defense procurement (`ARM_SATELLITE_RECON` strictly separated into module `20`), wired to the 6 external global blocs (`TH26.getBlocRelation`) + `world.defense.nonAlignedVendors.RUS`.
+   - **3 Frontier Security Zones (`FRONTIER_ZONES`):** Including `FRONTIER_NORTH_WEST` (`['CMI', 'CRI', 'MHS', 'TAK', 'KRI']`), driven dynamically by defense readiness and `infoWarfareMult` from module `20`.
+   - **Human Core & Watchdog Integrity:** Autonomous `DEFENSE_PROCUREMENT` and `BORDER_CRISIS` decisions via `world.pillars.brass`, watchdog integrity audit flagging, and 14-day `proclaimEmergencyDecree()`.
+2. **New Engine Module `src/engine/20_space_satellite_cyber.js`:**
+   - **Recon Satellite & Spaceport (`TH_SPACEPORT_SOUTH` in `CPN`):** `launchReconSatellite()` (`ARM_SATELLITE_RECON` boosting `infoWarfareMult` `1.05x -> 1.20x`) and `startOrAdvanceSpaceport()` (`PLANNING -> CONSTRUCTION -> OPERATIONAL` across ~30 months, generating commercial space revenue & GDP/FDI uplift).
+   - **Cyber Defense Shield (`CYBER_INCIDENTS` & `CYBER_RESPONSE`):** Organic state/telecom/banking cyber incidents mitigated via Human Core cyber responses.
+   - **PM Hall of Fame & Era Epithets (`world.pmHallOfFame`):** Wired into `04_parliament_cabinet.js` `allocateCabinet()` (`pmNpcId` transitions) to record PM terms with dynamic Thai era epithets (capped safely at 25 entries).
+3. **Engine Integration (`04_parliament_cabinet.js`, `09_world_gen_loop_save.js`) & Observer UI (`src/ui.js`):**
+   - Hooked `TH26.Defense` and `TH26.SpaceCyber` into `createWorld()`, `stepDay()` daily/monthly loops, and `deserializeWorld()` sanitization.
+   - Added Sub-Tabs **`⚔️ จัดซื้ออาวุธ & ชายแดน`** (`data-sec-sub="defense"`) & **`🛰️ อวกาศ & ไซเบอร์`** (`data-sec-sub="space"`) under `🛡️ ความมั่นคง & 4 ภาค`, and Sub-Tab **`🕸️ ผังใยอำนาจ & ทำเนียบนายกฯ`** (`data-chron-sub="powerweb"`) with clickable Power-Web SVG + PM Hall of Fame table under `📜 พงศาวดาร`, preserving exact 15 top-level tabs.
+   - Localized `DEFENSE_PROCUREMENT`, `BORDER_CRISIS`, `SPACE_PROGRAM`, and `CYBER_RESPONSE` to Thai in `DOMAIN_LABELS_TH`.
+4. **Automated QA:** Added `tests/v100_defense_space_full.js` (**22/22 PASS**) and updated SemVer regexes in `v052`/`v060`/`v070` for `1.0.0+`.
+
+## Complete Milestone History (`v0.5.1` → `v1.0.0`)
+- **v0.5.1** (Milestone 1): Core Hardening & Bug-Fixes (`180/180 PASS`)
+- **v0.5.2** (Milestone 2): Human Core v4.0, Quantitative Macro & Calendar Engine (`204/204 PASS`)
+- **v0.6.0** (Milestone 3): Constitutional Amendment Engine & 77-Province Referendum (`222/222 PASS`)
+- **v0.7.0** (Milestone 4): Intra-Party Factions, Coalition MOU & 1.6x/0.30 Promise Tracker (`239/239 PASS`)
+- **v0.8.0** (Milestone 5): National Megaprojects & Spatial Corridors (`269/269 PASS`)
+- **v0.9.0** (Milestone 6): Sovereign 10Y Bond Yield, Credit Rating & 8 Policy Regimes (`292/292 PASS`)
+- **v1.0.0** (Milestone 7): Defense Procurement, Spaceport, Cyber Shield, Power-Web SVG & PM Hall of Fame (`297/297 PASS + 17/17 long-run`)
