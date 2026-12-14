@@ -22,7 +22,7 @@
     { id: 'ME_OPEC_EASE', bloc: 'ME', relDelta: 5, title: 'กลุ่มผู้ผลิตน้ำมันเพิ่มกำลังผลิต — ราคาน้ำมันดิบโลกร่วงลง', detail: 'ต้นทุนพลังงานและค่าขนส่งไทยลดลง ช่วยชะลอเงินเฟ้อและหนุนกำลังซื้อในประเทศ', effects: { oil: -14, inflation: -0.45, gdp: 0.25 } },
     { id: 'US_CHINA_TARIFF', bloc: 'USA', relDelta: -5, title: 'สงครามการค้าสหรัฐ-จีนปะทุรอบใหม่ — ทุนย้ายฐานเข้าไทยแต่สินค้าราคาถูกทะลัก', detail: 'ทุนข้ามชาติย้ายฐานเข้า EEC (FDI พุ่ง) แต่สินค้าราคาถูกทะลักกดดัน SME ไทย', effects: { fdi: 14, cheapImport: 15, export: -3 } },
     { id: 'US_DATA_CENTER', bloc: 'USA', relDelta: 8, title: 'ยักษ์ใหญ่เทคโนโลยีสหรัฐประกาศลงทุน Data Center และ Cloud ในไทย', detail: 'เม็ดเงินลงทุนดิจิทัลมูลค่าสูงหนุนอุตสาหกรรมเทคและแรงงานทักษะสูง', effects: { fdi: 15, devIndustry: 1.6, gdp: 0.30 } },
-    { id: 'US_FED_CUT', bloc: 'USA', relDelta: 4, title: 'ธนาคารกลางสหรัฐปรับลดดอกเบี้ย — เงินทุนต่างชาติไหลเข้าตลาดหุ้นเกิดใหม่', detail: 'ภาวะการเงินโลกผ่อนคลาย หนุนการส่งออกและเงินทุนไหลเข้าตลาดหุ้น SET', effects: { globalGrowth: 0.4, fdi: 8, export: 6 } },
+    { id: 'US_FED_CUT', bloc: 'USA', relDelta: 4, title: 'ธนาคารกลางสหรัฐปรับลดดอกเบี้ย — เงินทุนต่างชาติไหลเข้าตลาดหุ้นเกิดใหม่', detail: 'ภาวะการเงินโลกผ่อนคลาย หนุนการส่งออกและเงินทุนไหลเข้าตลาดหุ้น SET', effects: { globalGrowth: 0.4, fdi: 8, export: 6, globalRateSpread: -0.22 } },
     { id: 'CHN_TOURISM_BOOM', bloc: 'CHN', relDelta: 7, title: 'คลื่นนักท่องเที่ยวเอเชียหลั่งไหลเข้าไทยทุบสถิติ', detail: 'มาตรการฟรีวีซ่าและเส้นทางบินใหม่หนุนภาคบริการ โรงแรม และการบิน', effects: { tourism: 16, gdp: 0.35 } },
     { id: 'CHN_ECOM_FLOOD', bloc: 'CHN', relDelta: -6, title: 'แพลตฟอร์มอีคอมเมิร์ซข้ามชาติเทขายสินค้าราคาถูกกดดัน SME ไทย', detail: 'ผู้ประกอบการรายย่อยและโรงงานในประเทศเผชิญศึกตัดราคาหนัก เรียกร้องรัฐบาลเก็บภาษีนำเข้า', effects: { cheapImport: 18, export: -2 } },
     { id: 'CHN_RAIL_LINK', bloc: 'CHN', relDelta: 6, title: 'เปิดเส้นทางขนส่งสินค้าทางรางเชื่อมอีสาน-ลาว-จีนตอนใต้เต็มระบบ', detail: 'การส่งออกผลไม้และสินค้าเกษตรไทยขยายตัวรวดเร็ว ลดเวลาขนส่ง', effects: { export: 11, gdp: 0.25 } },
@@ -35,7 +35,8 @@
     { id: 'ASEAN_GRID_LINK', bloc: 'ASEAN', relDelta: 7, title: 'อาเซียนลงนามเชื่อมโครงข่ายพลังงานสะอาดและระบบชำระเงินข้ามพรมแดน', detail: 'ช่วยลดต้นทุนธุรกรรมการค้าและหนุนท่องเที่ยวข้ามประเทศในอาเซียน', effects: { tourism: 8, export: 6, inflation: -0.2 } },
     { id: 'ASEAN_SCAM_CRACKDOWN', bloc: 'ASEAN', relDelta: 5, title: 'ปฏิบัติการร่วมอาเซียนทลายแก๊งคอลเซ็นเตอร์และทุนสีเทาชายแดน', detail: 'เพิ่มความเชื่อมั่นนักท่องเที่ยวต่างชาติและลดความสูญเสียของประชาชน', effects: { tourism: 7 } },
     { id: 'GLOBAL_FOOD_SURGE', bloc: 'ASEAN', relDelta: 4, title: 'ราคาสินค้าเกษตรโลกพุ่งสูง — ไทยได้อานิสงส์ส่งออกข้าว ยางพารา และอาหาร', detail: 'รายได้เกษตรกรไทยฟื้นตัวและยอดส่งออกเกษตรขยายตัวโดดเด่น', effects: { export: 10, gdp: 0.25, inflation: 0.25 } },
-    { id: 'GLOBAL_SHIPPING_CRISIS', bloc: 'ME', relDelta: -5, title: 'ค่าระวางเรือและตู้คอนเทนเนอร์โลกพุ่งจากวิกฤตเส้นทางเดินเรือ', detail: 'ต้นทุนส่งออก-นำเข้าของไทยปรับตัวสูงขึ้น กระทบผู้ผลิตและเงินเฟ้อ', effects: { export: -7, inflation: 0.45, oil: 8 } }
+    { id: 'GLOBAL_SHIPPING_CRISIS', bloc: 'ME', relDelta: -5, title: 'ค่าระวางเรือและตู้คอนเทนเนอร์โลกพุ่งจากวิกฤตเส้นทางเดินเรือ', detail: 'ต้นทุนส่งออก-นำเข้าของไทยปรับตัวสูงขึ้น กระทบผู้ผลิตและเงินเฟ้อ', effects: { export: -7, inflation: 0.45, oil: 8 } },
+    { id: 'US_FED_HIKE', bloc: 'USA', relDelta: -3, title: 'ธนาคารกลางสหรัฐขึ้นดอกเบี้ยแรง! ทุนต่างชาติไหลออกกดดันบาทและพันธบัตรไทย', detail: 'ภาวะการเงินโลกตึงตัว ดันบอนด์ยีลด์สหรัฐพุ่งและดึงเงินทุนต่างชาติออกจากตลาดเกิดใหม่รวมถึงไทย', effects: { globalGrowth: -0.45, fdi: -9, export: -5, globalRateSpread: 0.35 } }
   ];
 
   const FLOOD_BASINS_UPPER = new Set([
@@ -69,6 +70,9 @@
     ext.fdiIndex = TH26.round1(TH26.clamp(ext.fdiIndex * 0.89 + fdiTarget * 0.11 + rng.float(-3, 3), 55, 155));
     ext.exportDemandIndex = TH26.round1(TH26.clamp(ext.exportDemandIndex * 0.89 + exportTarget * 0.11 + rng.float(-3, 3), 60, 145));
     ext.cheapImportPressure = TH26.round1(TH26.clamp(ext.cheapImportPressure * 0.90 + cheapTarget * 0.10 + rng.float(-2.5, 2.5), 18, 90));
+    if (ext.globalRateSpread) {
+      ext.globalRateSpread = TH26.round2(Math.abs(ext.globalRateSpread) < 0.02 ? 0 : ext.globalRateSpread * 0.86);
+    }
 
     // Balanced foreign bloc relation dynamics (mean-reverts around 68 with symmetric MFA competence effect)
     const mfaCab = world.parliament.cabinet.find((c) => c.ministryId === 'MFA');
@@ -91,6 +95,14 @@
     let maxPm25 = 25;
     let worstFloodProv = null;
 
+    // R2-08: Persistent PM2.5 structural reductions (Carbon Pricing + Clean Air Act + Sugarcane Burn Ban)
+    const carbonMode = (world.policyRegimes && world.policyRegimes.carbonPricing) || 'NONE';
+    const carbonPmMult = carbonMode === 'CARBON_TAX_BORDER' ? 0.86 : carbonMode === 'VOLUNTARY' ? 0.95 : 1.0;
+    const hasCleanAir = Boolean(world.climate && world.climate.cleanAirActPassed) ||
+      Boolean(world.parliament && Array.isArray(world.parliament.enactedOneTimeBills) && world.parliament.enactedOneTimeBills.includes('CLEAN_AIR_ACT'));
+    const cleanAirCut = hasCleanAir ? TH26.finiteNum(world.climate && world.climate.structuralPm25Reduction, 10) : 0;
+    const burnBanned = Boolean(world.clusters && world.clusters.sugarcaneBurningBanned);
+
     for (let i = 0; i < world.provinces.length; i++) {
       const pr = world.provinces[i];
 
@@ -98,17 +110,24 @@
       if (m >= 1 && m <= 4 && (pr.region === 'NORTH' || pr.id === 'BKK' || pr.region === 'CENTRAL' || pr.region === 'NORTHEAST' || pr.region === 'WEST' || pr.region === 'EAST')) {
         const isUpperNorth = pr.region === 'NORTH' && (pr.lat || 0) >= 17.2;
         const basePm = isUpperNorth ? 104 : pr.region === 'NORTH' ? 74 : pr.id === 'BKK' ? 76 : (pr.region === 'WEST' || pr.region === 'EAST') ? 54 : 58;
-        const mitigated = Math.max(20, basePm - (eco.development.climate - 50) * 0.65 + rng.float(-12, 28));
-        pr.pm25 = Math.round(TH26.clamp(mitigated, 15, 220));
+        const burnCut = (burnBanned && (pr.region === 'NORTH' || pr.region === 'NORTHEAST')) ? 8 : 0;
+        const mitigated = Math.max(20, basePm - (eco.development.climate - 50) * 0.65 - cleanAirCut - burnCut + rng.float(-12, 28));
+        pr.pm25 = Math.round(TH26.clamp(mitigated * carbonPmMult, 12, 220));
       } else {
-        pr.pm25 = Math.round(TH26.clamp(22 + rng.float(-6, 12), 10, 48));
+        pr.pm25 = Math.round(TH26.clamp((22 + rng.float(-6, 12)) * carbonPmMult, 10, 48));
       }
       if (pr.pm25 > maxPm25) maxPm25 = pr.pm25;
+
+      // R2-07: Apply basin-scoped Megaproject flood & drought mitigation BEFORE climate indices & crop damage!
+      const mit = (TH26.Megaprojects && TH26.Megaprojects.getClimateMitigation)
+        ? TH26.Megaprojects.getClimateMitigation(world, pr)
+        : { floodCutPct: 0, droughtCutPct: 0 };
 
       // Drought season (months 3-5: Isan, North, West, East)
       if (m >= 3 && m <= 5 && (pr.region === 'NORTHEAST' || pr.region === 'NORTH' || pr.region === 'WEST' || pr.region === 'EAST')) {
         const baseDr = (pr.region === 'NORTHEAST' || pr.region === 'NORTH') ? 32 : 24;
-        pr.droughtSeverity = Math.round(TH26.clamp(baseDr - (eco.development.climate - 50) * 0.4 + rng.float(-8, 28), 0, 92));
+        const rawDr = TH26.clamp(baseDr - (eco.development.climate - 50) * 0.4 + rng.float(-8, 28), 0, 92);
+        pr.droughtSeverity = Math.round(rawDr * (1 - (mit.droughtCutPct || 0) / 100));
       } else {
         pr.droughtSeverity = Math.round(pr.droughtSeverity * 0.35);
       }
@@ -116,7 +135,8 @@
       // Flood season (months 8-10 all upper basins; months 11-12 South)
       const isFloodWindow = (m >= 8 && m <= 10 && FLOOD_BASINS_UPPER.has(pr.basin)) || (m >= 11 && pr.region === 'SOUTH');
       if (isFloodWindow && rng.chance(0.32)) {
-        pr.floodSeverity = Math.round(TH26.clamp(38 - (eco.development.climate - 50) * 0.42 + rng.float(-6, 36), 0, 95));
+        const rawFl = TH26.clamp(38 - (eco.development.climate - 50) * 0.42 + rng.float(-6, 36), 0, 95);
+        pr.floodSeverity = Math.round(rawFl * (1 - (mit.floodCutPct || 0) / 100));
       } else {
         pr.floodSeverity = Math.round(pr.floodSeverity * 0.35);
       }
@@ -172,33 +192,51 @@
     const ext = world.external;
     const eco = world.economy;
     const ef = ev.effects || {};
+    let exportDelta = ef.export || 0;
+    let relDelta = ev.relDelta || 0;
+    let cbamNote = '';
+    // R2-08: Domestic carbon pricing shields Thai exports from EU CBAM border tariff!
+    if (ev.id === 'EU_CBAM_PRESSURE') {
+      const cMode = (world.policyRegimes && world.policyRegimes.carbonPricing) || 'NONE';
+      if (cMode === 'CARBON_TAX_BORDER') {
+        exportDelta = TH26.round1(exportDelta * 0.25);
+        relDelta = -1;
+        cbamNote = ' (ไทยเก็บภาษีคาร์บอนในประเทศแล้ว ช่วยลดแรงกระแทกส่งออกได้ถึง 75%)';
+      } else if (cMode === 'VOLUNTARY') {
+        exportDelta = TH26.round1(exportDelta * 0.65);
+        relDelta = -3;
+        cbamNote = ' (ตลาดคาร์บอนสมัครใจช่วยบรรเทาผลกระทบบางส่วน)';
+      }
+    }
     if (ef.oil) ext.oilPriceUsd = TH26.round1(TH26.clamp(ext.oilPriceUsd + ef.oil, 45, 150));
     if (ef.inflation) eco.inflationPct = TH26.round2(TH26.clamp(eco.inflationPct + ef.inflation, -1, 10.5));
     if (ef.tourism) ext.tourismIndex = TH26.round1(TH26.clamp(ext.tourismIndex + ef.tourism, 48, 160));
     if (ef.fdi) ext.fdiIndex = TH26.round1(TH26.clamp(ext.fdiIndex + ef.fdi, 50, 165));
     if (ef.cheapImport) ext.cheapImportPressure = TH26.round1(TH26.clamp(ext.cheapImportPressure + ef.cheapImport, 12, 94));
-    if (ef.export) ext.exportDemandIndex = TH26.round1(TH26.clamp(ext.exportDemandIndex + ef.export, 55, 155));
+    if (exportDelta) ext.exportDemandIndex = TH26.round1(TH26.clamp(ext.exportDemandIndex + exportDelta, 55, 155));
     if (ef.globalGrowth) ext.globalGrowthPct = TH26.round2(TH26.clamp(ext.globalGrowthPct + ef.globalGrowth, -2, 5.5));
+    if (ef.globalRateSpread) ext.globalRateSpread = TH26.round2(TH26.clamp(TH26.finiteNum(ext.globalRateSpread, 0) + ef.globalRateSpread, -0.50, 0.90));
     if (ef.gdp) eco.gdpGrowthPct = TH26.round2(TH26.clamp(eco.gdpGrowthPct + ef.gdp, -4.5, 7.2));
     if (ef.devIndustry) eco.development.industry = TH26.round1(TH26.clamp(eco.development.industry + ef.devIndustry, 15, 96));
     if (ef.devClimate) eco.development.climate = TH26.round1(TH26.clamp(eco.development.climate + ef.devClimate, 15, 96));
 
     // Update Foreign Bloc Relation dynamically!
-    if (ev.bloc && ev.relDelta) {
+    if (ev.bloc && relDelta) {
       const bObj = ext.blocs.find((b) => b.id === ev.bloc);
-      if (bObj) bObj.relation = Math.round(TH26.clamp(bObj.relation + ev.relDelta, 15, 98));
+      if (bObj) bObj.relation = Math.round(TH26.clamp(bObj.relation + relDelta, 15, 98));
     }
 
+    const evDetail = ev.detail + cbamNote;
     ext.recentEvents.unshift({
       tick: world.tick,
       dateTh: TH26.tickToDateObj(world.tick).th,
       bloc: ev.bloc,
       title: ev.title,
-      detail: ev.detail
+      detail: evDetail
     });
     if (ext.recentEvents.length > 16) ext.recentEvents.length = 16;
     const blocTh = (TH26.BLOC_LABELS_TH && TH26.BLOC_LABELS_TH[ev.bloc]) || ev.bloc;
-    TH26.addChronicle(world, 'EXTERNAL', ev.title, ev.detail, null, 'major', `แรงกระเพื่อมจากภูมิรัฐศาสตร์ขั้ว${blocTh}`);
+    TH26.addChronicle(world, 'EXTERNAL', ev.title, evDetail, null, 'major', `แรงกระเพื่อมจากภูมิรัฐศาสตร์ขั้ว${blocTh}`);
   }
 
   TH26.GLOBAL_BLOCS_TEMPLATE = GLOBAL_BLOCS_TEMPLATE;

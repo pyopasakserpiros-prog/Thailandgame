@@ -274,7 +274,7 @@
 
   // Top 15 Tier-1 economic hub provinces for CA_ELECTED_GOV_TIER1 (excluding BKK which is always elected)
   const TIER1_GOVERNOR_PROVINCES = new Set([
-    'CMI', 'CBI', 'RYG', 'KKN', 'NMA', 'PKT', 'SKA', 'SPK', 'NBI', 'PTE', 'AYA', 'SKN', 'URT', 'UDN', 'SNI'
+    'CMI', 'CBI', 'RYG', 'KKN', 'NMA', 'PKT', 'SKA', 'SPK', 'NBI', 'PTE', 'AYA', 'SKN', 'UBN', 'UDN', 'SNI'
   ]);
 
   const PATTERN_BY_ID = Object.create(null);
@@ -419,7 +419,9 @@
     c.activeAmendment = amend;
     c.lastAmendmentTick = world.tick;
 
-    world.society.media.viralHeat = TH26.round1(TH26.clamp((world.society.media.viralHeat || 40) + 12, 5, 100));
+    if (world.society && world.society.media) {
+      world.society.media.socialViralTemp = Math.round(TH26.clamp((world.society.media.socialViralTemp || 48) + 12, 18, 95));
+    }
 
     TH26.addChronicle(
       world, 'LAW',
@@ -674,8 +676,10 @@
         }
       }
     } else if (pat.id === 'CA_DEBT_BRAKE') {
-      world.economy.setIndex = TH26.round1(world.economy.setIndex * 1.018);
-      world.economy.bondYield10Y = TH26.round2(Math.max(1.2, (world.economy.bondYield10Y || 2.6) - 0.18));
+      world.economy.setIndex = TH26.round1(TH26.clamp(world.economy.setIndex * 1.018, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
+      if (world.sovereign && typeof world.sovereign.bondYield10YPct === 'number') {
+        world.sovereign.bondYield10YPct = TH26.round2(TH26.clamp(world.sovereign.bondYield10YPct - 0.18, 1.10, 8.20));
+      }
     } else if (pat.id === 'CA_FISCAL_LOCAL') {
       for (let i = 0; i < world.provinces.length; i++) {
         world.provinces[i].approval = TH26.round1(TH26.clamp((world.provinces[i].approval || 50) + 3.5, 5, 95));
@@ -1051,10 +1055,21 @@
     }
   }
 
+  function isElectedGovernorProvince(world, pr) {
+    if (!pr) return false;
+    if (pr.isSpecial) return true;
+    const mode = world && world.constitution ? (world.constitution.electedGovernorMode || 'NONE') : 'NONE';
+    if (mode === 'ALL_76') return true;
+    if (mode === 'TIER1_15') return TIER1_GOVERNOR_PROVINCES.has(pr.id);
+    return false;
+  }
+
+  TH26.isElectedGovernorProvince = isElectedGovernorProvince;
   TH26.ConstitutionalPolitics = {
     PATTERNS: CONSTITUTIONAL_PATTERNS,
     PATTERN_BY_ID,
     TIER1_GOVERNOR_PROVINCES,
+    isElectedGovernorProvince,
     ensureConstitutionFields,
     getConstitutionalCourtChief,
     ideologyAffinity,

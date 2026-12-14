@@ -275,7 +275,10 @@
     if (deltas.debt) rel.debt = Math.round(TH26.clamp(rel.debt + deltas.debt, 0, 100));
     if (deltas.grudge) rel.grudge = Math.round(TH26.clamp(rel.grudge + deltas.grudge, 0, 100));
     if (rels.length > 16) {
-      rels.sort((a, b) => (Math.abs(b.warmth) + b.debt + b.grudge) - (Math.abs(a.warmth) + a.debt + a.grudge));
+      rels.sort((a, b) =>
+        (Math.abs(b.warmth || 0) + Math.abs(b.trust || 0) + Math.abs(b.respect || 0) + (b.fear || 0) + (b.debt || 0) + (b.grudge || 0)) -
+        (Math.abs(a.warmth || 0) + Math.abs(a.trust || 0) + Math.abs(a.respect || 0) + (a.fear || 0) + (a.debt || 0) + (a.grudge || 0))
+      );
       rels.length = 16;
     }
   }
@@ -349,7 +352,7 @@
           }
         }
       }
-      // 6D Relation & Vengeance Drive influence
+      // 6D Relation & Vengeance Drive influence (R1-14: includes respect & fear)
       let relBias = 0;
       if (opt.targetId && m.relations && m.relations.length) {
         const rel = m.relations.find((r) => r.targetId === opt.targetId);
@@ -358,7 +361,8 @@
           const vengBoost = (m.drives && m.drives.vengeance && dir < 0 && rel.grudge > 20)
             ? (m.drives.vengeance.deficit / 100) * (rel.grudge / 100) * 14
             : 0;
-          relBias = dir * ((rel.warmth + rel.trust) * 0.08 + rel.debt * 0.12 - rel.grudge * 0.16) + vengBoost;
+          const fearTerm = dir < 0 ? -(rel.fear || 0) * 0.08 : (rel.fear || 0) * 0.04;
+          relBias = dir * ((rel.warmth + rel.trust) * 0.08 + (rel.respect || 0) * 0.05 + rel.debt * 0.12 - rel.grudge * 0.16) + fearTerm + vengBoost;
         }
       }
       // Memory influence (trauma / betrayal / scandal / triumph — no random corruption boost from betrayal!)
@@ -374,13 +378,20 @@
           }
         }
       }
-      // Awakened Traits (empathy, aggression, reformDrive, cunning)
+      // Awakened Traits (empathy, aggression, reformDrive, cunning, loyaltyToOffice — R1-14)
       let traitBias = 0;
       if (opt.compassion) traitBias += ((t.empathy || 55) - 50) * 0.14 * opt.compassion;
       if (opt.harsh) traitBias += ((t.aggression || 50) - 50) * 0.15 * opt.harsh - ((t.empathy || 55) - 50) * 0.11 * opt.harsh;
       if (opt.confront) traitBias += ((t.aggression || 50) - 50) * 0.14 * opt.confront;
       if (opt.reform) traitBias += ((t.reformDrive || 50) - 50) * 0.16 * opt.reform;
       if (opt.tactical || opt.corrupt >= 40) traitBias += ((t.cunning || 55) - 50) * 0.11;
+      const loyDelta = (t.loyaltyToOffice || 55) - 50;
+      if (opt.redLine === 'NEVER_BETRAY_PARTY' || opt.id === 'CROSS' || opt.id === 'MOVE_CLAN' || opt.id === 'MASS_DEFECT' || opt.id === 'PULL_OUT' || opt.id === 'THREATEN_COBRA') {
+        traitBias -= loyDelta * 0.14;
+      } else if (opt.id === 'STAY' || opt.id === 'STAY_CLAN' || opt.id === 'COOPERATE' || opt.id === 'NEGOTIATE_QUOTA' || opt.id === 'KEEP_MERIT' || opt.id === 'MERIT' || opt.id === 'CONSENSUS') {
+        traitBias += loyDelta * 0.10;
+      }
+      if (opt.corrupt >= 55) traitBias -= loyDelta * 0.06;
 
       // Echo chamber reduces perceived risk; cunning tempers risk; hubris & confidence boost boldness; paranoia/fatigue add caution
       const echoDamp = 1 - (m.echoChamberPct || 20) * 0.004;
@@ -420,16 +431,32 @@
       }
     }
 
-    // Step 8: 7-Factor Explainable Thai reasonTh
+    // Step 8: 7-Factor Positive-Attribution Explainable Thai reasonTh (R1-13)
     const c = chosenObj.opt;
     const chosenLabel = c.label || c.labelTh || c.id || 'ทางเลือก';
+    let maxOtherRisk = 0;
+    for (let i = 0; i < scored.length; i++) {
+      if (scored[i] !== chosenObj && (scored[i].riskCost || 0) > maxOtherRisk) {
+        maxOtherRisk = scored[i].riskCost || 0;
+      }
+    }
+    const riskAvoidGain = Math.max(0, maxOtherRisk - (chosenObj.riskCost || 0));
+    const reasonFactors = [
+      { score: chosenObj.relBias > 4.0 ? chosenObj.relBias : 0, label: 'ความสัมพันธ์และบุญคุณความแค้นส่วนบุคคล' },
+      { score: chosenObj.memBias > 3.0 ? chosenObj.memBias : 0, label: 'บทเรียนและความทรงจำฝังใจในอดีต' },
+      { score: chosenObj.ideoFit > 3.5 ? chosenObj.ideoFit : 0, label: 'อุดมการณ์ทางการเมือง 6 แกน' },
+      { score: chosenObj.traitBias > 3.5 ? chosenObj.traitBias : 0, label: 'อุปนิสัยส่วนตัวและสไตล์การตัดสินใจ' },
+      { score: riskAvoidGain > 4.0 ? riskAvoidGain : 0, label: 'ความรอบคอบและการประเมินความเสี่ยงทางการเมือง' },
+      { score: (chosenObj.drivePull > 4.5 && chosenObj.drivePull >= chosenObj.valueFit * 0.80) ? chosenObj.drivePull : 0, label: 'แรงขับภายในและความจำเป็นเฉพาะหน้า' }
+    ];
     let dominant = 'ค่านิยมหลักและจุดยืนส่วนตัว';
-    if (Math.abs(chosenObj.relBias) > 5.5) dominant = 'ความสัมพันธ์และบุญคุณความแค้นส่วนบุคคล';
-    else if (Math.abs(chosenObj.memBias) > 4.5) dominant = 'บทเรียนและความทรงจำฝังใจในอดีต';
-    else if (Math.abs(chosenObj.ideoFit) > 4.5) dominant = 'อุดมการณ์ทางการเมือง 6 แกน';
-    else if (Math.abs(chosenObj.traitBias) > 4.5) dominant = 'อุปนิสัยส่วนตัวและสไตล์การตัดสินใจ';
-    else if (chosenObj.riskCost > 8 && (c.risk || 0) <= 20) dominant = 'ความรอบคอบและการประเมินความเสี่ยงทางการเมือง';
-    else if (chosenObj.drivePull > chosenObj.valueFit * 0.85) dominant = 'แรงขับภายในและความจำเป็นเฉพาะหน้า';
+    let bestReasonScore = 0;
+    for (let i = 0; i < reasonFactors.length; i++) {
+      if (reasonFactors[i].score > bestReasonScore) {
+        bestReasonScore = reasonFactors[i].score;
+        dominant = reasonFactors[i].label;
+      }
+    }
     const vetoNote = vetoed.length ? ` (ตัดทางเลือก "${vetoed[0].label}" เพราะ${vetoed[0].reason})` : '';
     const reasonTh = `เลือก "${chosenLabel}" โดยให้น้ำหนักกับ${dominant}${vetoNote}`;
 
@@ -521,6 +548,19 @@
           const maxGrudge = (npc.mind.relations || []).reduce((mx, r) => Math.max(mx, r.grudge || 0), 0);
           const vengTarget = TH26.clamp(12 + maxGrudge * 0.55 + ((t.aggression || 50) - 50) * 0.25, 8, 88);
           dr.vengeance.deficit = Math.round(TH26.clamp(dr.vengeance.deficit * 0.88 + vengTarget * 0.12 + rng.int(-2, 2), 8, 90));
+        }
+        // R1-14: Unfreeze belonging, autonomy & purpose drives with trait/context mean reversion
+        if (dr.belonging) {
+          const belTarget = TH26.clamp(30 + (t.socialAttunement || 55) * 0.30 + (isInPower ? -8 : 10) + ((af.mood || 0) < 0 ? 10 : 0), 12, 86);
+          dr.belonging.deficit = Math.round(TH26.clamp(dr.belonging.deficit * 0.88 + belTarget * 0.12 + rng.int(-2, 2), 8, 92));
+        }
+        if (dr.autonomy) {
+          const autTarget = TH26.clamp(28 + (100 - (t.loyaltyToOffice || 55)) * 0.35 + (t.ambition || 55) * 0.25 + (isInPower ? -10 : 12), 12, 88);
+          dr.autonomy.deficit = Math.round(TH26.clamp(dr.autonomy.deficit * 0.88 + autTarget * 0.12 + rng.int(-2, 2), 8, 92));
+        }
+        if (dr.purpose) {
+          const purTarget = TH26.clamp(28 + (t.reformDrive || 55) * 0.38 + (t.integrity || 55) * 0.16 + (govStab < 48 ? 10 : 0), 12, 88);
+          dr.purpose.deficit = Math.round(TH26.clamp(dr.purpose.deficit * 0.88 + purTarget * 0.12 + rng.int(-2, 2), 8, 92));
         }
       }
 

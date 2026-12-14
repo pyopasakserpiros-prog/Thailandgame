@@ -264,14 +264,15 @@
       const sp = world.pillars.speakers;
       if (sp) { if (sp.houseSpeakerId) protectedIds.add(sp.houseSpeakerId); protectedIds.add(sp.senateSpeakerId); if (sp.oppLeaderId) protectedIds.add(sp.oppLeaderId); }
       for (let i = 0; i < (world.pillars.bureaucrats || []).length; i++) protectedIds.add(world.pillars.bureaucrats[i].npcId);
-      // v0.5.2 + R3-07: Protect & prune sidelined inspectors under age 60 in inspectorPool
+      // v0.5.2 + R3-07 + R2-04: Protect & prune sidelined inspectors under statutory civil retirement age in inspectorPool
       if (Array.isArray(world.pillars.inspectorPool)) {
+        const retAge = (world.policyRegimes && (world.policyRegimes.retirementAge === 63 || world.policyRegimes.retirementAge === 65)) ? world.policyRegimes.retirementAge : 60;
         const sittingGovIds = new Set((world.provinces || []).map((pr) => pr && pr.governorId).filter(Boolean));
         const cleanPool = [];
         for (let i = 0; i < world.pillars.inspectorPool.length; i++) {
           const id = world.pillars.inspectorPool[i];
           const insp = world.npcById[id];
-          if (insp && insp.alive && !insp.retired && !insp.disqualified && insp.age < 60 && !sittingGovIds.has(id) && !cleanPool.includes(id)) {
+          if (insp && insp.alive && !insp.retired && !insp.disqualified && insp.age < retAge && !sittingGovIds.has(id) && !cleanPool.includes(id)) {
             cleanPool.push(id);
             protectedIds.add(insp.id);
           }
@@ -340,6 +341,9 @@
 
     // 2. Constituency 400 Seats across 77 provinces (Split-ticket: Clan + PAO + Local Rally + Local Economy + Poll)
     const activeLeaderIds = new Set(activeParties.map((p) => p.leaderId));
+    const quotaPct = (conEl && conEl.genderQuotaPct) ? conEl.genderQuotaPct : 0;
+    let electedFemaleMps = 0;
+    let electedTotalMps = 0;
     const seqBase = world.tick;
     let newSeq = 1;
     for (let i = 0; i < world.constituencies.length; i++) {
@@ -373,7 +377,12 @@
           oldMp.roleTitle = 'อดีต สส.';
         }
         seat.partyId = bestP.id;
-        const nm = TH26.genThaiName(rng, null, usedNames);
+        let fProb;
+        if (quotaPct > 0) {
+          const curFemaleRatio = electedTotalMps > 0 ? (electedFemaleMps / electedTotalMps) : 0;
+          fProb = curFemaleRatio < (quotaPct / 100) ? 0.72 : Math.max(0.44, quotaPct / 100);
+        }
+        const nm = TH26.genThaiName(rng, null, usedNames, fProb);
         // Full 7-archetype diversity for MPs!
         const newMp = {
           id: `NPC_E${el.electionNo}_${seqBase}_${newSeq++}`,
@@ -395,6 +404,11 @@
         world.npcById[newMp.id] = newMp;
         seat.mpId = newMp.id;
         seat.mpName = newMp.name;
+        electedTotalMps++;
+        if (newMp.gender === 'F') electedFemaleMps++;
+      } else {
+        electedTotalMps++;
+        if (oldMp && oldMp.gender === 'F') electedFemaleMps++;
       }
     }
 
@@ -523,23 +537,91 @@
       return { team, seats };
     }
 
+    // R1-12: Wire CA_SEN_STRENGTHEN (senateCanVotePm) & CA_PM_DIRECT_ELECT (directPmElection)
+    const meetsPmThreshold = (leadP, houseSeats) => {
+      if (houseSeats < 251) return false;
+      const senSup = TH26.computeSenatePmSupport ? TH26.computeSenatePmSupport(world, leadP) : { active: false };
+      if (senSup.active) return (houseSeats + senSup.senYes) >= senSup.jointThreshold;
+      return true;
+    };
+
     let lead = ranked[0];
-    let attempt = tryFormCoalition(ranked[0], ranked.slice(1));
+    let attempt = null;
     let runnerUpTookOver = false;
-    if (attempt.seats < 251 && ranked.length >= 2) {
-      // #2 forms rival coalition WITHOUT pulling #1 back in (2566 scenario!)
-      const alt = tryFormCoalition(ranked[1], ranked.slice(2));
-      if (alt.seats >= 251) {
-        attempt = alt;
-        lead = ranked[1];
-        runnerUpTookOver = true;
-      } else {
-        // Fallback: relax red-line to form broadest coalition
-        attempt.team = [ranked[0]];
-        attempt.seats = ranked[0].totalSeats;
-        for (let i = 1; i < ranked.length && attempt.seats < 270; i++) {
+    let senateBlockedFirst = false;
+
+    if (conEl.directPmElection && ranked.length >= 1) {
+      // Popular-vote direct PM election (0 extra RNG calls — uses plTemp ballot share + leader charisma)
+      const rawPlSum = plTemp.reduce((s, x) => s + x.share, 0) || 1;
+      const plMap = Object.create(null);
+      for (let pi = 0; pi < plTemp.length; pi++) plMap[plTemp[pi].p.id] = plTemp[pi].share;
+      let directPmParty = ranked[0];
+      let bestDirectScore = -1e9;
+      for (let ri = 0; ri < ranked.length; ri++) {
+        const rp = ranked[ri];
+        const ldr = world.npcById[rp.leaderId];
+        const attune = (ldr && ldr.mind && ldr.mind.traits) ? (ldr.mind.traits.socialAttunement || 55) : 55;
+        const ds = ((plMap[rp.id] || 0) / rawPlSum) * 100 + (attune - 50) * 0.14 + (rp.popularity || 10) * 0.20;
+        if (ds > bestDirectScore) {
+          bestDirectScore = ds;
+          directPmParty = rp;
+        }
+      }
+      lead = directPmParty;
+      attempt = tryFormCoalition(directPmParty, ranked.filter((p) => p.id !== directPmParty.id));
+      if (attempt.seats < 251) {
+        // Relax red-lines while keeping directPmParty as coalition anchor (preserves oppMinDays === 0!)
+        attempt.team = [directPmParty];
+        attempt.seats = directPmParty.totalSeats;
+        for (let i = 0; i < ranked.length && attempt.seats < 270; i++) {
+          if (ranked[i].id === directPmParty.id) continue;
           attempt.team.push(ranked[i]);
           attempt.seats += ranked[i].totalSeats;
+        }
+      }
+      if (ranked[0] && directPmParty.id !== ranked[0].id) {
+        TH26.addChronicle(
+          world, 'POLITICS',
+          `เลือกตั้งนายกฯ โดยตรงพลิกโผ! ประชาชนโหวตหัวหน้า${directPmParty.name} นั่งนายกฯ แม้${ranked[0].name} ได้ สส. อันดับ 1`,
+          `คะแนนนิยมระดับชาติส่ง ${directPmParty.name} เป็นแกนนำจัดตั้งรัฐบาลผสม ${attempt.seats} เสียงตามกติกาเลือกตั้งนายกรัฐมนตรีโดยตรง`,
+          directPmParty.leaderId, 'headline', 'ระบบเลือกตั้งนายกรัฐมนตรีโดยตรง (Popular Vote)'
+        );
+      }
+    } else {
+      attempt = tryFormCoalition(ranked[0], ranked.slice(1));
+      if (!meetsPmThreshold(ranked[0], attempt.seats) && ranked.length >= 2) {
+        const senChk0 = TH26.computeSenatePmSupport ? TH26.computeSenatePmSupport(world, ranked[0]) : { active: false };
+        if (attempt.seats >= 251 && senChk0.active) senateBlockedFirst = true;
+        // #2 forms rival coalition WITHOUT pulling #1 back in (2566 scenario!)
+        const alt = tryFormCoalition(ranked[1], ranked.slice(2));
+        if (meetsPmThreshold(ranked[1], alt.seats)) {
+          attempt = alt;
+          lead = ranked[1];
+          runnerUpTookOver = true;
+        } else {
+          // Fallback: pick anchor with strongest House+Senate support and build broad majority coalition
+          let bestAnchor = ranked[0];
+          const senChk = TH26.computeSenatePmSupport ? TH26.computeSenatePmSupport(world, ranked[0]) : { active: false };
+          if (senChk.active) {
+            let bestJoint = -1;
+            for (let ai = 0; ai < Math.min(3, ranked.length); ai++) {
+              const sInfo = TH26.computeSenatePmSupport(world, ranked[ai]);
+              const jScore = ranked[ai].totalSeats + (sInfo.senYes || 0);
+              if (jScore > bestJoint) {
+                bestJoint = jScore;
+                bestAnchor = ranked[ai];
+              }
+            }
+          }
+          lead = bestAnchor;
+          attempt.team = [bestAnchor];
+          attempt.seats = bestAnchor.totalSeats;
+          for (let i = 0; i < ranked.length && attempt.seats < 270; i++) {
+            if (ranked[i].id === bestAnchor.id) continue;
+            attempt.team.push(ranked[i]);
+            attempt.seats += ranked[i].totalSeats;
+          }
+          if (bestAnchor.id !== ranked[0].id) runnerUpTookOver = true;
         }
       }
     }
@@ -548,8 +630,10 @@
       TH26.addChronicle(
         world, 'POLITICS',
         `พลิกล็อกตั้งรัฐบาล! ${ranked[0].name} (อันดับ 1) ตั้งรัฐบาลไม่ได้ — ${lead.name} จับขั้วพลิกเกม!`,
-        `พรรคอันดับ 1 ไม่สามารถรวมเสียงเกิน 251 ได้เนื่องจากเส้นแดงอุดมการณ์ ทำให้พรรคอันดับ 2 (${lead.name}) เป็นแกนนำจัดตั้งรัฐบาลผสม ${attempt.seats} เสียงแทน`,
-        lead.leaderId, 'headline', 'เส้นแดงอุดมการณ์และความเข้ากันได้ของพรรคร่วม'
+        senateBlockedFirst
+          ? `พรรคอันดับ 1 ผ่านด่าน สส. แต่ขาดเสียงร่วม สว. ในรัฐสภา ทำให้${lead.name} จับขั้วจัดตั้งรัฐบาลผสม ${attempt.seats} เสียงแทน`
+          : `พรรคอันดับ 1 ไม่สามารถรวมเสียงเกิน 251 ได้เนื่องจากเส้นแดงอุดมการณ์ ทำให้พรรคอันดับ 2 (${lead.name}) เป็นแกนนำจัดตั้งรัฐบาลผสม ${attempt.seats} เสียงแทน`,
+        lead.leaderId, 'headline', senateBlockedFirst ? 'ด่านโหวตร่วม สส.-สว. ในรัฐสภา' : 'เส้นแดงอุดมการณ์และความเข้ากันได้ของพรรคร่วม'
       );
     }
 
@@ -632,14 +716,6 @@
           pr.paoPartyId = winnerP.id;
           const pao = world.npcById[pr.paoId];
           if (pao && pao.id !== world.parliament.pmNpcId) pao.partyId = winnerP.id;
-          if (hasElectedGov) {
-            const gov = world.npcById[pr.governorId];
-            if (gov) {
-              gov.partyId = winnerP.id;
-              gov.roleTitle = `ผู้ว่าราชการจังหวัด${pr.name} (เลือกตั้งโดยตรง)`;
-              electedGovCount++;
-            }
-          }
           if (pr.clan && pr.clan.partyId !== winnerP.id && rng.chance(0.35)) {
             pr.clan.partyId = winnerP.id;
             const head = world.npcById[pr.clan.headNpcId];
@@ -652,6 +728,21 @@
           }
         }
         changed++;
+      }
+      // R1-12: Apply direct governor election to ALL eligible provinces (not only where PAO party flipped!)
+      if (hasElectedGov) {
+        const gov = world.npcById[pr.governorId];
+        if (gov) {
+          gov.partyId = winnerP.id;
+          gov.roleTitle = `ผู้ว่าราชการจังหวัด${pr.name} (เลือกตั้งโดยตรง)`;
+          if (TH26.CIVIL_SERVICE_GRADES) {
+            gov.civilGrade = Object.assign({ key: 'POLITICAL' }, TH26.CIVIL_SERVICE_GRADES.POLITICAL);
+          }
+          gov.appointment = TH26.makeAppMeta
+            ? TH26.makeAppMeta(`ประชาชนจังหวัด${pr.name}เลือกตั้งโดยตรง`, 'ผู้ว่าราชการจังหวัดที่มาจากการเลือกตั้งโดยตรงตามรัฐธรรมนูญ (วาระ 4 ปี)', 4, world.tick, null, 'เลือกตั้งโดยตรง')
+            : { method: 'ELECTED', appointedBy: `ประชาชนจังหวัด${pr.name}เลือกตั้งโดยตรง`, termYears: 4, termEndTick: world.tick + 1460 };
+          electedGovCount++;
+        }
       }
     }
     if (needCabRealloc && TH26.allocateCabinet) TH26.allocateCabinet(world, rng);

@@ -246,8 +246,9 @@
     const eco = world.economy;
     const cl = world.clusters;
 
-    // 1. Update NHSO Hospital Liquidity (pressured by Aging Workforce Strain, helped by dev.health)
-    const aging = cl ? cl.agingWorkforceStrain : 40;
+    // 1. Update NHSO Hospital Liquidity (R2-04: wires policyRegimes agingRelief into NHSO & SSO!)
+    const sovAgingRelief = (TH26.Sovereign && TH26.Sovereign.getEffects) ? (TH26.Sovereign.getEffects(world).agingRelief || 0) : 0;
+    const aging = Math.max(15, (cl ? cl.agingWorkforceStrain : 40) - sovAgingRelief);
     const healthDev = eco.development.health || 62;
     if (rw.welfare) {
       const liqTarget = TH26.clamp(82 - aging * 0.55 + (healthDev - 55) * 0.45, 28, 92);

@@ -389,11 +389,15 @@
       }
       const procBtn = e.target.closest('[data-procure-arm]');
       if (procBtn && TH26.Defense) {
-        pushUndo('จัดซื้อยุทโธปกรณ์ ' + procBtn.dataset.procureArm);
+        const armId = procBtn.dataset.procureArm;
+        const chk = TH26.Defense.canProcureSystem ? TH26.Defense.canProcureSystem(state.world, armId) : { ok: true };
+        if (!chk.ok) { renderAll(true); return; }
+        pushUndo('จัดซื้อยุทโธปกรณ์ ' + armId);
         const rng = new TH26.SeededRNG(1); rng.state = state.world.rngState >>> 0;
-        TH26.Defense.procureSystem(state.world, procBtn.dataset.procureArm, rng);
+        const procured = TH26.Defense.procureSystem(state.world, armId, rng);
         state.world.rngState = rng.state >>> 0;
-        saveAutosave(); renderAll(true);
+        if (procured) saveAutosave();
+        renderAll(true);
         return;
       }
       const emgBtn = e.target.closest('[data-proclaim-emergency]');
@@ -1398,23 +1402,33 @@
     const w = state.world;
     const df = w.defense || { readiness: 62, arsenal: [], frontiers: [], emergencyDecreeDaysLeft: 0, nonAlignedVendors: { RUS: 62 }, procurementLog: [] };
     const catalog = (TH26.Defense && TH26.Defense.ARMS_CATALOG) || [];
+    const vendorTh = (b) => ({ USA: 'สหรัฐฯ', CHN: 'จีน', EU: 'ยุโรป', JPN_KOR: 'ญี่ปุ่น-เกาหลีใต้', ASEAN: 'อาเซียน', RUS: 'รัสเซีย/นอกขั้ว' }[b] || (TH26.BLOC_LABELS_TH && TH26.BLOC_LABELS_TH[b]) || b);
     const frontierRows = (df.frontiers || []).map((f) => `<tr>
-      <td><b>${esc(f.name)}</b><div class="muted" style="font-size:11px">${esc((f.provIds || []).join(', '))}</div></td>
+      <td><b>${esc(f.name)}</b><div class="muted" style="font-size:11px">${esc((f.provIds || []).map((pid) => (w.provinceById && w.provinceById[pid] ? w.provinceById[pid].name : pid)).join(', '))}</div></td>
       <td><div class="bar-bg"><div class="bar-fg" style="width:${pct(f.tension)}%"></div></div><b>${pct(f.tension)}%</b></td>
     </tr>`).join('');
     const logRows = (df.procurementLog || []).slice(0, 10).map((l) => `<tr>
-      <td>${esc(l.dateTh)}</td><td><b>${esc(l.name)}</b></td><td>${esc(l.vendorBloc)}</td><td>${num(l.costB)} พันล.</td><td>${esc(l.buyerName)}${l.flagged ? ' <span class="neg">(จับตา)</span>' : ''}</td>
+      <td>${esc(l.dateTh)}</td><td><b>${esc(l.name)}</b></td><td>${esc(vendorTh(l.vendorBloc))}</td><td>${num(l.costB)} พันล.</td><td>${esc(l.buyerName)}${l.flagged ? ' <span class="neg">(จับตา)</span>' : ''}</td>
     </tr>`).join('') || '<tr><td colspan="5" class="muted">ยังไม่มีการจัดซื้ออาวุธใหม่</td></tr>';
-    const buyBtns = catalog.slice(0, 8).map((a) => `<div class="subbox" style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-      <span><b>${esc(a.name)}</b> <span class="muted">(${esc(a.vendorBloc)} • ${num(a.costB)} พันล.)</span></span>
-      <button class="btn-sm" data-procure-arm="${sId(a.id)}">ซื้อ</button>
-    </div>`).join('');
+    // R3-12: Display ALL 12 arms systems with quota badge & per-model cooldown state
+    const buyBtns = catalog.map((a) => {
+      const chk = (TH26.Defense && TH26.Defense.canProcureSystem)
+        ? TH26.Defense.canProcureSystem(w, a.id)
+        : { ok: true, reason: 'OK', owned: 0, maxQty: a.maxQty || 2, cooldownDaysLeft: 0 };
+      const btnLabel = chk.reason === 'MAX_QUOTA' ? 'ครบโควตา'
+        : chk.reason === 'COOLDOWN' ? `รอ ${num(chk.cooldownDaysLeft)} วัน`
+        : (chk.owned > 0 ? 'ซื้อล็อตเพิ่ม' : 'ซื้อ');
+      return `<div class="subbox" style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+        <span><b>${esc(a.name)}</b> <span class="muted">(${esc(vendorTh(a.vendorBloc))} • ${num(a.costB)} พันล.)</span> <span class="badge">${num(chk.owned)}/${num(chk.maxQty)}</span></span>
+        <button class="btn-sm" data-procure-arm="${sId(a.id)}" ${chk.ok ? '' : 'disabled'}>${esc(btnLabel)}</button>
+      </div>`;
+    }).join('');
 
     el.innerHTML = secSubBar + `
       <div class="kpi-row">
         <div class="kpi"><div class="kpi-l">ความพร้อมรบกองทัพไทย</div><div class="kpi-v pos">${pct(df.readiness)}/100</div></div>
-        <div class="kpi"><div class="kpi-l">ยุทโธปกรณ์ในคลัง</div><div class="kpi-v">${(df.arsenal || []).length} แบบ</div></div>
-        <div class="kpi"><div class="kpi-l">ความสัมพันธ์สายนอกขั้ว (RUS)</div><div class="kpi-v">${pct(df.nonAlignedVendors && df.nonAlignedVendors.RUS)}/100</div></div>
+        <div class="kpi"><div class="kpi-l">ยุทโธปกรณ์ในคลัง</div><div class="kpi-v">${(df.arsenal || []).length}/${catalog.length} แบบ</div></div>
+        <div class="kpi"><div class="kpi-l">ความสัมพันธ์สายนอกขั้ว (รัสเซีย)</div><div class="kpi-v">${pct(df.nonAlignedVendors && df.nonAlignedVendors.RUS)}/100</div></div>
         <div class="kpi"><div class="kpi-l">พ.ร.ก. ฉุกเฉิน 14 วัน</div><div class="kpi-v ${num(df.emergencyDecreeDaysLeft) > 0 ? 'neg' : ''}">${num(df.emergencyDecreeDaysLeft) > 0 ? 'เหลือ ' + num(df.emergencyDecreeDaysLeft) + ' วัน' : 'ปกติ'}</div></div>
       </div>
       <div class="grid-2">
@@ -1425,16 +1439,19 @@
           <div class="table-wrap" style="max-height:200px"><table><thead><tr><th>วันที่</th><th>ระบบอาวุธ</th><th>ขั้ว</th><th>งบ</th><th>ผู้อนุมัติ</th></tr></thead><tbody>${logRows}</tbody></table></div>
         </div>
         <div class="card">
-          <h3>⚔️ แค็ตตาล็อกจัดซื้อยุทโธปกรณ์ (God-Sandbox)</h3>
-          ${buyBtns}
+          <h3>⚔️ แค็ตตาล็อกจัดซื้อยุทโธปกรณ์ (${catalog.length} ระบบ • God-Sandbox)</h3>
+          <div data-scroll-box style="max-height:460px;overflow-y:auto">${buyBtns}</div>
         </div>
       </div>`;
   }
 
   function renderSpaceCyberSubTab(el, secSubBar) {
     const w = state.world;
-    const sc = w.spaceCyber || { satellitesActive: 1, reconSatelliteLaunched: false, spaceportStatus: 'NOT_STARTED', spaceportProgressPct: 0, spaceRevenueB: 0, cyberShield: 58, infoWarfareMult: 1.04, cyberLog: [] };
+    const sc = w.spaceCyber || { satellitesActive: 1, reconSatelliteLaunched: false, spaceportStatus: 'NOT_STARTED', spaceportProgressPct: 0, spaceRevenueB: 0, spaceportSpentB: 0, cyberShield: 58, infoWarfareMult: 1.04, cyberLog: [] };
     const statusTh = sc.spaceportStatus === 'OPERATIONAL' ? 'เปิดใช้งานเชิงพาณิชย์แล้ว!' : sc.spaceportStatus === 'CONSTRUCTION' ? 'กำลังก่อสร้าง' : sc.spaceportStatus === 'PLANNING' ? 'กำลังศึกษาความเหมาะสม' : 'ยังไม่เริ่มโครงการ';
+    const spProvName = (w.provinceById && w.provinceById[sc.spaceportProvId] && w.provinceById[sc.spaceportProvId].name) || 'ชุมพร';
+    const satCost = num(TH26.SpaceCyber && TH26.SpaceCyber.RECON_SATELLITE_COST_B, 9.5);
+    const spTotal = num(TH26.SpaceCyber && TH26.SpaceCyber.SPACEPORT_TOTAL_COST_B, 75);
     const cLogs = (sc.cyberLog || []).filter(Boolean).map((c) => `<div class="subbox"><b>${esc(c.dateTh)}</b> — ${esc(c.title)} <span class="badge">${esc(c.outcome)}</span></div>`).join('') || '<div class="muted">ยังไม่มีเหตุการณ์โจมตีไซเบอร์ล่าสุด</div>';
 
     el.innerHTML = secSubBar + `
@@ -1447,11 +1464,11 @@
       </div>
       <div class="grid-2">
         <div class="card">
-          <h3>🚀 ยุทธศาสตร์อวกาศไทย (TH_SPACEPORT_SOUTH &amp; ดาวเทียมสอดแนม)</h3>
-          <div class="subbox">ความคืบหน้าท่าอวกาศยาน (${esc(sc.spaceportProvId || 'CPN')}): <div class="bar-bg"><div class="bar-fg" style="width:${pct(sc.spaceportProgressPct)}%"></div></div> <b>${fmtFix(sc.spaceportProgressPct, 1)}%</b></div>
+          <h3>🚀 ยุทธศาสตร์อวกาศไทย (ท่าอวกาศยานภาคใต้ &amp; ดาวเทียมสอดแนม)</h3>
+          <div class="subbox">ความคืบหน้าท่าอวกาศยาน (จ.${esc(spProvName)}): <div class="bar-bg"><div class="bar-fg" style="width:${pct(sc.spaceportProgressPct)}%"></div></div> <b>${fmtFix(sc.spaceportProgressPct, 1)}%</b> • ใช้งบสะสม <b>${fmtFix(sc.spaceportSpentB, 1)}</b> / ${num(spTotal)} พันล.</div>
           <div class="toolbar" style="margin-top:8px;gap:6px">
-            <button class="btn-sm" data-launch-sat="1" ${sc.reconSatelliteLaunched ? 'disabled' : ''}>🛰️ ปล่อยดาวเทียมสอดแนม</button>
-            <button class="btn-sm" data-start-spaceport="1" ${sc.spaceportStatus !== 'NOT_STARTED' ? 'disabled' : ''}>🚀 เริ่มโครงการท่าอวกาศยานใต้</button>
+            <button class="btn-sm" data-launch-sat="1" ${sc.reconSatelliteLaunched ? 'disabled' : ''}>🛰️ ปล่อยดาวเทียมสอดแนม (${satCost} พันล.)</button>
+            <button class="btn-sm" data-start-spaceport="1" ${sc.spaceportStatus !== 'NOT_STARTED' ? 'disabled' : ''}>🚀 เริ่มโครงการท่าอวกาศยานใต้ (${spTotal} พันล.)</button>
           </div>
         </div>
         <div class="card">
@@ -1980,7 +1997,26 @@
   function renderEditTab(el) {
     const w = state.world;
     const npc = w.npcById[state.selectedNpcId] || w.npcById[w.parliament.pmNpcId];
+    const canEditNpc = !!(npc && npc.alive && npc.mind);
+    const deadTag = (npc && !npc.alive) ? ' <span class="neg">(ถึงแก่อนิจกรรม)</span>' : '';
     const logHtml = (w.editLog || []).slice(0, 8).map((l) => `<div class="muted" style="font-size:11px">• [${esc(l.dateTh)}] ${esc(l.action)}</div>`).join('') || '<div class="muted" style="font-size:11px">ยังไม่มีประวัติการทดลอง</div>';
+
+    const makeRng = () => {
+      const r = new TH26.SeededRNG(1);
+      r.state = (w.rngState >>> 0) || 1;
+      return r;
+    };
+    const ensureLiveMind = (n) => {
+      if (!n || !n.mind) return false;
+      if (!n.alive) {
+        alert('ไม่สามารถปรับแก้จิตใจบุคคลที่ถึงแก่อนิจกรรมแล้วได้');
+        return false;
+      }
+      n.mind.locks = n.mind.locks || {};
+      n.mind.traits = n.mind.traits || {};
+      n.mind.affect = n.mind.affect || {};
+      return true;
+    };
 
     el.innerHTML = `<div class="grid-2">
       <div class="card">
@@ -1988,12 +2024,12 @@
           <h3>✏️ แทรกแซงสมอง NPC (God-Sandbox)</h3>
           <button class="btn-sm" id="edUndo" ${state.undoStack.length ? '' : 'disabled'}>↩️ Undo (${state.undoStack.length})</button>
         </div>
-        <div class="subbox">เป้าหมายปัจจุบัน: <b>${esc(npc ? npc.name : '-')}</b> (${esc(npc ? npc.roleTitle : '-')}) — คลิกชื่อใครก็ได้ในเกมเพื่อเปลี่ยนเป้าหมาย</div>
+        <div class="subbox">เป้าหมายปัจจุบัน: <b>${esc(npc ? npc.name : '-')}</b>${deadTag} (${esc(npc ? npc.roleTitle : '-')}) — คลิกชื่อใครก็ได้ในเกมเพื่อเปลี่ยนเป้าหมาย</div>
         <div class="btn-stack">
-          <button class="btn-act" id="edClean">✨ ล็อกความซื่อสัตย์ 96 (ป้องกันแผลศีลธรรมงอกใหม่)</button>
-          <button class="btn-act" id="edCorrupt">😈 กดความซื่อสัตย์ 18 + เพิ่มความทะเยอทะยาน 95</button>
-          <button class="btn-act" id="edMemory">🧠 ปลูกความทรงจำ "ถูกหักหลังทางการเมือง"</button>
-          <button class="btn-act" id="edUnlock">🔓 ปลดล็อกค่าความซื่อสัตย์ทั้งหมด</button>
+          <button class="btn-act" id="edClean" ${canEditNpc ? '' : 'disabled'}>✨ ล็อกความซื่อสัตย์ 96 (ป้องกันแผลศีลธรรมงอกใหม่)</button>
+          <button class="btn-act" id="edCorrupt" ${canEditNpc ? '' : 'disabled'}>😈 กดความซื่อสัตย์ 18 + เพิ่มความทะเยอทะยาน 95</button>
+          <button class="btn-act" id="edMemory" ${canEditNpc ? '' : 'disabled'}>🧠 ปลูกความทรงจำ "ถูกหักหลังทางการเมือง"</button>
+          <button class="btn-act" id="edUnlock" ${canEditNpc ? '' : 'disabled'}>🔓 ปลดล็อกค่าความซื่อสัตย์ทั้งหมด</button>
         </div>
         <h4 style="margin-top:12px">บันทึกการทดลอง God-Sandbox</h4>
         <div class="subbox">${logHtml}</div>
@@ -2030,19 +2066,19 @@
       renderAll(true);
     };
     $('edClean').onclick = () => {
-      if (!npc) return;
+      if (!ensureLiveMind(npc)) return;
       pushUndo(`ล็อกความซื่อสัตย์ ${npc.name} = 96`);
       npc.mind.traits.integrity = 96; npc.mind.affect.integrityScar = 0; npc.mind.locks.integrity = 96;
       saveAutosave(); renderAll(true);
     };
     $('edCorrupt').onclick = () => {
-      if (!npc) return;
+      if (!ensureLiveMind(npc)) return;
       pushUndo(`ปรับสมอง ${npc.name} เป็นสายทะเยอทะยานเสี่ยงทุจริต`);
       delete npc.mind.locks.integrity; npc.mind.traits.integrity = 18; npc.mind.traits.ambition = 95;
       saveAutosave(); renderAll(true);
     };
     $('edMemory').onclick = () => {
-      if (!npc) return;
+      if (!ensureLiveMind(npc)) return;
       pushUndo(`ปลูกความทรงจำหักหลังให้ ${npc.name}`);
       let betrayerId = w.parliament.pmNpcId;
       if (!betrayerId || betrayerId === npc.id) {
@@ -2056,7 +2092,7 @@
       saveAutosave(); renderAll(true);
     };
     $('edUnlock').onclick = () => {
-      if (!npc) return;
+      if (!ensureLiveMind(npc)) return;
       pushUndo(`ปลดล็อกความซื่อสัตย์ ${npc.name}`);
       npc.mind.locks = {};
       saveAutosave(); renderAll(true);
@@ -2066,10 +2102,14 @@
         alert('ไม่สามารถยุบสภาได้! ติดล็อกรัฐธรรมนูญ ม.151 ระหว่างญัตติอภิปรายไม่ไว้วางใจ');
         return;
       }
+      if (w.election && w.election.active) {
+        alert('ขณะนี้อยู่ระหว่างฤดูเลือกตั้ง 45 วันแล้ว');
+        return;
+      }
       pushUndo('สั่งยุบสภาเลือกตั้ง 45 วัน');
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       TH26.startElectionCampaign(w, rng, 'ประกาศยุบสภา (God-Sandbox)');
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edM151').onclick = () => {
@@ -2077,20 +2117,31 @@
         alert('ไม่สามารถยื่นญัตติซักฟอก (ม.151) ได้ระหว่างฤดูเลือกตั้ง');
         return;
       }
-      pushUndo('จุดชนวนศึกซักฟอก ม.151');
-      const rng = new TH26.SeededRNG(w.rngState);
+      if (w.parliament.activeNoConfidence) {
+        alert('มีญัตติอภิปรายไม่ไว้วางใจ (ม.151) ค้างพิจารณาในสภาอยู่แล้ว');
+        return;
+      }
+      if (!w.parliament.cabinet || !w.parliament.cabinet.length) return;
       const opp = w.parties.filter((p) => p.active && !p.inGovernment).sort((a, b) => b.totalSeats - a.totalSeats)[0];
-      const oppLdr = opp ? w.npcById[opp.leaderId] : null;
+      if (!opp) {
+        alert('ไม่มีพรรคฝ่ายค้านที่พร้อมยื่นญัตติซักฟอก');
+        return;
+      }
+      pushUndo('จุดชนวนศึกซักฟอก ม.151');
+      const rng = makeRng();
+      const oppLdr = w.npcById[opp.leaderId] || null;
       w.parliament.lastM151Year = 0;
       TH26.triggerNoConfidence(w, rng, opp, oppLdr, 'แทรกแซงโดย God-Sandbox');
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edOil').onclick = () => { pushUndo('สงครามน้ำมันตะวันออกกลาง'); TH26.applyExternalEvent(w, TH26.EXTERNAL_EVENTS[0]); saveAutosave(); renderAll(true); };
     $('edFlood').onclick = () => {
       pushUndo('มหาอุทกภัยลุ่มน้ำหลัก');
       w.provinces.forEach((p) => { if (p.basin === 'CHAOPHRAYA' || p.basin === 'PING' || p.basin === 'NAN') p.floodSeverity = 78; });
-      w.climate.floodIndex = 14.5;
+      w.climate = w.climate || { floodIndex: 0, droughtIndex: 0, peakPm25: 35 };
+      const floodSum = w.provinces.reduce((s, p) => s + (p.floodSeverity || 0), 0);
+      w.climate.floodIndex = TH26.round1(floodSum / Math.max(1, w.provinces.length));
       TH26.addChronicle(w, 'CLIMATE', 'วิกฤตมหาอุทกภัยลุ่มน้ำเจ้าพระยา-ปิง-น่าน! (God-Sandbox)', 'มวลน้ำมหาศาลไหลบ่าเข้าพื้นที่เศรษฐกิจและเกษตรกรรมภาคกลาง-เหนือ', null, 'headline', 'แทรกแซงจำลองภัยพิบัติโดย God-Sandbox');
       saveAutosave(); renderAll(true);
     };
@@ -2103,31 +2154,35 @@
       saveAutosave(); renderAll(true);
     };
     $('edRateCut').onclick = () => {
+      if (w.economy.policyRatePct <= 0.75) {
+        alert('อัตราดอกเบี้ยนโยบายอยู่ที่ระดับต่ำสุด 0.75% แล้ว');
+        return;
+      }
       pushUndo('ลดดอกเบี้ย กนง. -0.50%');
-      w.economy.policyRatePct = TH26.round2(Math.max(0.5, w.economy.policyRatePct - 0.5));
+      w.economy.policyRatePct = TH26.round2(Math.max(0.75, w.economy.policyRatePct - 0.5));
       TH26.addChronicle(w, 'ECONOMY', `กนง. ลดดอกเบี้ยฉุกเฉินเหลือ ${w.economy.policyRatePct.toFixed(2)}% (God-Sandbox)`, 'กระตุ้นสภาพคล่อง SME และตลาดทุน', null, 'major', 'แทรกแซงโดย God-Sandbox');
       saveAutosave(); renderAll(true);
     };
     $('edFtSpike').onclick = () => {
       pushUndo('เรียกประชุมเคาะค่าไฟ Ft ฉุกเฉิน');
       w.external.oilPriceUsd = TH26.round1(Math.min(140, w.external.oilPriceUsd + 16));
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       if (TH26.runFtElectricityDecision) TH26.runFtElectricityDecision(w, rng);
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edGreyOp').onclick = () => {
       pushUndo('ปฏิบัติการกวาดล้างทุนเทาชายแดน');
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       if (TH26.runBorderAndGreyCapitalOp) TH26.runBorderAndGreyCapitalOp(w, rng);
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edDinner').onclick = () => {
       pushUndo('จัดวงดินเนอร์พรรคร่วมรัฐบาล');
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       if (TH26.runCoalitionDinnerTalks) TH26.runCoalitionDinnerTalks(w, rng);
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edSoftPower').onclick = () => {
@@ -2141,23 +2196,23 @@
     };
     $('edBotClash').onclick = () => {
       pushUndo('ศึกงัดข้อ รมว.คลัง vs ผู้ว่าฯ ธปท.');
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       if (TH26.runBotMpcDecision) TH26.runBotMpcDecision(w, rng, true);
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edAdminCourt').onclick = () => {
       pushUndo('คดีสัมปทานเข้าศาลปกครองสูงสุด');
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       if (TH26.runAdminCourtRuling) TH26.runAdminCourtRuling(w, rng);
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edMerger').onclick = () => {
       pushUndo('ทุนใหญ่ยื่นดีลควบรวมเข้า กขค./กสทช.');
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       if (TH26.runMergerAntitrustReview) TH26.runMergerAntitrustReview(w, rng);
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edNhsoCrunch').onclick = () => {
@@ -2167,16 +2222,16 @@
     };
     $('edAppointSeason').onclick = () => {
       pushUndo('เปิดโผแต่งตั้งปลัด มท. & ผู้ว่าฯ ธปท. ผ่านสมอง Human Core');
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       if (TH26.runHumanCoreAppointmentSeason) TH26.runHumanCoreAppointmentSeason(w, rng, true);
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edTransferPolitics').onclick = () => {
       pushUndo('จำลองเกมโยกย้ายผู้ว่าฯ (ย้ายเนียน vs ศาลปกครองเพิกถอน)');
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       if (TH26.runPoliticalTransferOrSideline) TH26.runPoliticalTransferOrSideline(w, rng, true);
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
   }

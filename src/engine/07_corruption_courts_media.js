@@ -387,7 +387,13 @@
             for (let pi = 0; pi < world.provinces.length; pi++) {
               const pr = world.provinces[pi];
               if (pr.governorId === mNpc.id) {
-                const rep = spawnCleanRep('NPC_GOV_DQ', 48, 56, 'GOVERNOR', pr.isSpecial ? 'ผู้ว่าราชการกรุงเทพมหานคร' : `ผู้ว่าราชการจังหวัด${pr.name} (มท.)`);
+                const isElGov = TH26.isElectedGovernorProvince ? TH26.isElectedGovernorProvince(world, pr) : pr.isSpecial;
+                const govTitle = pr.isSpecial ? 'ผู้ว่าราชการกรุงเทพมหานคร' : isElGov ? `ผู้ว่าราชการจังหวัด${pr.name} (เลือกตั้งโดยตรง)` : `ผู้ว่าราชการจังหวัด${pr.name} (มท.)`;
+                const rep = spawnCleanRep('NPC_GOV_DQ', 48, 56, 'GOVERNOR', govTitle);
+                if (TH26.CIVIL_SERVICE_GRADES) {
+                  const gk = isElGov ? 'POLITICAL' : 'S2_C10';
+                  rep.civilGrade = Object.assign({ key: gk }, TH26.CIVIL_SERVICE_GRADES[gk]);
+                }
                 pr.governorId = rep.id; pr.governorName = rep.name;
               }
               if (pr.paoId === mNpc.id) {
@@ -530,12 +536,23 @@
 
     world.society.overallApproval = TH26.round1(weightedSum);
 
+    const localFiscalShare = (world.constitution && typeof world.constitution.localFiscalSharePct === 'number') ? world.constitution.localFiscalSharePct : 30;
+    const localExtra = Math.max(0, localFiscalShare - 30);
+    let provUnrestSum = 0;
     for (let i = 0; i < world.provinces.length; i++) {
       const pr = world.provinces[i];
       const localPenalty = pr.floodSeverity * 0.16 + pr.droughtSeverity * 0.13 + (pr.pm25 > 75 ? 6 : 0);
-      pr.approval = TH26.round1(TH26.clamp(pr.approval * 0.82 + (world.society.overallApproval - localPenalty) * 0.18 + rng.float(-1.5, 1.5), 10, 94));
+      const localLift = !pr.isSpecial ? localExtra * 0.05 : 0;
+      pr.approval = TH26.round1(TH26.clamp(pr.approval * 0.82 + (world.society.overallApproval - localPenalty + localLift) * 0.18 + rng.float(-1.5, 1.5), 10, 94));
       pr.unrest = TH26.round1(TH26.clamp(100 - pr.approval - 18 + localPenalty * 0.6, 2, 95));
+      provUnrestSum += pr.unrest;
     }
+    // R2-06: Weekly national unrest convergence toward 77-province baseline + active protests - emergency decree cooling
+    const avgProvUnrest = provUnrestSum / Math.max(1, world.provinces.length);
+    const protestPush = world.society.activeProtests.length * 6.5;
+    const decreeCool = (world.defense && world.defense.emergencyDecreeDaysLeft > 0) ? -6 : 0;
+    const targetNatUnrest = TH26.clamp(avgProvUnrest * 0.72 + protestPush + decreeCool, 8, 92);
+    world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) * 0.88 + targetNatUnrest * 0.12, 5, 95));
 
     // Spawn organic protest if any group approval < 43 (suppressed during active 14-day Emergency Decree)
     const decreeOn = !!(world.defense && world.defense.emergencyDecreeDaysLeft > 0);

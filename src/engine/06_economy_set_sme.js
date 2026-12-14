@@ -94,10 +94,30 @@
     return corps;
   }
 
+  // R2-10: 0-RNG 5-Tourism-Hub composite index helper (BKK, PKT, CMI, CBI, SNI)
+  function getTourismHubAvg(world) {
+    const ext = world && world.external;
+    const fb = ext ? TH26.finiteNum(ext.tourismIndex, 100) : 100;
+    const hubs = world && world.clusters && world.clusters.tourismHubs;
+    if (!hubs || typeof hubs !== 'object') return fb;
+    const keys = ['BKK', 'PKT', 'CMI', 'CBI', 'SNI'];
+    let sum = 0;
+    let cnt = 0;
+    for (let i = 0; i < keys.length; i++) {
+      const h = hubs[keys[i]];
+      if (h && typeof h.idx === 'number' && Number.isFinite(h.idx)) {
+        sum += h.idx;
+        cnt++;
+      }
+    }
+    return cnt > 0 ? (sum / cnt) : fb;
+  }
+
   function stepEconomyDaily(world, rng) {
     const eco = world.economy;
     const ext = world.external;
     const dev = eco.development;
+    const effTourism = TH26.finiteNum(ext.tourismIndex, 100) * 0.45 + getTourismHubAvg(world) * 0.55;
 
     // FIX P0 #1: Fundamental-Anchored Stock Valuation with gentle mean-reversion (zero sawtooth clamping!)
     const macroValMult = TH26.clamp(
@@ -115,7 +135,7 @@
 
       let secMult = 1.0;
       if (c.sensitivity === 'oil') secMult += (ext.oilPriceUsd - 78) * 0.003;
-      if (c.sensitivity === 'tourism') secMult += (ext.tourismIndex - 100) * 0.004 - world.society.activeProtests.length * 0.04;
+      if (c.sensitivity === 'tourism') secMult += (effTourism - 100) * 0.004 - world.society.activeProtests.length * 0.04;
       if (c.sensitivity === 'infra') secMult += (dev.infra - 55) * 0.003;
       if (c.sensitivity === 'fdi') secMult += (ext.fdiIndex - 100) * 0.004;
       if (c.sensitivity === 'consumption') secMult += (world.society.overallApproval - 52) * 0.003;
@@ -190,11 +210,13 @@
     dev.health = TH26.round1(TH26.clamp(dev.health - dynDecay(dev.health, 0.24), 25, 94));
     dev.climate = TH26.round1(TH26.clamp(dev.climate - dynDecay(dev.climate, 0.24), 20, 94));
 
-    // Structural GDP potential + Business Cycle Wave + Aging Workforce Drag (realistic recessions possible!)
+    // Structural GDP potential + Business Cycle Wave + Aging Workforce Drag (R2-04: agingRelief wired; R2-10: tourismHubs wired; R3-10: spaceRevenueB wired)
+    const sovEff = TH26.Sovereign ? TH26.Sovereign.getEffects(world) : { taxReliefMonthly: 0, growthOffset: 0, inflationOffset: 0, smeOffset: 0, agingRelief: 0 };
     const structScore = (dev.infra + dev.industry + dev.education + dev.health + dev.climate) / 5;
     const debtDrag = Math.max(0, eco.publicDebtPct - 68) * 0.055;
-    const agingStrain = world.clusters ? (world.clusters.agingWorkforceStrain || 40) : 40;
-    const agingDrag = Math.max(0, agingStrain - 42) * 0.024;
+    const rawAgingStrain = world.clusters ? (world.clusters.agingWorkforceStrain || 40) : 40;
+    const effectiveAging = Math.max(15, rawAgingStrain - (sovEff.agingRelief || 0));
+    const agingDrag = Math.max(0, effectiveAging - 42) * 0.024;
     const cycleWave = Math.sin((world.tick / 365) * 0.85 + (world.seed % 7)) * 1.15;
     if (!eco.recessionMonthsLeft && rng.chance(0.011)) {
       eco.recessionMonthsLeft = rng.int(4, 9);
@@ -208,10 +230,14 @@
     const recessionHit = (eco.recessionMonthsLeft && eco.recessionMonthsLeft > 0) ? (eco.recessionMonthsLeft--, -2.6) : 0;
     const globalPulse = ((ext.globalGrowthPct !== undefined ? ext.globalGrowthPct : 2.7) - 2.7) * 0.24;
     const megaGdpBoost = (world.megaprojects && typeof world.megaprojects.structuralGdpBoost === 'number') ? world.megaprojects.structuralGdpBoost : 0;
-    const sovEff = TH26.Sovereign ? TH26.Sovereign.getEffects(world) : { taxReliefMonthly: 0, growthOffset: 0, inflationOffset: 0, smeOffset: 0 };
+    const gdpBNow = Math.max(12000, (eco.gdpTrillionThb || 18.5) * 1000);
+    const spaceRevB = (world.spaceCyber && world.spaceCyber.spaceportStatus === 'OPERATIONAL')
+      ? TH26.finiteNum(world.spaceCyber.spaceRevenueB, 0) : 0;
+    const spaceGdpBoost = spaceRevB > 0 ? TH26.clamp((spaceRevB / gdpBNow) * 100 * 1.15, 0, 0.35) : 0;
+    const effTourism = TH26.finiteNum(ext.tourismIndex, 100) * 0.45 + getTourismHubAvg(world) * 0.55;
     const targetGrowth = TH26.clamp(
-      2.1 + cycleWave + recessionHit + globalPulse + megaGdpBoost + sovEff.growthOffset + (structScore - 58) * 0.036 + (eco.smeHealth - 55) * 0.025 +
-      (ext.exportDemandIndex - 100) * 0.034 + (ext.tourismIndex - 100) * 0.024 -
+      2.1 + cycleWave + recessionHit + globalPulse + megaGdpBoost + spaceGdpBoost + sovEff.growthOffset + (structScore - 58) * 0.036 + (eco.smeHealth - 55) * 0.025 +
+      (ext.exportDemandIndex - 100) * 0.034 + (effTourism - 100) * 0.024 -
       (eco.policyRatePct - 1.75) * 0.38 - debtDrag - agingDrag - world.society.activeProtests.length * 0.35,
       -4.2, 5.8
     );
@@ -238,15 +264,18 @@
     const targetHhDebt = TH26.clamp(84 + (eco.inflationPct - 2.0) * 2.5 + (55 - eco.smeHealth) * 0.35 - (eco.gdpGrowthPct - 2.6) * 2.2, 62, 104);
     eco.householdDebtPct = TH26.round1(eco.householdDebtPct * 0.90 + targetHhDebt * 0.10 + rng.float(-0.3, 0.3));
 
-    // v0.5.2 Quantitative Macro: Fisher-Domar Debt Dynamics with 2%/mo Bond Rollover Coupon
+    // v0.5.2 + R2-11 + R1-12 + R3-10: Fisher-Domar Debt Dynamics with 4-decimal Bond Rollover Coupon, Local Fiscal Share & Spaceport Concession Relief
     if (typeof eco.avgDebtCouponPct !== 'number' || !Number.isFinite(eco.avgDebtCouponPct)) {
       eco.avgDebtCouponPct = 2.65;
     }
     const newIssueYield = (world.sovereign && typeof world.sovereign.bondYield10YPct === 'number') ? world.sovereign.bondYield10YPct : (eco.policyRatePct + 0.85 + Math.max(0, eco.publicDebtPct - 68) * 0.04);
-    eco.avgDebtCouponPct = TH26.round2(TH26.clamp(eco.avgDebtCouponPct * 0.98 + newIssueYield * 0.02, 1.2, 8.5));
+    eco.avgDebtCouponPct = TH26.round4(TH26.clamp(eco.avgDebtCouponPct * 0.98 + newIssueYield * 0.02, 1.2, 8.5));
     const nominalGrowthPct = eco.gdpGrowthPct + eco.inflationPct;
     const rMinusGMonthly = (eco.avgDebtCouponPct - nominalGrowthPct) / 1200;
-    const primaryBalanceDelta = 0.065 + sovEff.taxReliefMonthly - (eco.gdpGrowthPct - 2.1) * 0.095 - (world.corruption.transparencyIndex - 50) * 0.004;
+    const localFiscalShare = (world.constitution && typeof world.constitution.localFiscalSharePct === 'number') ? world.constitution.localFiscalSharePct : 30;
+    const localExtra = Math.max(0, localFiscalShare - 30);
+    const spaceFiscalRelief = spaceRevB > 0 ? TH26.clamp(((spaceRevB * 0.30) / gdpBNow) * 100 / 12, 0, 0.04) : 0;
+    const primaryBalanceDelta = 0.065 + sovEff.taxReliefMonthly + localExtra * 0.0015 - spaceFiscalRelief - (eco.gdpGrowthPct - 2.1) * 0.095 - (world.corruption.transparencyIndex - 50) * 0.004;
     const anchorGap = 64.0 - eco.publicDebtPct;
     const fiscalAnchor = eco.publicDebtPct <= 75
       ? anchorGap * 0.015
@@ -296,7 +325,7 @@
       let marginTarget = 12.5 + (eco.gdpGrowthPct - 2.3) * 1.4 - (ftRate - 4.18) * 1.8;
       if (c.sensitivity === 'rate') marginTarget += (eco.policyRatePct - 1.75) * 2.2;
       else if (c.sensitivity === 'oil') marginTarget += (ext.oilPriceUsd - 76) * 0.08;
-      else if (c.sensitivity === 'tourism') marginTarget += (ext.tourismIndex - 100) * 0.12;
+      else if (c.sensitivity === 'tourism') marginTarget += (effTourism - 100) * 0.12;
       else if (c.sensitivity === 'export') marginTarget += (ext.exportDemandIndex - 100) * 0.10;
       else if (c.sensitivity === 'fdi') marginTarget += (ext.fdiIndex - 100) * 0.09;
       marginTarget = TH26.clamp(marginTarget, 2.5, 32.0);
@@ -332,18 +361,24 @@
     const targetGppB = eco.gdpTrillionThb * 1000;
     const eecSet = new Set(['CBI', 'RYG', 'CCO']);
     const eecTilt = world.clusters ? ((world.clusters.eecIndex - 58) * 0.00012) : 0;
+    const tourHubsMap = (world.clusters && world.clusters.tourismHubs) || null;
+    const spProvId = (world.spaceCyber && world.spaceCyber.spaceportStatus === 'OPERATIONAL' && spaceRevB > 0)
+      ? (world.spaceCyber.spaceportProvId || 'CPN') : null;
     for (let i = 0; i < world.provinces.length; i++) {
       const pr = world.provinces[i];
       const disasterDrag = (pr.floodSeverity * 0.04) + (pr.droughtSeverity * 0.03) + (pr.pm25 > 65 ? 0.4 : 0);
-      const localBonus = eecSet.has(pr.id) ? eecTilt : 0;
-      let nextGpp = Math.max(5, pr.gppB * (1 + (eco.gdpGrowthPct - disasterDrag * 0.45) / 1200 + localBonus));
+      const hubObj = tourHubsMap && tourHubsMap[pr.id];
+      const tourTilt = hubObj ? ((TH26.finiteNum(hubObj.idx, 100) - 100) * 0.00010) : 0;
+      const localBonus = (eecSet.has(pr.id) ? eecTilt : 0) + (!pr.isSpecial ? localExtra * 0.00008 : 0) + tourTilt;
+      const spaceGppAdd = (spProvId && pr.id === spProvId) ? (spaceRevB / 12) * 0.25 : 0;
+      let nextGpp = Math.max(5, pr.gppB * (1 + (eco.gdpGrowthPct - disasterDrag * 0.45) / 1200 + localBonus) + spaceGppAdd);
       if (pr.baseGppShare > 0) {
         const anchorGpp = targetGppB * pr.baseGppShare;
         nextGpp = nextGpp * 0.985 + anchorGpp * 0.015;
       }
       pr.gppB = nextGpp;
       rawGppSum += pr.gppB;
-      pr.smeHealth = TH26.round1(TH26.clamp(pr.smeHealth * 0.7 + eco.smeHealth * 0.3 - disasterDrag * 0.6 + rng.float(-1.5, 1.5), 15, 94));
+      pr.smeHealth = TH26.round1(TH26.clamp(pr.smeHealth * 0.7 + eco.smeHealth * 0.3 + (!pr.isSpecial ? localExtra * 0.04 : 0) - disasterDrag * 0.6 + rng.float(-1.5, 1.5), 15, 94));
     }
     const normFactor = rawGppSum > 0 ? (targetGppB / rawGppSum) : 1;
     for (let i = 0; i < world.provinces.length; i++) {

@@ -474,7 +474,7 @@
         TH26.Mind.updateRelation(ldr, partyLdr.id, partyLdr.name, { trust: -8, grudge: 8 });
       }
       if (world.society && world.society.media) {
-        world.society.media.viralHeat = TH26.round1(TH26.clamp((world.society.media.viralHeat || 40) + 6, 5, 100));
+        world.society.media.socialViralTemp = Math.round(TH26.clamp((world.society.media.socialViralTemp || 48) + 6, 18, 95));
       }
       TH26.addChronicle(
         world, 'POLITICS',
@@ -660,7 +660,9 @@
         const grp = (world.society && world.society.groups || []).find((g) => g.id === pl.groupId);
         if (grp) grp.approval = TH26.round1(TH26.clamp(grp.approval - pen, 8, 95));
         if (party) party.popularity = TH26.round1(TH26.clamp((party.popularity || 10) - pen * 0.55, 1, 65));
-        world.society.media.viralHeat = TH26.round1(TH26.clamp((world.society.media.viralHeat || 40) + 8, 5, 100));
+        if (world.society && world.society.media) {
+          world.society.media.socialViralTemp = Math.round(TH26.clamp((world.society.media.socialViralTemp || 48) + 8, 18, 95));
+        }
         world.parliament.pledgeHistory.unshift({
           dateTh: pl.resolvedDateTh, partyName: pl.partyName, title: pl.title, status: 'BROKEN'
         });

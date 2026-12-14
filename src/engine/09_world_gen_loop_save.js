@@ -73,6 +73,116 @@
       const p = cs.partyId && w.parties.find((x) => x.id === cs.partyId);
       if (p) p.popularity = TH26.round1(TH26.clamp(p.popularity - 1.8, 1.5, 55));
     });
+
+    // R2-06: POLICY_REGIME_CHANGED domino listener (0 RNG, anti-toggle-farm asymmetric reactions!)
+    bus.on('POLICY_REGIME_CHANGED', (w, payload) => {
+      if (!payload || !payload.key) return;
+      const { key, prev, value } = payload;
+      const groups = (w.society && Array.isArray(w.society.groups)) ? w.society.groups : [];
+      const corps = (w.economy && Array.isArray(w.economy.corporations)) ? w.economy.corporations : [];
+      const nudgeGrp = (gid, delta) => {
+        const g = groups.find((x) => x && x.id === gid);
+        if (g) g.approval = TH26.round1(TH26.clamp(g.approval + delta, 10, 95));
+      };
+      const nudgeSector = (secId, field, delta) => {
+        for (let i = 0; i < corps.length; i++) {
+          if (corps[i] && corps[i].sectorId === secId) {
+            corps[i][field] = TH26.round4(TH26.clamp((corps[i][field] || 0) + delta, -0.15, 0.15));
+          }
+        }
+      };
+      const bumpViral = (d) => {
+        if (w.society && w.society.media) {
+          w.society.media.socialViralTemp = Math.round(TH26.clamp((w.society.media.socialViralTemp || 48) + d, 18, 95));
+        }
+      };
+
+      if (key === 'vatRatePct') {
+        if (value > prev) {
+          const extra = value >= 10 ? 1 : 0;
+          nudgeGrp('middle', -3.5 - extra * 2.0);
+          nudgeGrp('labor', -3.0 - extra * 1.5);
+          nudgeGrp('sme', -2.5);
+          nudgeGrp('elderly', -2.0);
+          bumpViral(8);
+        } else {
+          nudgeGrp('middle', 2.0);
+          nudgeGrp('labor', 1.5);
+          nudgeGrp('sme', 1.5);
+        }
+      } else if (key === 'foreignLeaseYears') {
+        if (value >= 99) {
+          nudgeGrp('farmer', -3.5);
+          nudgeGrp('middle', -2.5);
+          nudgeGrp('youth', -2.0);
+          nudgeGrp('tycoon', 2.5);
+          nudgeSector('PROP', 'govContractBoost', 0.010);
+          bumpViral(10);
+        } else if (prev >= 99 && value < 99) {
+          nudgeSector('PROP', 'scandalPenalty', 0.010);
+        } else if (value === 50 && prev === 30) {
+          nudgeGrp('tycoon', 1.5);
+          nudgeGrp('middle', -1.0);
+        }
+      } else if (key === 'retirementAge') {
+        if (value > prev) {
+          nudgeGrp('labor', -3.0);
+          nudgeGrp('bureaucrat', -2.5);
+          nudgeGrp('youth', -1.5);
+          bumpViral(6);
+        } else {
+          nudgeGrp('labor', 1.5);
+          nudgeGrp('bureaucrat', 1.0);
+        }
+      } else if (key === 'carbonPricing') {
+        if (value === 'CARBON_TAX_BORDER') {
+          nudgeGrp('sme', -2.5);
+          nudgeGrp('farmer', -2.0);
+          nudgeGrp('youth', 2.0);
+          nudgeGrp('middle', 1.5);
+          nudgeSector('ENERGY', 'scandalPenalty', 0.008);
+          bumpViral(5);
+        }
+      } else if (key === 'tradeTariffMode') {
+        if (value === 'PROTECTIVE') {
+          nudgeGrp('sme', 2.0);
+          nudgeGrp('farmer', 2.0);
+          nudgeGrp('middle', -2.0);
+          nudgeGrp('tycoon', -2.0);
+        } else if (value === 'OPEN_FTA') {
+          nudgeGrp('tycoon', 2.0);
+          nudgeGrp('middle', 1.5);
+          nudgeGrp('sme', -2.5);
+          nudgeGrp('farmer', -2.0);
+        }
+      } else if (key === 'gridAccessMode') {
+        if (value === 'FULL_DEREGULATED') {
+          nudgeGrp('sme', 2.0);
+          nudgeGrp('middle', 2.0);
+          nudgeGrp('bureaucrat', -2.0);
+          nudgeSector('ENERGY', 'scandalPenalty', 0.010);
+        }
+      } else if (key === 'digitalPlatformTax') {
+        if (value === 'STRICT_7') {
+          nudgeGrp('sme', 1.5);
+          nudgeGrp('youth', -2.0);
+          nudgeGrp('middle', -1.5);
+          nudgeSector('TECH', 'scandalPenalty', 0.008);
+        }
+      } else if (key === 'botMandate') {
+        if (value === 'GOV_SUBORDINATE') {
+          nudgeGrp('middle', -2.5);
+          nudgeGrp('tycoon', -2.0);
+          nudgeSector('BANK', 'scandalPenalty', 0.012);
+          if (w.economy) w.economy.setIndex = TH26.round1(TH26.clamp(w.economy.setIndex * 0.992, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
+          if (w.society && w.society.media) w.society.media.fakeNewsHeat = TH26.round1(TH26.clamp((w.society.media.fakeNewsHeat || 25) + 5, 5, 95));
+          if (w.society) w.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(w.society.unrest, 18) + 2.5, 0, 100));
+        } else if (prev === 'GOV_SUBORDINATE' && value === 'INDEPENDENT') {
+          nudgeGrp('middle', 1.5);
+          nudgeGrp('tycoon', 1.5);
+        }
+      }
+    });
   }
 
   function createWorld(seed) {
@@ -351,6 +461,7 @@
         govSeats: 0,
         oppSeats: 0,
         senateSeats: 200,
+        senateBlockedBills: 0,
         senateGroups: [
           'บริหารราชการแผ่นดินและความมั่นคง', 'กฎหมายและกระบวนการยุติธรรม', 'การศึกษา', 'สาธารณสุข',
           'ทำนาและปลูกพืชล้มลุก', 'ทำสวน ป่าไม้ ปศุสัตว์ ประมง', 'ลูกจ้างและแรงงาน', 'สิ่งแวดล้อม ผังเมือง พลังงาน',
@@ -407,6 +518,7 @@
         policyRatePct: rng.pick([1.00, 1.25, 1.50]),
         publicDebtPct: TH26.round1(rng.float(61.5, 66.5)),
         pendingDebtDelta: 0,
+        avgDebtCouponPct: 2.65,
         householdDebtPct: TH26.round1(rng.float(84.5, 90.5)),
         unemploymentPct: TH26.round2(rng.float(1.1, 1.9)),
         smeHealth: TH26.round1(rng.float(50, 64)),
@@ -992,7 +1104,7 @@
       w.sovereign.outlook = sanitizeStr(w.sovereign.outlook, 12);
       w.sovereign.bidToCover = sNum(w.sovereign.bidToCover, 2.15, 0.5, 5);
       w.sovereign.foreignHoldingPct = sNum(w.sovereign.foreignHoldingPct, 16.5, 0, 50);
-      if (w.sovereign.lastRatingTick != null) w.sovereign.lastRatingTick = Math.floor(sNum(w.sovereign.lastRatingTick, 0, 0, w.tick));
+      w.sovereign.lastRatingTick = Math.floor(sNum(w.sovereign.lastRatingTick, 0, 0, w.tick));
       if (Array.isArray(w.sovereign.history)) {
         w.sovereign.history = cleanObjArr(w.sovereign.history);
         w.sovereign.history.forEach((sh) => {
@@ -1011,6 +1123,23 @@
         });
       }
     }
+    if (w.policyRegimes && typeof w.policyRegimes === 'object') {
+      if (w.policyRegimes.lastShiftTick != null) w.policyRegimes.lastShiftTick = Math.floor(sNum(w.policyRegimes.lastShiftTick, -999, -10000, w.tick));
+      if (w.policyRegimes.lastShiftByKey && typeof w.policyRegimes.lastShiftByKey === 'object' && !Array.isArray(w.policyRegimes.lastShiftByKey)) {
+        const cleanShiftMap = {};
+        Object.keys(w.policyRegimes.lastShiftByKey).forEach((k) => {
+          const sk = TH26.safeId(k);
+          const entry = w.policyRegimes.lastShiftByKey[k];
+          if (sk && entry && typeof entry === 'object') {
+            cleanShiftMap[sk] = {
+              pmId: (typeof entry.pmId === 'string' && entry.pmId) ? TH26.safeId(entry.pmId) : null,
+              tick: Math.floor(sNum(entry.tick, -999, -10000, w.tick))
+            };
+          }
+        });
+        w.policyRegimes.lastShiftByKey = cleanShiftMap;
+      }
+    }
     if (TH26.Sovereign) TH26.Sovereign.ensureState(w);
     if (w.defense && typeof w.defense === 'object') {
       w.defense.readiness = sPct(w.defense.readiness, 62);
@@ -1022,6 +1151,25 @@
       if (Array.isArray(w.defense.arsenal)) {
         w.defense.arsenal = w.defense.arsenal.filter((x) => typeof x === 'string').map((id) => TH26.safeId(id));
       }
+      if (w.defense.armCounts && typeof w.defense.armCounts === 'object' && !Array.isArray(w.defense.armCounts)) {
+        const cleanCounts = {};
+        Object.keys(w.defense.armCounts).forEach((k) => {
+          const sk = TH26.safeId(k);
+          if (sk) cleanCounts[sk] = Math.max(0, Math.round(sNum(w.defense.armCounts[k], 0, 0, 20)));
+        });
+        w.defense.armCounts = cleanCounts;
+      }
+      if (w.defense.armLastTick && typeof w.defense.armLastTick === 'object' && !Array.isArray(w.defense.armLastTick)) {
+        const cleanTicks = {};
+        Object.keys(w.defense.armLastTick).forEach((k) => {
+          const sk = TH26.safeId(k);
+          if (sk) cleanTicks[sk] = Math.round(sNum(w.defense.armLastTick[k], -999, -10000, w.tick));
+        });
+        w.defense.armLastTick = cleanTicks;
+      }
+      if (w.defense.lastEmergencyDecreeTick != null) w.defense.lastEmergencyDecreeTick = Math.round(sNum(w.defense.lastEmergencyDecreeTick, -999, -10000, w.tick));
+      if (w.defense.lastProcureTick != null) w.defense.lastProcureTick = Math.round(sNum(w.defense.lastProcureTick, -999, -10000, w.tick));
+      if (w.defense.lastSkirmishTick != null) w.defense.lastSkirmishTick = Math.round(sNum(w.defense.lastSkirmishTick, -999, -10000, w.tick));
       if (Array.isArray(w.defense.frontiers)) {
         w.defense.frontiers.forEach((fr) => {
           if (!fr || typeof fr !== 'object') return;
@@ -1052,6 +1200,7 @@
       w.spaceCyber.spaceportStatus = sanitizeStr(w.spaceCyber.spaceportStatus, 24);
       if (w.spaceCyber.spaceportProvId != null) w.spaceCyber.spaceportProvId = TH26.safeId(w.spaceCyber.spaceportProvId) || 'CPN';
       if (w.spaceCyber.spaceRevenueB != null) w.spaceCyber.spaceRevenueB = sNum(w.spaceCyber.spaceRevenueB, 0, 0, 500);
+      if (w.spaceCyber.spaceportSpentB != null) w.spaceCyber.spaceportSpentB = sNum(w.spaceCyber.spaceportSpentB, 0, 0, 1000);
       if (w.spaceCyber.infoWarfareMult != null) w.spaceCyber.infoWarfareMult = sNum(w.spaceCyber.infoWarfareMult, 1.04, 0.95, 1.38);
       if (w.spaceCyber.lastCyberTick != null) w.spaceCyber.lastCyberTick = Math.round(sNum(w.spaceCyber.lastCyberTick, -999, -10000, 1e7));
       if (typeof w.spaceCyber.spaceportInitiatorPmId === 'string' && w.spaceCyber.spaceportInitiatorPmId) w.spaceCyber.spaceportInitiatorPmId = TH26.safeId(w.spaceCyber.spaceportInitiatorPmId);
@@ -1083,6 +1232,7 @@
     // Parliament
     w.parliament.govSeats = Math.max(0, Math.round(sNum(w.parliament.govSeats, 0, 0, 500)));
     w.parliament.oppSeats = Math.max(0, Math.round(sNum(w.parliament.oppSeats, 0, 0, 500)));
+    if (w.parliament.senateBlockedBills != null) w.parliament.senateBlockedBills = Math.max(0, Math.round(sNum(w.parliament.senateBlockedBills, 0, 0, 10000)));
     w.parliament.govStability = sPct(w.parliament.govStability, 55);
     if (w.parliament.pmNpcId) w.parliament.pmNpcId = TH26.safeId(w.parliament.pmNpcId);
     if (w.parliament.pmPartyId) w.parliament.pmPartyId = TH26.safeId(w.parliament.pmPartyId);
@@ -1240,7 +1390,7 @@
     w.economy.publicDebtPct = sNum(w.economy.publicDebtPct, 64, 0, 300);
     if (w.economy.pendingDebtDelta != null) w.economy.pendingDebtDelta = TH26.round4(sNum(w.economy.pendingDebtDelta, 0, -50, 50));
     w.economy.householdDebtPct = sNum(w.economy.householdDebtPct, 89, 0, 300);
-    if (w.economy.avgDebtCouponPct != null) w.economy.avgDebtCouponPct = sNum(w.economy.avgDebtCouponPct, 2.65, 0.5, 15);
+    if (w.economy.avgDebtCouponPct != null) w.economy.avgDebtCouponPct = TH26.round4(sNum(w.economy.avgDebtCouponPct, 2.65, 1.2, 8.5));
     if (w.economy.development && typeof w.economy.development === 'object') {
       Object.keys(w.economy.development).forEach((k) => { w.economy.development[k] = sPct(w.economy.development[k], 50); });
     }
@@ -1273,7 +1423,7 @@
     // Society, Corruption, External, Climate
     if (w.society) {
       w.society.overallApproval = sPct(w.society.overallApproval, 50);
-      if (w.society.unrest != null) w.society.unrest = sPct(w.society.unrest, 18);
+      w.society.unrest = sPct(w.society.unrest, 18);
       if (Array.isArray(w.society.groups)) {
         w.society.groups = cleanObjArr(w.society.groups);
         w.society.groups.forEach((g) => {
@@ -1347,6 +1497,7 @@
       if (w.external.cheapImportPressure != null) w.external.cheapImportPressure = sPct(w.external.cheapImportPressure, 45);
       if (w.external.structuralFdiOffset != null) w.external.structuralFdiOffset = sNum(w.external.structuralFdiOffset, 0, -50, 50);
       if (w.external.structuralExportOffset != null) w.external.structuralExportOffset = sNum(w.external.structuralExportOffset, 0, -50, 50);
+      if (w.external.globalRateSpread != null) w.external.globalRateSpread = sNum(w.external.globalRateSpread, 0, -1, 2);
       if (Array.isArray(w.external.blocs)) {
         w.external.blocs = cleanObjArr(w.external.blocs);
         w.external.blocs.forEach((b) => {
@@ -1369,6 +1520,8 @@
       w.climate.floodIndex = sNum(w.climate.floodIndex, 0, 0, 100);
       w.climate.droughtIndex = sNum(w.climate.droughtIndex, 0, 0, 100);
       w.climate.peakPm25 = sNum(w.climate.peakPm25, 35, 0, 500);
+      if (w.climate.structuralPm25Reduction != null) w.climate.structuralPm25Reduction = sNum(w.climate.structuralPm25Reduction, 0, 0, 30);
+      if (w.climate.cleanAirActPassed != null) w.climate.cleanAirActPassed = Boolean(w.climate.cleanAirActPassed);
     }
     if (w.clusters) {
       w.clusters.eecIndex = sPct(w.clusters.eecIndex, 60);

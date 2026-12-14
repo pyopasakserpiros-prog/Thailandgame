@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-KMKvyDdkHbW3RSoVFarehzPdcIufP6kiDb+F4X98sA0=' 'sha256-jTl8/Sjz6h9Dy4IcbPlGHsmfvlyMpnoWbjus2Os5RP8='; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
-<title>THAILAND 2026 — Living Nation Sandbox (v1.0.2)</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-u4l6ox1gII9Hr3Jl8n5ipuEA+7CBphxPjCsZR8ke/T8=' 'sha256-eAbyxulqZk3Ay5SV4FCxjURUNSoA/UHRJc6xH4hmzBA='; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+<title>THAILAND 2026 — Living Nation Sandbox (v1.0.3)</title>
 <style>
   /* Warm Dark Gold/Amber Observer Theme (Inspired by Sonnet + TH26 Deep Sandbox) */
   :root {
@@ -94,7 +94,7 @@
       <div class="brand">
         <span class="logo">TH26</span>
         <span>THAILAND 2026</span>
-        <span class="badge" id="hdrVer">v1.0.2</span>
+        <span class="badge" id="hdrVer">v1.0.3</span>
         <span class="badge" id="hdrDate">1 ม.ค. 2569</span>
       </div>
       <div class="time-bar">
@@ -149,7 +149,7 @@
   'use strict';
 
   const TH26 = (root.TH26 = root.TH26 || {});
-  TH26.VERSION = '1.0.2';
+  TH26.VERSION = '1.0.3';
   TH26.LIMITS = {
     SET_MIN: 650,
     SET_MAX: 5200,
@@ -483,9 +483,10 @@
     '#14b8a6', '#eab308', '#f97316', '#6366f1', '#84cc16', '#fb7185'
   ];
 
-  function genThaiName(rng, fixedSurname, usedFullNames) {
+  function genThaiName(rng, fixedSurname, usedFullNames, femaleProb) {
+    const fProb = typeof femaleProb === 'number' ? clamp(femaleProb, 0, 1) : 0.44;
     for (let attempt = 0; attempt < 25; attempt++) {
-      const isFemale = rng.chance(0.44);
+      const isFemale = rng.chance(fProb);
       const first = isFemale ? rng.pick(THAI_FIRST_F) : rng.pick(THAI_FIRST_M);
       const last = fixedSurname || rng.pick(THAI_SURNAMES);
       const full = `${first} ${last}`;
@@ -494,7 +495,7 @@
         return { name: full, firstName: first, surname: last, gender: isFemale ? 'F' : 'M' };
       }
     }
-    const isFemale = rng.chance(0.44);
+    const isFemale = rng.chance(fProb);
     const first = isFemale ? rng.pick(THAI_FIRST_F) : rng.pick(THAI_FIRST_M);
     const last = fixedSurname || rng.pick(THAI_SURNAMES);
     return { name: `${first} ${last}`, firstName: first, surname: last, gender: isFemale ? 'F' : 'M' };
@@ -983,7 +984,10 @@
     if (deltas.debt) rel.debt = Math.round(TH26.clamp(rel.debt + deltas.debt, 0, 100));
     if (deltas.grudge) rel.grudge = Math.round(TH26.clamp(rel.grudge + deltas.grudge, 0, 100));
     if (rels.length > 16) {
-      rels.sort((a, b) => (Math.abs(b.warmth) + b.debt + b.grudge) - (Math.abs(a.warmth) + a.debt + a.grudge));
+      rels.sort((a, b) =>
+        (Math.abs(b.warmth || 0) + Math.abs(b.trust || 0) + Math.abs(b.respect || 0) + (b.fear || 0) + (b.debt || 0) + (b.grudge || 0)) -
+        (Math.abs(a.warmth || 0) + Math.abs(a.trust || 0) + Math.abs(a.respect || 0) + (a.fear || 0) + (a.debt || 0) + (a.grudge || 0))
+      );
       rels.length = 16;
     }
   }
@@ -1057,7 +1061,7 @@
           }
         }
       }
-      // 6D Relation & Vengeance Drive influence
+      // 6D Relation & Vengeance Drive influence (R1-14: includes respect & fear)
       let relBias = 0;
       if (opt.targetId && m.relations && m.relations.length) {
         const rel = m.relations.find((r) => r.targetId === opt.targetId);
@@ -1066,7 +1070,8 @@
           const vengBoost = (m.drives && m.drives.vengeance && dir < 0 && rel.grudge > 20)
             ? (m.drives.vengeance.deficit / 100) * (rel.grudge / 100) * 14
             : 0;
-          relBias = dir * ((rel.warmth + rel.trust) * 0.08 + rel.debt * 0.12 - rel.grudge * 0.16) + vengBoost;
+          const fearTerm = dir < 0 ? -(rel.fear || 0) * 0.08 : (rel.fear || 0) * 0.04;
+          relBias = dir * ((rel.warmth + rel.trust) * 0.08 + (rel.respect || 0) * 0.05 + rel.debt * 0.12 - rel.grudge * 0.16) + fearTerm + vengBoost;
         }
       }
       // Memory influence (trauma / betrayal / scandal / triumph — no random corruption boost from betrayal!)
@@ -1082,13 +1087,20 @@
           }
         }
       }
-      // Awakened Traits (empathy, aggression, reformDrive, cunning)
+      // Awakened Traits (empathy, aggression, reformDrive, cunning, loyaltyToOffice — R1-14)
       let traitBias = 0;
       if (opt.compassion) traitBias += ((t.empathy || 55) - 50) * 0.14 * opt.compassion;
       if (opt.harsh) traitBias += ((t.aggression || 50) - 50) * 0.15 * opt.harsh - ((t.empathy || 55) - 50) * 0.11 * opt.harsh;
       if (opt.confront) traitBias += ((t.aggression || 50) - 50) * 0.14 * opt.confront;
       if (opt.reform) traitBias += ((t.reformDrive || 50) - 50) * 0.16 * opt.reform;
       if (opt.tactical || opt.corrupt >= 40) traitBias += ((t.cunning || 55) - 50) * 0.11;
+      const loyDelta = (t.loyaltyToOffice || 55) - 50;
+      if (opt.redLine === 'NEVER_BETRAY_PARTY' || opt.id === 'CROSS' || opt.id === 'MOVE_CLAN' || opt.id === 'MASS_DEFECT' || opt.id === 'PULL_OUT' || opt.id === 'THREATEN_COBRA') {
+        traitBias -= loyDelta * 0.14;
+      } else if (opt.id === 'STAY' || opt.id === 'STAY_CLAN' || opt.id === 'COOPERATE' || opt.id === 'NEGOTIATE_QUOTA' || opt.id === 'KEEP_MERIT' || opt.id === 'MERIT' || opt.id === 'CONSENSUS') {
+        traitBias += loyDelta * 0.10;
+      }
+      if (opt.corrupt >= 55) traitBias -= loyDelta * 0.06;
 
       // Echo chamber reduces perceived risk; cunning tempers risk; hubris & confidence boost boldness; paranoia/fatigue add caution
       const echoDamp = 1 - (m.echoChamberPct || 20) * 0.004;
@@ -1128,16 +1140,32 @@
       }
     }
 
-    // Step 8: 7-Factor Explainable Thai reasonTh
+    // Step 8: 7-Factor Positive-Attribution Explainable Thai reasonTh (R1-13)
     const c = chosenObj.opt;
     const chosenLabel = c.label || c.labelTh || c.id || 'ทางเลือก';
+    let maxOtherRisk = 0;
+    for (let i = 0; i < scored.length; i++) {
+      if (scored[i] !== chosenObj && (scored[i].riskCost || 0) > maxOtherRisk) {
+        maxOtherRisk = scored[i].riskCost || 0;
+      }
+    }
+    const riskAvoidGain = Math.max(0, maxOtherRisk - (chosenObj.riskCost || 0));
+    const reasonFactors = [
+      { score: chosenObj.relBias > 4.0 ? chosenObj.relBias : 0, label: 'ความสัมพันธ์และบุญคุณความแค้นส่วนบุคคล' },
+      { score: chosenObj.memBias > 3.0 ? chosenObj.memBias : 0, label: 'บทเรียนและความทรงจำฝังใจในอดีต' },
+      { score: chosenObj.ideoFit > 3.5 ? chosenObj.ideoFit : 0, label: 'อุดมการณ์ทางการเมือง 6 แกน' },
+      { score: chosenObj.traitBias > 3.5 ? chosenObj.traitBias : 0, label: 'อุปนิสัยส่วนตัวและสไตล์การตัดสินใจ' },
+      { score: riskAvoidGain > 4.0 ? riskAvoidGain : 0, label: 'ความรอบคอบและการประเมินความเสี่ยงทางการเมือง' },
+      { score: (chosenObj.drivePull > 4.5 && chosenObj.drivePull >= chosenObj.valueFit * 0.80) ? chosenObj.drivePull : 0, label: 'แรงขับภายในและความจำเป็นเฉพาะหน้า' }
+    ];
     let dominant = 'ค่านิยมหลักและจุดยืนส่วนตัว';
-    if (Math.abs(chosenObj.relBias) > 5.5) dominant = 'ความสัมพันธ์และบุญคุณความแค้นส่วนบุคคล';
-    else if (Math.abs(chosenObj.memBias) > 4.5) dominant = 'บทเรียนและความทรงจำฝังใจในอดีต';
-    else if (Math.abs(chosenObj.ideoFit) > 4.5) dominant = 'อุดมการณ์ทางการเมือง 6 แกน';
-    else if (Math.abs(chosenObj.traitBias) > 4.5) dominant = 'อุปนิสัยส่วนตัวและสไตล์การตัดสินใจ';
-    else if (chosenObj.riskCost > 8 && (c.risk || 0) <= 20) dominant = 'ความรอบคอบและการประเมินความเสี่ยงทางการเมือง';
-    else if (chosenObj.drivePull > chosenObj.valueFit * 0.85) dominant = 'แรงขับภายในและความจำเป็นเฉพาะหน้า';
+    let bestReasonScore = 0;
+    for (let i = 0; i < reasonFactors.length; i++) {
+      if (reasonFactors[i].score > bestReasonScore) {
+        bestReasonScore = reasonFactors[i].score;
+        dominant = reasonFactors[i].label;
+      }
+    }
     const vetoNote = vetoed.length ? ` (ตัดทางเลือก "${vetoed[0].label}" เพราะ${vetoed[0].reason})` : '';
     const reasonTh = `เลือก "${chosenLabel}" โดยให้น้ำหนักกับ${dominant}${vetoNote}`;
 
@@ -1229,6 +1257,19 @@
           const maxGrudge = (npc.mind.relations || []).reduce((mx, r) => Math.max(mx, r.grudge || 0), 0);
           const vengTarget = TH26.clamp(12 + maxGrudge * 0.55 + ((t.aggression || 50) - 50) * 0.25, 8, 88);
           dr.vengeance.deficit = Math.round(TH26.clamp(dr.vengeance.deficit * 0.88 + vengTarget * 0.12 + rng.int(-2, 2), 8, 90));
+        }
+        // R1-14: Unfreeze belonging, autonomy & purpose drives with trait/context mean reversion
+        if (dr.belonging) {
+          const belTarget = TH26.clamp(30 + (t.socialAttunement || 55) * 0.30 + (isInPower ? -8 : 10) + ((af.mood || 0) < 0 ? 10 : 0), 12, 86);
+          dr.belonging.deficit = Math.round(TH26.clamp(dr.belonging.deficit * 0.88 + belTarget * 0.12 + rng.int(-2, 2), 8, 92));
+        }
+        if (dr.autonomy) {
+          const autTarget = TH26.clamp(28 + (100 - (t.loyaltyToOffice || 55)) * 0.35 + (t.ambition || 55) * 0.25 + (isInPower ? -10 : 12), 12, 88);
+          dr.autonomy.deficit = Math.round(TH26.clamp(dr.autonomy.deficit * 0.88 + autTarget * 0.12 + rng.int(-2, 2), 8, 92));
+        }
+        if (dr.purpose) {
+          const purTarget = TH26.clamp(28 + (t.reformDrive || 55) * 0.38 + (t.integrity || 55) * 0.16 + (govStab < 48 ? 10 : 0), 12, 88);
+          dr.purpose.deficit = Math.round(TH26.clamp(dr.purpose.deficit * 0.88 + purTarget * 0.12 + rng.int(-2, 2), 8, 92));
         }
       }
 
@@ -1899,22 +1940,28 @@
       }
 
       const chosenParty = partyQueue[i - 1] || leadParty;
+      const quotaPct = (world.constitution && world.constitution.genderQuotaPct) ? world.constitution.genderQuotaPct : 0;
+      const curCabFemale = cabinet.reduce((s, c) => {
+        const cn = c && world.npcById[c.ministerId];
+        return s + ((cn && cn.gender === 'F') ? 1 : 0);
+      }, 0);
+      const quotaFemaleNeed = quotaPct > 0 && (curCabFemale / Math.max(1, cabinet.length)) < (quotaPct / 100);
 
-      // FIX P1 #7: Competence-ranked selection among ACTIVE sitting MPs / party leaders (excluding disqualified)
+      // FIX P1 #7 + R1-12: Competence-ranked selection among ACTIVE sitting MPs / party leaders (with gender quota tiebreaker when enacted)
       const sittingMpIds = new Set(world.constituencies.filter((c) => c.partyId === chosenParty.id).map((c) => c.mpId));
       const eligible = world.npcs
         .filter((n) => n.alive && !n.retired && !n.disqualified && !(n.ministerBanUntilTick && world.tick < n.ministerBanUntilTick) && !usedIds.has(n.id) &&
           !isNonParliamentaryRole(world, n) && n.partyId === chosenParty.id && (n.id === chosenParty.leaderId || sittingMpIds.has(n.id)))
         .sort((a, b) => {
-          const sa = TH26.Mind.deriveFacets(a).competence + (a.id === chosenParty.leaderId ? 25 : 0) + (a.mind ? a.mind.traits.ambition * 0.25 : 0);
-          const sb = TH26.Mind.deriveFacets(b).competence + (b.id === chosenParty.leaderId ? 25 : 0) + (b.mind ? b.mind.traits.ambition * 0.25 : 0);
+          const sa = TH26.Mind.deriveFacets(a).competence + (a.id === chosenParty.leaderId ? 25 : 0) + (a.mind ? a.mind.traits.ambition * 0.25 : 0) + (quotaFemaleNeed && a.gender === 'F' ? 12 : 0);
+          const sb = TH26.Mind.deriveFacets(b).competence + (b.id === chosenParty.leaderId ? 25 : 0) + (b.mind ? b.mind.traits.ambition * 0.25 : 0) + (quotaFemaleNeed && b.gender === 'F' ? 12 : 0);
           return sb - sa;
         });
 
       let minister = eligible[0] || null;
       // Allow non-MP technocrat minister for key technical ministries if best MP competence < 62 or no MP left
       const spawnTechnocrat = () => {
-        const nm = TH26.genThaiName(rng);
+        const nm = TH26.genThaiName(rng, null, null, quotaFemaleNeed ? 0.68 : undefined);
         const tech = {
           id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_TECH') : ('NPC_TECH_' + world.tick + '_' + i + '_' + rng.int(10, 99)),
           name: nm.name, gender: nm.gender, age: rng.int(44, 63),
@@ -2195,6 +2242,7 @@
         statusTh = 'วุฒิสภาทักท้วง — สภา สส. ลงมติยืนยันผ่าน';
       } else {
         senateApproved = false;
+        world.parliament.senateBlockedBills = (world.parliament.senateBlockedBills || 0) + 1;
         statusTh = 'วุฒิสภา (สว.) ชะลอ/ยับยั้งส่งกลับทบทวน';
       }
     }
@@ -2278,6 +2326,24 @@
     if (ef.smeStress) eco.smeHealth = TH26.round1(TH26.clamp(eco.smeHealth - ef.smeStress, 15, 95));
     if (ef.corruptionDeterrence) {
       world.corruption.transparencyIndex = TH26.round1(TH26.clamp(world.corruption.transparencyIndex + ef.corruptionDeterrence * 0.45, 15, 88));
+    }
+    // R2-08: Persistent Clean Air Act PM2.5 reduction & agricultural compliance cost
+    if (ef.pm25Reduction && world.climate) {
+      world.climate.cleanAirActPassed = true;
+      world.climate.structuralPm25Reduction = TH26.round1(TH26.clamp((world.climate.structuralPm25Reduction || 0) + ef.pm25Reduction, 0, 25));
+    }
+    if (ef.agriCost) {
+      eco.inflationPct = TH26.round2(TH26.clamp(eco.inflationPct + ef.agriCost * 0.04, -1.5, 10));
+      const crops = world.clusters && world.clusters.crops;
+      if (crops && typeof crops === 'object') {
+        const cKeys = Object.keys(crops);
+        for (let ci = 0; ci < cKeys.length; ci++) {
+          const cr = crops[cKeys[ci]];
+          if (cr && typeof cr.priceIdx === 'number') {
+            cr.priceIdx = TH26.round1(TH26.clamp(cr.priceIdx + ef.agriCost, 62, 165));
+          }
+        }
+      }
     }
 
     if (bill.groupImpact) {
@@ -2469,9 +2535,13 @@
     }
 
     const conM151 = world.constitution || createDefaultConstitution();
-    // Constructive M.151 requires opposition to assemble a cohesive replacement PM majority (+15 vote hurdle)
+    // R1-12: Direct PM Election raises removal to 2/3 impeachment; Constructive M.151 adds +15 vote hurdle
     const baseThreshold = Math.floor(world.parliament.totalSeats / 2) + 1; // 251
-    const threshold = (conM151.constructiveM151 && nc.isPM) ? Math.min(300, baseThreshold + 15) : baseThreshold;
+    const threshold = (conM151.directPmElection && nc.isPM)
+      ? Math.ceil((world.parliament.totalSeats * 2) / 3)
+      : (conM151.constructiveM151 && nc.isPM)
+        ? Math.min(300, baseThreshold + 15)
+        : baseThreshold;
     const ousted = noConfVotes >= threshold;
 
     world.parliament.debateHistory.unshift({
@@ -2498,7 +2568,7 @@
           TH26.Mind.injectAffect(oldPm, { mood: -40, stress: 32 });
           restoreBaseRoleTitle(world, oldPm);
         }
-        if (con.m151DissolvesHouse) {
+        if (con.m151DissolvesHouse || con.directPmElection) {
           TH26.addChronicle(
             world, 'DEBATE',
             `แผ่นดินไหวสภา! มติไม่ไว้วางใจนายกฯ ${nc.targetName} ผ่านฉลุย (${noConfVotes}-${confVotes}) — ยุบสภาเลือกตั้งใหม่`,
@@ -2562,7 +2632,18 @@
       if (sc > bestS) { bestS = sc; bestP = p; }
     }
     seat.partyId = bestP.id;
-    const nm = TH26.genThaiName(rng);
+    const quotaBy = (world.constitution && world.constitution.genderQuotaPct) ? world.constitution.genderQuotaPct : 0;
+    let byFProb;
+    if (quotaBy > 0) {
+      let fCnt = 0;
+      let totCnt = 0;
+      for (let ci = 0; ci < world.constituencies.length; ci++) {
+        const m = world.npcById[world.constituencies[ci].mpId];
+        if (m && m.alive) { totCnt++; if (m.gender === 'F') fCnt++; }
+      }
+      byFProb = (fCnt / Math.max(1, totCnt)) < (quotaBy / 100) ? 0.70 : Math.max(0.44, quotaBy / 100);
+    }
+    const nm = TH26.genThaiName(rng, null, null, byFProb);
     const newMp = {
       id: TH26.nextNpcId ? TH26.nextNpcId(world, 'NPC_BY') : ('NPC_BY_' + world.tick + '_' + rng.int(10, 999)),
       name: nm.name, gender: nm.gender, age: rng.int(30, 58),
@@ -2775,6 +2856,38 @@
     }
   }
 
+  // R1-12: Shared Joint-Session Senate PM Support helper (CA_SEN_STRENGTHEN — senateCanVotePm)
+  function computeSenatePmSupport(world, leadParty) {
+    const con = world && world.constitution;
+    if (!con || !con.senateCanVotePm || !leadParty || !Array.isArray(world.parliament.senateGroups)) {
+      return { active: false, senYes: 0, jointSenSeats: 0, jointThreshold: 251 };
+    }
+    const jointSenSeats = typeof con.senateSeats === 'number' ? con.senateSeats : 200;
+    if (jointSenSeats <= 0) {
+      return { active: false, senYes: 0, jointSenSeats: 0, jointThreshold: 251 };
+    }
+    const groups = world.parliament.senateGroups;
+    const rawSum = groups.reduce((s, sg) => s + ((sg && typeof sg.seats === 'number' && sg.seats > 0) ? sg.seats : 0), 0);
+    const scale = rawSum > 0 ? (jointSenSeats / rawSum) : 1;
+    const fallbackPerGrp = jointSenSeats / Math.max(1, groups.length);
+    let senYes = 0;
+    for (let si = 0; si < groups.length; si++) {
+      const sg = groups[si];
+      if (!sg) continue;
+      let dist = 0;
+      for (let k = 0; k < TH26.Mind.IDEOLOGY_KEYS.length; k++) {
+        const key = TH26.Mind.IDEOLOGY_KEYS[k];
+        dist += Math.abs(((leadParty.ideology6 && leadParty.ideology6[key]) || 0) - ((sg.ideology6 && sg.ideology6[key]) || 0));
+      }
+      if (dist < 250) {
+        senYes += rawSum > 0 ? ((sg.seats || 0) * scale) : fallbackPerGrp;
+      }
+    }
+    senYes = Math.round(TH26.clamp(senYes, 0, jointSenSeats));
+    const jointThreshold = Math.floor((500 + jointSenSeats) / 2) + 1;
+    return { active: true, senYes, jointSenSeats, jointThreshold };
+  }
+
   // Sitting-House New PM Election (รธน. 2560 ม.159/167) — avoids automatic House dissolution on PM ouster!
   function electNewPmInSittingHouse(world, rng, oustedPmId, contextTh) {
     const activeParties = world.parties.filter((p) => p.active && p.totalSeats > 0).sort((a, b) => b.totalSeats - a.totalSeats);
@@ -2797,6 +2910,10 @@
         seats += others[i].totalSeats;
       }
       if (seats >= 251) {
+        const senSup = computeSenatePmSupport(world, anchor);
+        if (senSup.active && (seats + senSup.senYes) < senSup.jointThreshold) {
+          continue; // Senate blocked this anchor -> try next coalition anchor!
+        }
         winningTeam = team;
         winningLead = anchor;
         winningSeats = seats;
@@ -2805,23 +2922,6 @@
     }
 
     if (!winningTeam || !winningLead) return false;
-    // v0.5.2 Pre-Expansion Hook: If constitution enables senateCanVotePm, check Senate ideological support
-    const con = world.constitution;
-    if (con && con.senateCanVotePm && Array.isArray(world.parliament.senateGroups)) {
-      let senYes = 0;
-      for (let si = 0; si < world.parliament.senateGroups.length; si++) {
-        const sg = world.parliament.senateGroups[si];
-        let dist = 0;
-        for (let k = 0; k < TH26.Mind.IDEOLOGY_KEYS.length; k++) {
-          const key = TH26.Mind.IDEOLOGY_KEYS[k];
-          dist += Math.abs(((winningLead.ideology6 && winningLead.ideology6[key]) || 0) - ((sg.ideology6 && sg.ideology6[key]) || 0));
-        }
-        if (dist < 250) senYes += (sg.seats || 10);
-      }
-      const jointSenSeats = typeof con.senateSeats === 'number' ? con.senateSeats : 200;
-      const jointThreshold = Math.floor((500 + jointSenSeats) / 2) + 1;
-      if (winningSeats + senYes < jointThreshold) return false;
-    }
 
     for (let i = 0; i < world.parties.length; i++) world.parties[i].inGovernment = false;
     for (let i = 0; i < winningTeam.length; i++) winningTeam[i].inGovernment = true;
@@ -2864,6 +2964,7 @@
   TH26.BILL_CATALOG = BILL_CATALOG;
   TH26.ANNUAL_BUDGET_BILL = ANNUAL_BUDGET_BILL;
   TH26.recountSeats = recountSeats;
+  TH26.computeSenatePmSupport = computeSenatePmSupport;
   TH26.isNonParliamentaryRole = isNonParliamentaryRole;
   TH26.allocateCabinet = allocateCabinet;
   TH26.electNewPmInSittingHouse = electNewPmInSittingHouse;
@@ -3141,14 +3242,15 @@
       const sp = world.pillars.speakers;
       if (sp) { if (sp.houseSpeakerId) protectedIds.add(sp.houseSpeakerId); protectedIds.add(sp.senateSpeakerId); if (sp.oppLeaderId) protectedIds.add(sp.oppLeaderId); }
       for (let i = 0; i < (world.pillars.bureaucrats || []).length; i++) protectedIds.add(world.pillars.bureaucrats[i].npcId);
-      // v0.5.2 + R3-07: Protect & prune sidelined inspectors under age 60 in inspectorPool
+      // v0.5.2 + R3-07 + R2-04: Protect & prune sidelined inspectors under statutory civil retirement age in inspectorPool
       if (Array.isArray(world.pillars.inspectorPool)) {
+        const retAge = (world.policyRegimes && (world.policyRegimes.retirementAge === 63 || world.policyRegimes.retirementAge === 65)) ? world.policyRegimes.retirementAge : 60;
         const sittingGovIds = new Set((world.provinces || []).map((pr) => pr && pr.governorId).filter(Boolean));
         const cleanPool = [];
         for (let i = 0; i < world.pillars.inspectorPool.length; i++) {
           const id = world.pillars.inspectorPool[i];
           const insp = world.npcById[id];
-          if (insp && insp.alive && !insp.retired && !insp.disqualified && insp.age < 60 && !sittingGovIds.has(id) && !cleanPool.includes(id)) {
+          if (insp && insp.alive && !insp.retired && !insp.disqualified && insp.age < retAge && !sittingGovIds.has(id) && !cleanPool.includes(id)) {
             cleanPool.push(id);
             protectedIds.add(insp.id);
           }
@@ -3217,6 +3319,9 @@
 
     // 2. Constituency 400 Seats across 77 provinces (Split-ticket: Clan + PAO + Local Rally + Local Economy + Poll)
     const activeLeaderIds = new Set(activeParties.map((p) => p.leaderId));
+    const quotaPct = (conEl && conEl.genderQuotaPct) ? conEl.genderQuotaPct : 0;
+    let electedFemaleMps = 0;
+    let electedTotalMps = 0;
     const seqBase = world.tick;
     let newSeq = 1;
     for (let i = 0; i < world.constituencies.length; i++) {
@@ -3250,7 +3355,12 @@
           oldMp.roleTitle = 'อดีต สส.';
         }
         seat.partyId = bestP.id;
-        const nm = TH26.genThaiName(rng, null, usedNames);
+        let fProb;
+        if (quotaPct > 0) {
+          const curFemaleRatio = electedTotalMps > 0 ? (electedFemaleMps / electedTotalMps) : 0;
+          fProb = curFemaleRatio < (quotaPct / 100) ? 0.72 : Math.max(0.44, quotaPct / 100);
+        }
+        const nm = TH26.genThaiName(rng, null, usedNames, fProb);
         // Full 7-archetype diversity for MPs!
         const newMp = {
           id: `NPC_E${el.electionNo}_${seqBase}_${newSeq++}`,
@@ -3272,6 +3382,11 @@
         world.npcById[newMp.id] = newMp;
         seat.mpId = newMp.id;
         seat.mpName = newMp.name;
+        electedTotalMps++;
+        if (newMp.gender === 'F') electedFemaleMps++;
+      } else {
+        electedTotalMps++;
+        if (oldMp && oldMp.gender === 'F') electedFemaleMps++;
       }
     }
 
@@ -3400,23 +3515,91 @@
       return { team, seats };
     }
 
+    // R1-12: Wire CA_SEN_STRENGTHEN (senateCanVotePm) & CA_PM_DIRECT_ELECT (directPmElection)
+    const meetsPmThreshold = (leadP, houseSeats) => {
+      if (houseSeats < 251) return false;
+      const senSup = TH26.computeSenatePmSupport ? TH26.computeSenatePmSupport(world, leadP) : { active: false };
+      if (senSup.active) return (houseSeats + senSup.senYes) >= senSup.jointThreshold;
+      return true;
+    };
+
     let lead = ranked[0];
-    let attempt = tryFormCoalition(ranked[0], ranked.slice(1));
+    let attempt = null;
     let runnerUpTookOver = false;
-    if (attempt.seats < 251 && ranked.length >= 2) {
-      // #2 forms rival coalition WITHOUT pulling #1 back in (2566 scenario!)
-      const alt = tryFormCoalition(ranked[1], ranked.slice(2));
-      if (alt.seats >= 251) {
-        attempt = alt;
-        lead = ranked[1];
-        runnerUpTookOver = true;
-      } else {
-        // Fallback: relax red-line to form broadest coalition
-        attempt.team = [ranked[0]];
-        attempt.seats = ranked[0].totalSeats;
-        for (let i = 1; i < ranked.length && attempt.seats < 270; i++) {
+    let senateBlockedFirst = false;
+
+    if (conEl.directPmElection && ranked.length >= 1) {
+      // Popular-vote direct PM election (0 extra RNG calls — uses plTemp ballot share + leader charisma)
+      const rawPlSum = plTemp.reduce((s, x) => s + x.share, 0) || 1;
+      const plMap = Object.create(null);
+      for (let pi = 0; pi < plTemp.length; pi++) plMap[plTemp[pi].p.id] = plTemp[pi].share;
+      let directPmParty = ranked[0];
+      let bestDirectScore = -1e9;
+      for (let ri = 0; ri < ranked.length; ri++) {
+        const rp = ranked[ri];
+        const ldr = world.npcById[rp.leaderId];
+        const attune = (ldr && ldr.mind && ldr.mind.traits) ? (ldr.mind.traits.socialAttunement || 55) : 55;
+        const ds = ((plMap[rp.id] || 0) / rawPlSum) * 100 + (attune - 50) * 0.14 + (rp.popularity || 10) * 0.20;
+        if (ds > bestDirectScore) {
+          bestDirectScore = ds;
+          directPmParty = rp;
+        }
+      }
+      lead = directPmParty;
+      attempt = tryFormCoalition(directPmParty, ranked.filter((p) => p.id !== directPmParty.id));
+      if (attempt.seats < 251) {
+        // Relax red-lines while keeping directPmParty as coalition anchor (preserves oppMinDays === 0!)
+        attempt.team = [directPmParty];
+        attempt.seats = directPmParty.totalSeats;
+        for (let i = 0; i < ranked.length && attempt.seats < 270; i++) {
+          if (ranked[i].id === directPmParty.id) continue;
           attempt.team.push(ranked[i]);
           attempt.seats += ranked[i].totalSeats;
+        }
+      }
+      if (ranked[0] && directPmParty.id !== ranked[0].id) {
+        TH26.addChronicle(
+          world, 'POLITICS',
+          `เลือกตั้งนายกฯ โดยตรงพลิกโผ! ประชาชนโหวตหัวหน้า${directPmParty.name} นั่งนายกฯ แม้${ranked[0].name} ได้ สส. อันดับ 1`,
+          `คะแนนนิยมระดับชาติส่ง ${directPmParty.name} เป็นแกนนำจัดตั้งรัฐบาลผสม ${attempt.seats} เสียงตามกติกาเลือกตั้งนายกรัฐมนตรีโดยตรง`,
+          directPmParty.leaderId, 'headline', 'ระบบเลือกตั้งนายกรัฐมนตรีโดยตรง (Popular Vote)'
+        );
+      }
+    } else {
+      attempt = tryFormCoalition(ranked[0], ranked.slice(1));
+      if (!meetsPmThreshold(ranked[0], attempt.seats) && ranked.length >= 2) {
+        const senChk0 = TH26.computeSenatePmSupport ? TH26.computeSenatePmSupport(world, ranked[0]) : { active: false };
+        if (attempt.seats >= 251 && senChk0.active) senateBlockedFirst = true;
+        // #2 forms rival coalition WITHOUT pulling #1 back in (2566 scenario!)
+        const alt = tryFormCoalition(ranked[1], ranked.slice(2));
+        if (meetsPmThreshold(ranked[1], alt.seats)) {
+          attempt = alt;
+          lead = ranked[1];
+          runnerUpTookOver = true;
+        } else {
+          // Fallback: pick anchor with strongest House+Senate support and build broad majority coalition
+          let bestAnchor = ranked[0];
+          const senChk = TH26.computeSenatePmSupport ? TH26.computeSenatePmSupport(world, ranked[0]) : { active: false };
+          if (senChk.active) {
+            let bestJoint = -1;
+            for (let ai = 0; ai < Math.min(3, ranked.length); ai++) {
+              const sInfo = TH26.computeSenatePmSupport(world, ranked[ai]);
+              const jScore = ranked[ai].totalSeats + (sInfo.senYes || 0);
+              if (jScore > bestJoint) {
+                bestJoint = jScore;
+                bestAnchor = ranked[ai];
+              }
+            }
+          }
+          lead = bestAnchor;
+          attempt.team = [bestAnchor];
+          attempt.seats = bestAnchor.totalSeats;
+          for (let i = 0; i < ranked.length && attempt.seats < 270; i++) {
+            if (ranked[i].id === bestAnchor.id) continue;
+            attempt.team.push(ranked[i]);
+            attempt.seats += ranked[i].totalSeats;
+          }
+          if (bestAnchor.id !== ranked[0].id) runnerUpTookOver = true;
         }
       }
     }
@@ -3425,8 +3608,10 @@
       TH26.addChronicle(
         world, 'POLITICS',
         `พลิกล็อกตั้งรัฐบาล! ${ranked[0].name} (อันดับ 1) ตั้งรัฐบาลไม่ได้ — ${lead.name} จับขั้วพลิกเกม!`,
-        `พรรคอันดับ 1 ไม่สามารถรวมเสียงเกิน 251 ได้เนื่องจากเส้นแดงอุดมการณ์ ทำให้พรรคอันดับ 2 (${lead.name}) เป็นแกนนำจัดตั้งรัฐบาลผสม ${attempt.seats} เสียงแทน`,
-        lead.leaderId, 'headline', 'เส้นแดงอุดมการณ์และความเข้ากันได้ของพรรคร่วม'
+        senateBlockedFirst
+          ? `พรรคอันดับ 1 ผ่านด่าน สส. แต่ขาดเสียงร่วม สว. ในรัฐสภา ทำให้${lead.name} จับขั้วจัดตั้งรัฐบาลผสม ${attempt.seats} เสียงแทน`
+          : `พรรคอันดับ 1 ไม่สามารถรวมเสียงเกิน 251 ได้เนื่องจากเส้นแดงอุดมการณ์ ทำให้พรรคอันดับ 2 (${lead.name}) เป็นแกนนำจัดตั้งรัฐบาลผสม ${attempt.seats} เสียงแทน`,
+        lead.leaderId, 'headline', senateBlockedFirst ? 'ด่านโหวตร่วม สส.-สว. ในรัฐสภา' : 'เส้นแดงอุดมการณ์และความเข้ากันได้ของพรรคร่วม'
       );
     }
 
@@ -3509,14 +3694,6 @@
           pr.paoPartyId = winnerP.id;
           const pao = world.npcById[pr.paoId];
           if (pao && pao.id !== world.parliament.pmNpcId) pao.partyId = winnerP.id;
-          if (hasElectedGov) {
-            const gov = world.npcById[pr.governorId];
-            if (gov) {
-              gov.partyId = winnerP.id;
-              gov.roleTitle = `ผู้ว่าราชการจังหวัด${pr.name} (เลือกตั้งโดยตรง)`;
-              electedGovCount++;
-            }
-          }
           if (pr.clan && pr.clan.partyId !== winnerP.id && rng.chance(0.35)) {
             pr.clan.partyId = winnerP.id;
             const head = world.npcById[pr.clan.headNpcId];
@@ -3529,6 +3706,21 @@
           }
         }
         changed++;
+      }
+      // R1-12: Apply direct governor election to ALL eligible provinces (not only where PAO party flipped!)
+      if (hasElectedGov) {
+        const gov = world.npcById[pr.governorId];
+        if (gov) {
+          gov.partyId = winnerP.id;
+          gov.roleTitle = `ผู้ว่าราชการจังหวัด${pr.name} (เลือกตั้งโดยตรง)`;
+          if (TH26.CIVIL_SERVICE_GRADES) {
+            gov.civilGrade = Object.assign({ key: 'POLITICAL' }, TH26.CIVIL_SERVICE_GRADES.POLITICAL);
+          }
+          gov.appointment = TH26.makeAppMeta
+            ? TH26.makeAppMeta(`ประชาชนจังหวัด${pr.name}เลือกตั้งโดยตรง`, 'ผู้ว่าราชการจังหวัดที่มาจากการเลือกตั้งโดยตรงตามรัฐธรรมนูญ (วาระ 4 ปี)', 4, world.tick, null, 'เลือกตั้งโดยตรง')
+            : { method: 'ELECTED', appointedBy: `ประชาชนจังหวัด${pr.name}เลือกตั้งโดยตรง`, termYears: 4, termEndTick: world.tick + 1460 };
+          electedGovCount++;
+        }
       }
     }
     if (needCabRealloc && TH26.allocateCabinet) TH26.allocateCabinet(world, rng);
@@ -3677,10 +3869,30 @@
     return corps;
   }
 
+  // R2-10: 0-RNG 5-Tourism-Hub composite index helper (BKK, PKT, CMI, CBI, SNI)
+  function getTourismHubAvg(world) {
+    const ext = world && world.external;
+    const fb = ext ? TH26.finiteNum(ext.tourismIndex, 100) : 100;
+    const hubs = world && world.clusters && world.clusters.tourismHubs;
+    if (!hubs || typeof hubs !== 'object') return fb;
+    const keys = ['BKK', 'PKT', 'CMI', 'CBI', 'SNI'];
+    let sum = 0;
+    let cnt = 0;
+    for (let i = 0; i < keys.length; i++) {
+      const h = hubs[keys[i]];
+      if (h && typeof h.idx === 'number' && Number.isFinite(h.idx)) {
+        sum += h.idx;
+        cnt++;
+      }
+    }
+    return cnt > 0 ? (sum / cnt) : fb;
+  }
+
   function stepEconomyDaily(world, rng) {
     const eco = world.economy;
     const ext = world.external;
     const dev = eco.development;
+    const effTourism = TH26.finiteNum(ext.tourismIndex, 100) * 0.45 + getTourismHubAvg(world) * 0.55;
 
     // FIX P0 #1: Fundamental-Anchored Stock Valuation with gentle mean-reversion (zero sawtooth clamping!)
     const macroValMult = TH26.clamp(
@@ -3698,7 +3910,7 @@
 
       let secMult = 1.0;
       if (c.sensitivity === 'oil') secMult += (ext.oilPriceUsd - 78) * 0.003;
-      if (c.sensitivity === 'tourism') secMult += (ext.tourismIndex - 100) * 0.004 - world.society.activeProtests.length * 0.04;
+      if (c.sensitivity === 'tourism') secMult += (effTourism - 100) * 0.004 - world.society.activeProtests.length * 0.04;
       if (c.sensitivity === 'infra') secMult += (dev.infra - 55) * 0.003;
       if (c.sensitivity === 'fdi') secMult += (ext.fdiIndex - 100) * 0.004;
       if (c.sensitivity === 'consumption') secMult += (world.society.overallApproval - 52) * 0.003;
@@ -3773,11 +3985,13 @@
     dev.health = TH26.round1(TH26.clamp(dev.health - dynDecay(dev.health, 0.24), 25, 94));
     dev.climate = TH26.round1(TH26.clamp(dev.climate - dynDecay(dev.climate, 0.24), 20, 94));
 
-    // Structural GDP potential + Business Cycle Wave + Aging Workforce Drag (realistic recessions possible!)
+    // Structural GDP potential + Business Cycle Wave + Aging Workforce Drag (R2-04: agingRelief wired; R2-10: tourismHubs wired; R3-10: spaceRevenueB wired)
+    const sovEff = TH26.Sovereign ? TH26.Sovereign.getEffects(world) : { taxReliefMonthly: 0, growthOffset: 0, inflationOffset: 0, smeOffset: 0, agingRelief: 0 };
     const structScore = (dev.infra + dev.industry + dev.education + dev.health + dev.climate) / 5;
     const debtDrag = Math.max(0, eco.publicDebtPct - 68) * 0.055;
-    const agingStrain = world.clusters ? (world.clusters.agingWorkforceStrain || 40) : 40;
-    const agingDrag = Math.max(0, agingStrain - 42) * 0.024;
+    const rawAgingStrain = world.clusters ? (world.clusters.agingWorkforceStrain || 40) : 40;
+    const effectiveAging = Math.max(15, rawAgingStrain - (sovEff.agingRelief || 0));
+    const agingDrag = Math.max(0, effectiveAging - 42) * 0.024;
     const cycleWave = Math.sin((world.tick / 365) * 0.85 + (world.seed % 7)) * 1.15;
     if (!eco.recessionMonthsLeft && rng.chance(0.011)) {
       eco.recessionMonthsLeft = rng.int(4, 9);
@@ -3791,10 +4005,14 @@
     const recessionHit = (eco.recessionMonthsLeft && eco.recessionMonthsLeft > 0) ? (eco.recessionMonthsLeft--, -2.6) : 0;
     const globalPulse = ((ext.globalGrowthPct !== undefined ? ext.globalGrowthPct : 2.7) - 2.7) * 0.24;
     const megaGdpBoost = (world.megaprojects && typeof world.megaprojects.structuralGdpBoost === 'number') ? world.megaprojects.structuralGdpBoost : 0;
-    const sovEff = TH26.Sovereign ? TH26.Sovereign.getEffects(world) : { taxReliefMonthly: 0, growthOffset: 0, inflationOffset: 0, smeOffset: 0 };
+    const gdpBNow = Math.max(12000, (eco.gdpTrillionThb || 18.5) * 1000);
+    const spaceRevB = (world.spaceCyber && world.spaceCyber.spaceportStatus === 'OPERATIONAL')
+      ? TH26.finiteNum(world.spaceCyber.spaceRevenueB, 0) : 0;
+    const spaceGdpBoost = spaceRevB > 0 ? TH26.clamp((spaceRevB / gdpBNow) * 100 * 1.15, 0, 0.35) : 0;
+    const effTourism = TH26.finiteNum(ext.tourismIndex, 100) * 0.45 + getTourismHubAvg(world) * 0.55;
     const targetGrowth = TH26.clamp(
-      2.1 + cycleWave + recessionHit + globalPulse + megaGdpBoost + sovEff.growthOffset + (structScore - 58) * 0.036 + (eco.smeHealth - 55) * 0.025 +
-      (ext.exportDemandIndex - 100) * 0.034 + (ext.tourismIndex - 100) * 0.024 -
+      2.1 + cycleWave + recessionHit + globalPulse + megaGdpBoost + spaceGdpBoost + sovEff.growthOffset + (structScore - 58) * 0.036 + (eco.smeHealth - 55) * 0.025 +
+      (ext.exportDemandIndex - 100) * 0.034 + (effTourism - 100) * 0.024 -
       (eco.policyRatePct - 1.75) * 0.38 - debtDrag - agingDrag - world.society.activeProtests.length * 0.35,
       -4.2, 5.8
     );
@@ -3821,15 +4039,18 @@
     const targetHhDebt = TH26.clamp(84 + (eco.inflationPct - 2.0) * 2.5 + (55 - eco.smeHealth) * 0.35 - (eco.gdpGrowthPct - 2.6) * 2.2, 62, 104);
     eco.householdDebtPct = TH26.round1(eco.householdDebtPct * 0.90 + targetHhDebt * 0.10 + rng.float(-0.3, 0.3));
 
-    // v0.5.2 Quantitative Macro: Fisher-Domar Debt Dynamics with 2%/mo Bond Rollover Coupon
+    // v0.5.2 + R2-11 + R1-12 + R3-10: Fisher-Domar Debt Dynamics with 4-decimal Bond Rollover Coupon, Local Fiscal Share & Spaceport Concession Relief
     if (typeof eco.avgDebtCouponPct !== 'number' || !Number.isFinite(eco.avgDebtCouponPct)) {
       eco.avgDebtCouponPct = 2.65;
     }
     const newIssueYield = (world.sovereign && typeof world.sovereign.bondYield10YPct === 'number') ? world.sovereign.bondYield10YPct : (eco.policyRatePct + 0.85 + Math.max(0, eco.publicDebtPct - 68) * 0.04);
-    eco.avgDebtCouponPct = TH26.round2(TH26.clamp(eco.avgDebtCouponPct * 0.98 + newIssueYield * 0.02, 1.2, 8.5));
+    eco.avgDebtCouponPct = TH26.round4(TH26.clamp(eco.avgDebtCouponPct * 0.98 + newIssueYield * 0.02, 1.2, 8.5));
     const nominalGrowthPct = eco.gdpGrowthPct + eco.inflationPct;
     const rMinusGMonthly = (eco.avgDebtCouponPct - nominalGrowthPct) / 1200;
-    const primaryBalanceDelta = 0.065 + sovEff.taxReliefMonthly - (eco.gdpGrowthPct - 2.1) * 0.095 - (world.corruption.transparencyIndex - 50) * 0.004;
+    const localFiscalShare = (world.constitution && typeof world.constitution.localFiscalSharePct === 'number') ? world.constitution.localFiscalSharePct : 30;
+    const localExtra = Math.max(0, localFiscalShare - 30);
+    const spaceFiscalRelief = spaceRevB > 0 ? TH26.clamp(((spaceRevB * 0.30) / gdpBNow) * 100 / 12, 0, 0.04) : 0;
+    const primaryBalanceDelta = 0.065 + sovEff.taxReliefMonthly + localExtra * 0.0015 - spaceFiscalRelief - (eco.gdpGrowthPct - 2.1) * 0.095 - (world.corruption.transparencyIndex - 50) * 0.004;
     const anchorGap = 64.0 - eco.publicDebtPct;
     const fiscalAnchor = eco.publicDebtPct <= 75
       ? anchorGap * 0.015
@@ -3879,7 +4100,7 @@
       let marginTarget = 12.5 + (eco.gdpGrowthPct - 2.3) * 1.4 - (ftRate - 4.18) * 1.8;
       if (c.sensitivity === 'rate') marginTarget += (eco.policyRatePct - 1.75) * 2.2;
       else if (c.sensitivity === 'oil') marginTarget += (ext.oilPriceUsd - 76) * 0.08;
-      else if (c.sensitivity === 'tourism') marginTarget += (ext.tourismIndex - 100) * 0.12;
+      else if (c.sensitivity === 'tourism') marginTarget += (effTourism - 100) * 0.12;
       else if (c.sensitivity === 'export') marginTarget += (ext.exportDemandIndex - 100) * 0.10;
       else if (c.sensitivity === 'fdi') marginTarget += (ext.fdiIndex - 100) * 0.09;
       marginTarget = TH26.clamp(marginTarget, 2.5, 32.0);
@@ -3915,18 +4136,24 @@
     const targetGppB = eco.gdpTrillionThb * 1000;
     const eecSet = new Set(['CBI', 'RYG', 'CCO']);
     const eecTilt = world.clusters ? ((world.clusters.eecIndex - 58) * 0.00012) : 0;
+    const tourHubsMap = (world.clusters && world.clusters.tourismHubs) || null;
+    const spProvId = (world.spaceCyber && world.spaceCyber.spaceportStatus === 'OPERATIONAL' && spaceRevB > 0)
+      ? (world.spaceCyber.spaceportProvId || 'CPN') : null;
     for (let i = 0; i < world.provinces.length; i++) {
       const pr = world.provinces[i];
       const disasterDrag = (pr.floodSeverity * 0.04) + (pr.droughtSeverity * 0.03) + (pr.pm25 > 65 ? 0.4 : 0);
-      const localBonus = eecSet.has(pr.id) ? eecTilt : 0;
-      let nextGpp = Math.max(5, pr.gppB * (1 + (eco.gdpGrowthPct - disasterDrag * 0.45) / 1200 + localBonus));
+      const hubObj = tourHubsMap && tourHubsMap[pr.id];
+      const tourTilt = hubObj ? ((TH26.finiteNum(hubObj.idx, 100) - 100) * 0.00010) : 0;
+      const localBonus = (eecSet.has(pr.id) ? eecTilt : 0) + (!pr.isSpecial ? localExtra * 0.00008 : 0) + tourTilt;
+      const spaceGppAdd = (spProvId && pr.id === spProvId) ? (spaceRevB / 12) * 0.25 : 0;
+      let nextGpp = Math.max(5, pr.gppB * (1 + (eco.gdpGrowthPct - disasterDrag * 0.45) / 1200 + localBonus) + spaceGppAdd);
       if (pr.baseGppShare > 0) {
         const anchorGpp = targetGppB * pr.baseGppShare;
         nextGpp = nextGpp * 0.985 + anchorGpp * 0.015;
       }
       pr.gppB = nextGpp;
       rawGppSum += pr.gppB;
-      pr.smeHealth = TH26.round1(TH26.clamp(pr.smeHealth * 0.7 + eco.smeHealth * 0.3 - disasterDrag * 0.6 + rng.float(-1.5, 1.5), 15, 94));
+      pr.smeHealth = TH26.round1(TH26.clamp(pr.smeHealth * 0.7 + eco.smeHealth * 0.3 + (!pr.isSpecial ? localExtra * 0.04 : 0) - disasterDrag * 0.6 + rng.float(-1.5, 1.5), 15, 94));
     }
     const normFactor = rawGppSum > 0 ? (targetGppB / rawGppSum) : 1;
     for (let i = 0; i < world.provinces.length; i++) {
@@ -4331,7 +4558,13 @@
             for (let pi = 0; pi < world.provinces.length; pi++) {
               const pr = world.provinces[pi];
               if (pr.governorId === mNpc.id) {
-                const rep = spawnCleanRep('NPC_GOV_DQ', 48, 56, 'GOVERNOR', pr.isSpecial ? 'ผู้ว่าราชการกรุงเทพมหานคร' : `ผู้ว่าราชการจังหวัด${pr.name} (มท.)`);
+                const isElGov = TH26.isElectedGovernorProvince ? TH26.isElectedGovernorProvince(world, pr) : pr.isSpecial;
+                const govTitle = pr.isSpecial ? 'ผู้ว่าราชการกรุงเทพมหานคร' : isElGov ? `ผู้ว่าราชการจังหวัด${pr.name} (เลือกตั้งโดยตรง)` : `ผู้ว่าราชการจังหวัด${pr.name} (มท.)`;
+                const rep = spawnCleanRep('NPC_GOV_DQ', 48, 56, 'GOVERNOR', govTitle);
+                if (TH26.CIVIL_SERVICE_GRADES) {
+                  const gk = isElGov ? 'POLITICAL' : 'S2_C10';
+                  rep.civilGrade = Object.assign({ key: gk }, TH26.CIVIL_SERVICE_GRADES[gk]);
+                }
                 pr.governorId = rep.id; pr.governorName = rep.name;
               }
               if (pr.paoId === mNpc.id) {
@@ -4474,12 +4707,23 @@
 
     world.society.overallApproval = TH26.round1(weightedSum);
 
+    const localFiscalShare = (world.constitution && typeof world.constitution.localFiscalSharePct === 'number') ? world.constitution.localFiscalSharePct : 30;
+    const localExtra = Math.max(0, localFiscalShare - 30);
+    let provUnrestSum = 0;
     for (let i = 0; i < world.provinces.length; i++) {
       const pr = world.provinces[i];
       const localPenalty = pr.floodSeverity * 0.16 + pr.droughtSeverity * 0.13 + (pr.pm25 > 75 ? 6 : 0);
-      pr.approval = TH26.round1(TH26.clamp(pr.approval * 0.82 + (world.society.overallApproval - localPenalty) * 0.18 + rng.float(-1.5, 1.5), 10, 94));
+      const localLift = !pr.isSpecial ? localExtra * 0.05 : 0;
+      pr.approval = TH26.round1(TH26.clamp(pr.approval * 0.82 + (world.society.overallApproval - localPenalty + localLift) * 0.18 + rng.float(-1.5, 1.5), 10, 94));
       pr.unrest = TH26.round1(TH26.clamp(100 - pr.approval - 18 + localPenalty * 0.6, 2, 95));
+      provUnrestSum += pr.unrest;
     }
+    // R2-06: Weekly national unrest convergence toward 77-province baseline + active protests - emergency decree cooling
+    const avgProvUnrest = provUnrestSum / Math.max(1, world.provinces.length);
+    const protestPush = world.society.activeProtests.length * 6.5;
+    const decreeCool = (world.defense && world.defense.emergencyDecreeDaysLeft > 0) ? -6 : 0;
+    const targetNatUnrest = TH26.clamp(avgProvUnrest * 0.72 + protestPush + decreeCool, 8, 92);
+    world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) * 0.88 + targetNatUnrest * 0.12, 5, 95));
 
     // Spawn organic protest if any group approval < 43 (suppressed during active 14-day Emergency Decree)
     const decreeOn = !!(world.defense && world.defense.emergencyDecreeDaysLeft > 0);
@@ -4636,7 +4880,7 @@
     { id: 'ME_OPEC_EASE', bloc: 'ME', relDelta: 5, title: 'กลุ่มผู้ผลิตน้ำมันเพิ่มกำลังผลิต — ราคาน้ำมันดิบโลกร่วงลง', detail: 'ต้นทุนพลังงานและค่าขนส่งไทยลดลง ช่วยชะลอเงินเฟ้อและหนุนกำลังซื้อในประเทศ', effects: { oil: -14, inflation: -0.45, gdp: 0.25 } },
     { id: 'US_CHINA_TARIFF', bloc: 'USA', relDelta: -5, title: 'สงครามการค้าสหรัฐ-จีนปะทุรอบใหม่ — ทุนย้ายฐานเข้าไทยแต่สินค้าราคาถูกทะลัก', detail: 'ทุนข้ามชาติย้ายฐานเข้า EEC (FDI พุ่ง) แต่สินค้าราคาถูกทะลักกดดัน SME ไทย', effects: { fdi: 14, cheapImport: 15, export: -3 } },
     { id: 'US_DATA_CENTER', bloc: 'USA', relDelta: 8, title: 'ยักษ์ใหญ่เทคโนโลยีสหรัฐประกาศลงทุน Data Center และ Cloud ในไทย', detail: 'เม็ดเงินลงทุนดิจิทัลมูลค่าสูงหนุนอุตสาหกรรมเทคและแรงงานทักษะสูง', effects: { fdi: 15, devIndustry: 1.6, gdp: 0.30 } },
-    { id: 'US_FED_CUT', bloc: 'USA', relDelta: 4, title: 'ธนาคารกลางสหรัฐปรับลดดอกเบี้ย — เงินทุนต่างชาติไหลเข้าตลาดหุ้นเกิดใหม่', detail: 'ภาวะการเงินโลกผ่อนคลาย หนุนการส่งออกและเงินทุนไหลเข้าตลาดหุ้น SET', effects: { globalGrowth: 0.4, fdi: 8, export: 6 } },
+    { id: 'US_FED_CUT', bloc: 'USA', relDelta: 4, title: 'ธนาคารกลางสหรัฐปรับลดดอกเบี้ย — เงินทุนต่างชาติไหลเข้าตลาดหุ้นเกิดใหม่', detail: 'ภาวะการเงินโลกผ่อนคลาย หนุนการส่งออกและเงินทุนไหลเข้าตลาดหุ้น SET', effects: { globalGrowth: 0.4, fdi: 8, export: 6, globalRateSpread: -0.22 } },
     { id: 'CHN_TOURISM_BOOM', bloc: 'CHN', relDelta: 7, title: 'คลื่นนักท่องเที่ยวเอเชียหลั่งไหลเข้าไทยทุบสถิติ', detail: 'มาตรการฟรีวีซ่าและเส้นทางบินใหม่หนุนภาคบริการ โรงแรม และการบิน', effects: { tourism: 16, gdp: 0.35 } },
     { id: 'CHN_ECOM_FLOOD', bloc: 'CHN', relDelta: -6, title: 'แพลตฟอร์มอีคอมเมิร์ซข้ามชาติเทขายสินค้าราคาถูกกดดัน SME ไทย', detail: 'ผู้ประกอบการรายย่อยและโรงงานในประเทศเผชิญศึกตัดราคาหนัก เรียกร้องรัฐบาลเก็บภาษีนำเข้า', effects: { cheapImport: 18, export: -2 } },
     { id: 'CHN_RAIL_LINK', bloc: 'CHN', relDelta: 6, title: 'เปิดเส้นทางขนส่งสินค้าทางรางเชื่อมอีสาน-ลาว-จีนตอนใต้เต็มระบบ', detail: 'การส่งออกผลไม้และสินค้าเกษตรไทยขยายตัวรวดเร็ว ลดเวลาขนส่ง', effects: { export: 11, gdp: 0.25 } },
@@ -4649,7 +4893,8 @@
     { id: 'ASEAN_GRID_LINK', bloc: 'ASEAN', relDelta: 7, title: 'อาเซียนลงนามเชื่อมโครงข่ายพลังงานสะอาดและระบบชำระเงินข้ามพรมแดน', detail: 'ช่วยลดต้นทุนธุรกรรมการค้าและหนุนท่องเที่ยวข้ามประเทศในอาเซียน', effects: { tourism: 8, export: 6, inflation: -0.2 } },
     { id: 'ASEAN_SCAM_CRACKDOWN', bloc: 'ASEAN', relDelta: 5, title: 'ปฏิบัติการร่วมอาเซียนทลายแก๊งคอลเซ็นเตอร์และทุนสีเทาชายแดน', detail: 'เพิ่มความเชื่อมั่นนักท่องเที่ยวต่างชาติและลดความสูญเสียของประชาชน', effects: { tourism: 7 } },
     { id: 'GLOBAL_FOOD_SURGE', bloc: 'ASEAN', relDelta: 4, title: 'ราคาสินค้าเกษตรโลกพุ่งสูง — ไทยได้อานิสงส์ส่งออกข้าว ยางพารา และอาหาร', detail: 'รายได้เกษตรกรไทยฟื้นตัวและยอดส่งออกเกษตรขยายตัวโดดเด่น', effects: { export: 10, gdp: 0.25, inflation: 0.25 } },
-    { id: 'GLOBAL_SHIPPING_CRISIS', bloc: 'ME', relDelta: -5, title: 'ค่าระวางเรือและตู้คอนเทนเนอร์โลกพุ่งจากวิกฤตเส้นทางเดินเรือ', detail: 'ต้นทุนส่งออก-นำเข้าของไทยปรับตัวสูงขึ้น กระทบผู้ผลิตและเงินเฟ้อ', effects: { export: -7, inflation: 0.45, oil: 8 } }
+    { id: 'GLOBAL_SHIPPING_CRISIS', bloc: 'ME', relDelta: -5, title: 'ค่าระวางเรือและตู้คอนเทนเนอร์โลกพุ่งจากวิกฤตเส้นทางเดินเรือ', detail: 'ต้นทุนส่งออก-นำเข้าของไทยปรับตัวสูงขึ้น กระทบผู้ผลิตและเงินเฟ้อ', effects: { export: -7, inflation: 0.45, oil: 8 } },
+    { id: 'US_FED_HIKE', bloc: 'USA', relDelta: -3, title: 'ธนาคารกลางสหรัฐขึ้นดอกเบี้ยแรง! ทุนต่างชาติไหลออกกดดันบาทและพันธบัตรไทย', detail: 'ภาวะการเงินโลกตึงตัว ดันบอนด์ยีลด์สหรัฐพุ่งและดึงเงินทุนต่างชาติออกจากตลาดเกิดใหม่รวมถึงไทย', effects: { globalGrowth: -0.45, fdi: -9, export: -5, globalRateSpread: 0.35 } }
   ];
 
   const FLOOD_BASINS_UPPER = new Set([
@@ -4683,6 +4928,9 @@
     ext.fdiIndex = TH26.round1(TH26.clamp(ext.fdiIndex * 0.89 + fdiTarget * 0.11 + rng.float(-3, 3), 55, 155));
     ext.exportDemandIndex = TH26.round1(TH26.clamp(ext.exportDemandIndex * 0.89 + exportTarget * 0.11 + rng.float(-3, 3), 60, 145));
     ext.cheapImportPressure = TH26.round1(TH26.clamp(ext.cheapImportPressure * 0.90 + cheapTarget * 0.10 + rng.float(-2.5, 2.5), 18, 90));
+    if (ext.globalRateSpread) {
+      ext.globalRateSpread = TH26.round2(Math.abs(ext.globalRateSpread) < 0.02 ? 0 : ext.globalRateSpread * 0.86);
+    }
 
     // Balanced foreign bloc relation dynamics (mean-reverts around 68 with symmetric MFA competence effect)
     const mfaCab = world.parliament.cabinet.find((c) => c.ministryId === 'MFA');
@@ -4705,6 +4953,14 @@
     let maxPm25 = 25;
     let worstFloodProv = null;
 
+    // R2-08: Persistent PM2.5 structural reductions (Carbon Pricing + Clean Air Act + Sugarcane Burn Ban)
+    const carbonMode = (world.policyRegimes && world.policyRegimes.carbonPricing) || 'NONE';
+    const carbonPmMult = carbonMode === 'CARBON_TAX_BORDER' ? 0.86 : carbonMode === 'VOLUNTARY' ? 0.95 : 1.0;
+    const hasCleanAir = Boolean(world.climate && world.climate.cleanAirActPassed) ||
+      Boolean(world.parliament && Array.isArray(world.parliament.enactedOneTimeBills) && world.parliament.enactedOneTimeBills.includes('CLEAN_AIR_ACT'));
+    const cleanAirCut = hasCleanAir ? TH26.finiteNum(world.climate && world.climate.structuralPm25Reduction, 10) : 0;
+    const burnBanned = Boolean(world.clusters && world.clusters.sugarcaneBurningBanned);
+
     for (let i = 0; i < world.provinces.length; i++) {
       const pr = world.provinces[i];
 
@@ -4712,17 +4968,24 @@
       if (m >= 1 && m <= 4 && (pr.region === 'NORTH' || pr.id === 'BKK' || pr.region === 'CENTRAL' || pr.region === 'NORTHEAST' || pr.region === 'WEST' || pr.region === 'EAST')) {
         const isUpperNorth = pr.region === 'NORTH' && (pr.lat || 0) >= 17.2;
         const basePm = isUpperNorth ? 104 : pr.region === 'NORTH' ? 74 : pr.id === 'BKK' ? 76 : (pr.region === 'WEST' || pr.region === 'EAST') ? 54 : 58;
-        const mitigated = Math.max(20, basePm - (eco.development.climate - 50) * 0.65 + rng.float(-12, 28));
-        pr.pm25 = Math.round(TH26.clamp(mitigated, 15, 220));
+        const burnCut = (burnBanned && (pr.region === 'NORTH' || pr.region === 'NORTHEAST')) ? 8 : 0;
+        const mitigated = Math.max(20, basePm - (eco.development.climate - 50) * 0.65 - cleanAirCut - burnCut + rng.float(-12, 28));
+        pr.pm25 = Math.round(TH26.clamp(mitigated * carbonPmMult, 12, 220));
       } else {
-        pr.pm25 = Math.round(TH26.clamp(22 + rng.float(-6, 12), 10, 48));
+        pr.pm25 = Math.round(TH26.clamp((22 + rng.float(-6, 12)) * carbonPmMult, 10, 48));
       }
       if (pr.pm25 > maxPm25) maxPm25 = pr.pm25;
+
+      // R2-07: Apply basin-scoped Megaproject flood & drought mitigation BEFORE climate indices & crop damage!
+      const mit = (TH26.Megaprojects && TH26.Megaprojects.getClimateMitigation)
+        ? TH26.Megaprojects.getClimateMitigation(world, pr)
+        : { floodCutPct: 0, droughtCutPct: 0 };
 
       // Drought season (months 3-5: Isan, North, West, East)
       if (m >= 3 && m <= 5 && (pr.region === 'NORTHEAST' || pr.region === 'NORTH' || pr.region === 'WEST' || pr.region === 'EAST')) {
         const baseDr = (pr.region === 'NORTHEAST' || pr.region === 'NORTH') ? 32 : 24;
-        pr.droughtSeverity = Math.round(TH26.clamp(baseDr - (eco.development.climate - 50) * 0.4 + rng.float(-8, 28), 0, 92));
+        const rawDr = TH26.clamp(baseDr - (eco.development.climate - 50) * 0.4 + rng.float(-8, 28), 0, 92);
+        pr.droughtSeverity = Math.round(rawDr * (1 - (mit.droughtCutPct || 0) / 100));
       } else {
         pr.droughtSeverity = Math.round(pr.droughtSeverity * 0.35);
       }
@@ -4730,7 +4993,8 @@
       // Flood season (months 8-10 all upper basins; months 11-12 South)
       const isFloodWindow = (m >= 8 && m <= 10 && FLOOD_BASINS_UPPER.has(pr.basin)) || (m >= 11 && pr.region === 'SOUTH');
       if (isFloodWindow && rng.chance(0.32)) {
-        pr.floodSeverity = Math.round(TH26.clamp(38 - (eco.development.climate - 50) * 0.42 + rng.float(-6, 36), 0, 95));
+        const rawFl = TH26.clamp(38 - (eco.development.climate - 50) * 0.42 + rng.float(-6, 36), 0, 95);
+        pr.floodSeverity = Math.round(rawFl * (1 - (mit.floodCutPct || 0) / 100));
       } else {
         pr.floodSeverity = Math.round(pr.floodSeverity * 0.35);
       }
@@ -4786,33 +5050,51 @@
     const ext = world.external;
     const eco = world.economy;
     const ef = ev.effects || {};
+    let exportDelta = ef.export || 0;
+    let relDelta = ev.relDelta || 0;
+    let cbamNote = '';
+    // R2-08: Domestic carbon pricing shields Thai exports from EU CBAM border tariff!
+    if (ev.id === 'EU_CBAM_PRESSURE') {
+      const cMode = (world.policyRegimes && world.policyRegimes.carbonPricing) || 'NONE';
+      if (cMode === 'CARBON_TAX_BORDER') {
+        exportDelta = TH26.round1(exportDelta * 0.25);
+        relDelta = -1;
+        cbamNote = ' (ไทยเก็บภาษีคาร์บอนในประเทศแล้ว ช่วยลดแรงกระแทกส่งออกได้ถึง 75%)';
+      } else if (cMode === 'VOLUNTARY') {
+        exportDelta = TH26.round1(exportDelta * 0.65);
+        relDelta = -3;
+        cbamNote = ' (ตลาดคาร์บอนสมัครใจช่วยบรรเทาผลกระทบบางส่วน)';
+      }
+    }
     if (ef.oil) ext.oilPriceUsd = TH26.round1(TH26.clamp(ext.oilPriceUsd + ef.oil, 45, 150));
     if (ef.inflation) eco.inflationPct = TH26.round2(TH26.clamp(eco.inflationPct + ef.inflation, -1, 10.5));
     if (ef.tourism) ext.tourismIndex = TH26.round1(TH26.clamp(ext.tourismIndex + ef.tourism, 48, 160));
     if (ef.fdi) ext.fdiIndex = TH26.round1(TH26.clamp(ext.fdiIndex + ef.fdi, 50, 165));
     if (ef.cheapImport) ext.cheapImportPressure = TH26.round1(TH26.clamp(ext.cheapImportPressure + ef.cheapImport, 12, 94));
-    if (ef.export) ext.exportDemandIndex = TH26.round1(TH26.clamp(ext.exportDemandIndex + ef.export, 55, 155));
+    if (exportDelta) ext.exportDemandIndex = TH26.round1(TH26.clamp(ext.exportDemandIndex + exportDelta, 55, 155));
     if (ef.globalGrowth) ext.globalGrowthPct = TH26.round2(TH26.clamp(ext.globalGrowthPct + ef.globalGrowth, -2, 5.5));
+    if (ef.globalRateSpread) ext.globalRateSpread = TH26.round2(TH26.clamp(TH26.finiteNum(ext.globalRateSpread, 0) + ef.globalRateSpread, -0.50, 0.90));
     if (ef.gdp) eco.gdpGrowthPct = TH26.round2(TH26.clamp(eco.gdpGrowthPct + ef.gdp, -4.5, 7.2));
     if (ef.devIndustry) eco.development.industry = TH26.round1(TH26.clamp(eco.development.industry + ef.devIndustry, 15, 96));
     if (ef.devClimate) eco.development.climate = TH26.round1(TH26.clamp(eco.development.climate + ef.devClimate, 15, 96));
 
     // Update Foreign Bloc Relation dynamically!
-    if (ev.bloc && ev.relDelta) {
+    if (ev.bloc && relDelta) {
       const bObj = ext.blocs.find((b) => b.id === ev.bloc);
-      if (bObj) bObj.relation = Math.round(TH26.clamp(bObj.relation + ev.relDelta, 15, 98));
+      if (bObj) bObj.relation = Math.round(TH26.clamp(bObj.relation + relDelta, 15, 98));
     }
 
+    const evDetail = ev.detail + cbamNote;
     ext.recentEvents.unshift({
       tick: world.tick,
       dateTh: TH26.tickToDateObj(world.tick).th,
       bloc: ev.bloc,
       title: ev.title,
-      detail: ev.detail
+      detail: evDetail
     });
     if (ext.recentEvents.length > 16) ext.recentEvents.length = 16;
     const blocTh = (TH26.BLOC_LABELS_TH && TH26.BLOC_LABELS_TH[ev.bloc]) || ev.bloc;
-    TH26.addChronicle(world, 'EXTERNAL', ev.title, ev.detail, null, 'major', `แรงกระเพื่อมจากภูมิรัฐศาสตร์ขั้ว${blocTh}`);
+    TH26.addChronicle(world, 'EXTERNAL', ev.title, evDetail, null, 'major', `แรงกระเพื่อมจากภูมิรัฐศาสตร์ขั้ว${blocTh}`);
   }
 
   TH26.GLOBAL_BLOCS_TEMPLATE = GLOBAL_BLOCS_TEMPLATE;
@@ -4897,6 +5179,116 @@
       w.society.media.fakeNewsHeat = TH26.round1(TH26.clamp((w.society.media.fakeNewsHeat || 25) + 10, 5, 95));
       const p = cs.partyId && w.parties.find((x) => x.id === cs.partyId);
       if (p) p.popularity = TH26.round1(TH26.clamp(p.popularity - 1.8, 1.5, 55));
+    });
+
+    // R2-06: POLICY_REGIME_CHANGED domino listener (0 RNG, anti-toggle-farm asymmetric reactions!)
+    bus.on('POLICY_REGIME_CHANGED', (w, payload) => {
+      if (!payload || !payload.key) return;
+      const { key, prev, value } = payload;
+      const groups = (w.society && Array.isArray(w.society.groups)) ? w.society.groups : [];
+      const corps = (w.economy && Array.isArray(w.economy.corporations)) ? w.economy.corporations : [];
+      const nudgeGrp = (gid, delta) => {
+        const g = groups.find((x) => x && x.id === gid);
+        if (g) g.approval = TH26.round1(TH26.clamp(g.approval + delta, 10, 95));
+      };
+      const nudgeSector = (secId, field, delta) => {
+        for (let i = 0; i < corps.length; i++) {
+          if (corps[i] && corps[i].sectorId === secId) {
+            corps[i][field] = TH26.round4(TH26.clamp((corps[i][field] || 0) + delta, -0.15, 0.15));
+          }
+        }
+      };
+      const bumpViral = (d) => {
+        if (w.society && w.society.media) {
+          w.society.media.socialViralTemp = Math.round(TH26.clamp((w.society.media.socialViralTemp || 48) + d, 18, 95));
+        }
+      };
+
+      if (key === 'vatRatePct') {
+        if (value > prev) {
+          const extra = value >= 10 ? 1 : 0;
+          nudgeGrp('middle', -3.5 - extra * 2.0);
+          nudgeGrp('labor', -3.0 - extra * 1.5);
+          nudgeGrp('sme', -2.5);
+          nudgeGrp('elderly', -2.0);
+          bumpViral(8);
+        } else {
+          nudgeGrp('middle', 2.0);
+          nudgeGrp('labor', 1.5);
+          nudgeGrp('sme', 1.5);
+        }
+      } else if (key === 'foreignLeaseYears') {
+        if (value >= 99) {
+          nudgeGrp('farmer', -3.5);
+          nudgeGrp('middle', -2.5);
+          nudgeGrp('youth', -2.0);
+          nudgeGrp('tycoon', 2.5);
+          nudgeSector('PROP', 'govContractBoost', 0.010);
+          bumpViral(10);
+        } else if (prev >= 99 && value < 99) {
+          nudgeSector('PROP', 'scandalPenalty', 0.010);
+        } else if (value === 50 && prev === 30) {
+          nudgeGrp('tycoon', 1.5);
+          nudgeGrp('middle', -1.0);
+        }
+      } else if (key === 'retirementAge') {
+        if (value > prev) {
+          nudgeGrp('labor', -3.0);
+          nudgeGrp('bureaucrat', -2.5);
+          nudgeGrp('youth', -1.5);
+          bumpViral(6);
+        } else {
+          nudgeGrp('labor', 1.5);
+          nudgeGrp('bureaucrat', 1.0);
+        }
+      } else if (key === 'carbonPricing') {
+        if (value === 'CARBON_TAX_BORDER') {
+          nudgeGrp('sme', -2.5);
+          nudgeGrp('farmer', -2.0);
+          nudgeGrp('youth', 2.0);
+          nudgeGrp('middle', 1.5);
+          nudgeSector('ENERGY', 'scandalPenalty', 0.008);
+          bumpViral(5);
+        }
+      } else if (key === 'tradeTariffMode') {
+        if (value === 'PROTECTIVE') {
+          nudgeGrp('sme', 2.0);
+          nudgeGrp('farmer', 2.0);
+          nudgeGrp('middle', -2.0);
+          nudgeGrp('tycoon', -2.0);
+        } else if (value === 'OPEN_FTA') {
+          nudgeGrp('tycoon', 2.0);
+          nudgeGrp('middle', 1.5);
+          nudgeGrp('sme', -2.5);
+          nudgeGrp('farmer', -2.0);
+        }
+      } else if (key === 'gridAccessMode') {
+        if (value === 'FULL_DEREGULATED') {
+          nudgeGrp('sme', 2.0);
+          nudgeGrp('middle', 2.0);
+          nudgeGrp('bureaucrat', -2.0);
+          nudgeSector('ENERGY', 'scandalPenalty', 0.010);
+        }
+      } else if (key === 'digitalPlatformTax') {
+        if (value === 'STRICT_7') {
+          nudgeGrp('sme', 1.5);
+          nudgeGrp('youth', -2.0);
+          nudgeGrp('middle', -1.5);
+          nudgeSector('TECH', 'scandalPenalty', 0.008);
+        }
+      } else if (key === 'botMandate') {
+        if (value === 'GOV_SUBORDINATE') {
+          nudgeGrp('middle', -2.5);
+          nudgeGrp('tycoon', -2.0);
+          nudgeSector('BANK', 'scandalPenalty', 0.012);
+          if (w.economy) w.economy.setIndex = TH26.round1(TH26.clamp(w.economy.setIndex * 0.992, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
+          if (w.society && w.society.media) w.society.media.fakeNewsHeat = TH26.round1(TH26.clamp((w.society.media.fakeNewsHeat || 25) + 5, 5, 95));
+          if (w.society) w.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(w.society.unrest, 18) + 2.5, 0, 100));
+        } else if (prev === 'GOV_SUBORDINATE' && value === 'INDEPENDENT') {
+          nudgeGrp('middle', 1.5);
+          nudgeGrp('tycoon', 1.5);
+        }
+      }
     });
   }
 
@@ -5176,6 +5568,7 @@
         govSeats: 0,
         oppSeats: 0,
         senateSeats: 200,
+        senateBlockedBills: 0,
         senateGroups: [
           'บริหารราชการแผ่นดินและความมั่นคง', 'กฎหมายและกระบวนการยุติธรรม', 'การศึกษา', 'สาธารณสุข',
           'ทำนาและปลูกพืชล้มลุก', 'ทำสวน ป่าไม้ ปศุสัตว์ ประมง', 'ลูกจ้างและแรงงาน', 'สิ่งแวดล้อม ผังเมือง พลังงาน',
@@ -5232,6 +5625,7 @@
         policyRatePct: rng.pick([1.00, 1.25, 1.50]),
         publicDebtPct: TH26.round1(rng.float(61.5, 66.5)),
         pendingDebtDelta: 0,
+        avgDebtCouponPct: 2.65,
         householdDebtPct: TH26.round1(rng.float(84.5, 90.5)),
         unemploymentPct: TH26.round2(rng.float(1.1, 1.9)),
         smeHealth: TH26.round1(rng.float(50, 64)),
@@ -5817,7 +6211,7 @@
       w.sovereign.outlook = sanitizeStr(w.sovereign.outlook, 12);
       w.sovereign.bidToCover = sNum(w.sovereign.bidToCover, 2.15, 0.5, 5);
       w.sovereign.foreignHoldingPct = sNum(w.sovereign.foreignHoldingPct, 16.5, 0, 50);
-      if (w.sovereign.lastRatingTick != null) w.sovereign.lastRatingTick = Math.floor(sNum(w.sovereign.lastRatingTick, 0, 0, w.tick));
+      w.sovereign.lastRatingTick = Math.floor(sNum(w.sovereign.lastRatingTick, 0, 0, w.tick));
       if (Array.isArray(w.sovereign.history)) {
         w.sovereign.history = cleanObjArr(w.sovereign.history);
         w.sovereign.history.forEach((sh) => {
@@ -5836,6 +6230,23 @@
         });
       }
     }
+    if (w.policyRegimes && typeof w.policyRegimes === 'object') {
+      if (w.policyRegimes.lastShiftTick != null) w.policyRegimes.lastShiftTick = Math.floor(sNum(w.policyRegimes.lastShiftTick, -999, -10000, w.tick));
+      if (w.policyRegimes.lastShiftByKey && typeof w.policyRegimes.lastShiftByKey === 'object' && !Array.isArray(w.policyRegimes.lastShiftByKey)) {
+        const cleanShiftMap = {};
+        Object.keys(w.policyRegimes.lastShiftByKey).forEach((k) => {
+          const sk = TH26.safeId(k);
+          const entry = w.policyRegimes.lastShiftByKey[k];
+          if (sk && entry && typeof entry === 'object') {
+            cleanShiftMap[sk] = {
+              pmId: (typeof entry.pmId === 'string' && entry.pmId) ? TH26.safeId(entry.pmId) : null,
+              tick: Math.floor(sNum(entry.tick, -999, -10000, w.tick))
+            };
+          }
+        });
+        w.policyRegimes.lastShiftByKey = cleanShiftMap;
+      }
+    }
     if (TH26.Sovereign) TH26.Sovereign.ensureState(w);
     if (w.defense && typeof w.defense === 'object') {
       w.defense.readiness = sPct(w.defense.readiness, 62);
@@ -5847,6 +6258,25 @@
       if (Array.isArray(w.defense.arsenal)) {
         w.defense.arsenal = w.defense.arsenal.filter((x) => typeof x === 'string').map((id) => TH26.safeId(id));
       }
+      if (w.defense.armCounts && typeof w.defense.armCounts === 'object' && !Array.isArray(w.defense.armCounts)) {
+        const cleanCounts = {};
+        Object.keys(w.defense.armCounts).forEach((k) => {
+          const sk = TH26.safeId(k);
+          if (sk) cleanCounts[sk] = Math.max(0, Math.round(sNum(w.defense.armCounts[k], 0, 0, 20)));
+        });
+        w.defense.armCounts = cleanCounts;
+      }
+      if (w.defense.armLastTick && typeof w.defense.armLastTick === 'object' && !Array.isArray(w.defense.armLastTick)) {
+        const cleanTicks = {};
+        Object.keys(w.defense.armLastTick).forEach((k) => {
+          const sk = TH26.safeId(k);
+          if (sk) cleanTicks[sk] = Math.round(sNum(w.defense.armLastTick[k], -999, -10000, w.tick));
+        });
+        w.defense.armLastTick = cleanTicks;
+      }
+      if (w.defense.lastEmergencyDecreeTick != null) w.defense.lastEmergencyDecreeTick = Math.round(sNum(w.defense.lastEmergencyDecreeTick, -999, -10000, w.tick));
+      if (w.defense.lastProcureTick != null) w.defense.lastProcureTick = Math.round(sNum(w.defense.lastProcureTick, -999, -10000, w.tick));
+      if (w.defense.lastSkirmishTick != null) w.defense.lastSkirmishTick = Math.round(sNum(w.defense.lastSkirmishTick, -999, -10000, w.tick));
       if (Array.isArray(w.defense.frontiers)) {
         w.defense.frontiers.forEach((fr) => {
           if (!fr || typeof fr !== 'object') return;
@@ -5877,6 +6307,7 @@
       w.spaceCyber.spaceportStatus = sanitizeStr(w.spaceCyber.spaceportStatus, 24);
       if (w.spaceCyber.spaceportProvId != null) w.spaceCyber.spaceportProvId = TH26.safeId(w.spaceCyber.spaceportProvId) || 'CPN';
       if (w.spaceCyber.spaceRevenueB != null) w.spaceCyber.spaceRevenueB = sNum(w.spaceCyber.spaceRevenueB, 0, 0, 500);
+      if (w.spaceCyber.spaceportSpentB != null) w.spaceCyber.spaceportSpentB = sNum(w.spaceCyber.spaceportSpentB, 0, 0, 1000);
       if (w.spaceCyber.infoWarfareMult != null) w.spaceCyber.infoWarfareMult = sNum(w.spaceCyber.infoWarfareMult, 1.04, 0.95, 1.38);
       if (w.spaceCyber.lastCyberTick != null) w.spaceCyber.lastCyberTick = Math.round(sNum(w.spaceCyber.lastCyberTick, -999, -10000, 1e7));
       if (typeof w.spaceCyber.spaceportInitiatorPmId === 'string' && w.spaceCyber.spaceportInitiatorPmId) w.spaceCyber.spaceportInitiatorPmId = TH26.safeId(w.spaceCyber.spaceportInitiatorPmId);
@@ -5908,6 +6339,7 @@
     // Parliament
     w.parliament.govSeats = Math.max(0, Math.round(sNum(w.parliament.govSeats, 0, 0, 500)));
     w.parliament.oppSeats = Math.max(0, Math.round(sNum(w.parliament.oppSeats, 0, 0, 500)));
+    if (w.parliament.senateBlockedBills != null) w.parliament.senateBlockedBills = Math.max(0, Math.round(sNum(w.parliament.senateBlockedBills, 0, 0, 10000)));
     w.parliament.govStability = sPct(w.parliament.govStability, 55);
     if (w.parliament.pmNpcId) w.parliament.pmNpcId = TH26.safeId(w.parliament.pmNpcId);
     if (w.parliament.pmPartyId) w.parliament.pmPartyId = TH26.safeId(w.parliament.pmPartyId);
@@ -6065,7 +6497,7 @@
     w.economy.publicDebtPct = sNum(w.economy.publicDebtPct, 64, 0, 300);
     if (w.economy.pendingDebtDelta != null) w.economy.pendingDebtDelta = TH26.round4(sNum(w.economy.pendingDebtDelta, 0, -50, 50));
     w.economy.householdDebtPct = sNum(w.economy.householdDebtPct, 89, 0, 300);
-    if (w.economy.avgDebtCouponPct != null) w.economy.avgDebtCouponPct = sNum(w.economy.avgDebtCouponPct, 2.65, 0.5, 15);
+    if (w.economy.avgDebtCouponPct != null) w.economy.avgDebtCouponPct = TH26.round4(sNum(w.economy.avgDebtCouponPct, 2.65, 1.2, 8.5));
     if (w.economy.development && typeof w.economy.development === 'object') {
       Object.keys(w.economy.development).forEach((k) => { w.economy.development[k] = sPct(w.economy.development[k], 50); });
     }
@@ -6098,7 +6530,7 @@
     // Society, Corruption, External, Climate
     if (w.society) {
       w.society.overallApproval = sPct(w.society.overallApproval, 50);
-      if (w.society.unrest != null) w.society.unrest = sPct(w.society.unrest, 18);
+      w.society.unrest = sPct(w.society.unrest, 18);
       if (Array.isArray(w.society.groups)) {
         w.society.groups = cleanObjArr(w.society.groups);
         w.society.groups.forEach((g) => {
@@ -6172,6 +6604,7 @@
       if (w.external.cheapImportPressure != null) w.external.cheapImportPressure = sPct(w.external.cheapImportPressure, 45);
       if (w.external.structuralFdiOffset != null) w.external.structuralFdiOffset = sNum(w.external.structuralFdiOffset, 0, -50, 50);
       if (w.external.structuralExportOffset != null) w.external.structuralExportOffset = sNum(w.external.structuralExportOffset, 0, -50, 50);
+      if (w.external.globalRateSpread != null) w.external.globalRateSpread = sNum(w.external.globalRateSpread, 0, -1, 2);
       if (Array.isArray(w.external.blocs)) {
         w.external.blocs = cleanObjArr(w.external.blocs);
         w.external.blocs.forEach((b) => {
@@ -6194,6 +6627,8 @@
       w.climate.floodIndex = sNum(w.climate.floodIndex, 0, 0, 100);
       w.climate.droughtIndex = sNum(w.climate.droughtIndex, 0, 0, 100);
       w.climate.peakPm25 = sNum(w.climate.peakPm25, 35, 0, 500);
+      if (w.climate.structuralPm25Reduction != null) w.climate.structuralPm25Reduction = sNum(w.climate.structuralPm25Reduction, 0, 0, 30);
+      if (w.climate.cleanAirActPassed != null) w.climate.cleanAirActPassed = Boolean(w.climate.cleanAirActPassed);
     }
     if (w.clusters) {
       w.clusters.eecIndex = sPct(w.clusters.eecIndex, 60);
@@ -7071,16 +7506,17 @@
       }
     }
 
-    // 3. 5 Distinct Tourism Hubs (PM2.5 hits Chiang Mai, Protests hit BKK, South Floods hit Samui/Phuket, Grey Capital hits all)
+    // 3. 5 Distinct Tourism Hubs (PM2.5 hits Chiang Mai, Protests hit BKK, South Floods hit Samui/Phuket, Grey Capital hits all — R2-10)
     const greyPenalty = world.security ? Math.max(0, (world.security.greyCapitalIndex - 45) * 0.35) : 0;
     const bkkProtests = world.society.activeProtests.filter((p) => p.provinceId === 'BKK').length * 10;
     const cmiPm = world.provinceById.CMI ? Math.max(0, (world.provinceById.CMI.pm25 - 65) * 0.45) : 0;
     const sniFlood = world.provinceById.SNI ? world.provinceById.SNI.floodSeverity * 0.4 : 0;
+    const pktFlood = world.provinceById.PKT ? world.provinceById.PKT.floodSeverity * 0.4 : 0;
 
     // AR(1) Tourism Hub persistence (prevents Songkran/local shocks from vanishing next month)
     const smoothHub = (cur, tgt, lo, hi) => TH26.round1(TH26.clamp((cur || 100) * 0.65 + tgt * 0.35, lo, hi));
     cl.tourismHubs.BKK.idx = smoothHub(cl.tourismHubs.BKK.idx, ext.tourismIndex - bkkProtests - greyPenalty * 0.8 + (cl.softPowerIndex - 55) * 0.25, 45, 165);
-    cl.tourismHubs.PKT.idx = smoothHub(cl.tourismHubs.PKT.idx, ext.tourismIndex * 1.04 - greyPenalty * 0.5, 50, 170);
+    cl.tourismHubs.PKT.idx = smoothHub(cl.tourismHubs.PKT.idx, ext.tourismIndex * 1.04 - pktFlood - greyPenalty * 0.5, 50, 170);
     cl.tourismHubs.CMI.idx = smoothHub(cl.tourismHubs.CMI.idx, ext.tourismIndex - cmiPm + (cl.softPowerIndex - 55) * 0.35, 38, 165);
     cl.tourismHubs.CBI.idx = smoothHub(cl.tourismHubs.CBI.idx, ext.tourismIndex + (cl.eecIndex - 60) * 0.25 - greyPenalty * 0.6, 48, 165);
     cl.tourismHubs.SNI.idx = smoothHub(cl.tourismHubs.SNI.idx, ext.tourismIndex - sniFlood, 45, 165);
@@ -7091,16 +7527,23 @@
       runFtElectricityDecision(world, rng);
     }
 
-    // 5. Annual Cultural Soft Power Festivals (Songkran April & Loy Krathong November!)
+    // 5. Annual Cultural Soft Power Festivals (Songkran April & Loy Krathong November — R2-09 uses CMI PM2.5!)
     if (dt.month === 4 && cl.lastSongkranYear < dt.year) {
       cl.lastSongkranYear = dt.year;
-      const pmHit = world.climate.peakPm25 > 105;
+      const cmiPmVal = (world.provinceById && world.provinceById.CMI && typeof world.provinceById.CMI.pm25 === 'number')
+        ? world.provinceById.CMI.pm25
+        : world.climate.peakPm25;
+      const pmHit = cmiPmVal > 105;
       if (pmHit) {
         cl.tourismHubs.CMI.idx = TH26.round1(Math.max(40, cl.tourismHubs.CMI.idx - 12));
-        TH26.addChronicle(world, 'CLIMATE', `สงกรานต์ปี ${dt.beYear} ภาคเหนือซบเซาจากวิกฤตฝุ่น PM2.5 (${world.climate.peakPm25} มคก.)`, `นักท่องเที่ยวเลี่ยงภาคเหนือหันไปเที่ยวทะเลและ กทม. แทน กดดันรายได้ผู้ประกอบการล้านนา`, null, 'major', 'ฝุ่น PM2.5 ฤดูแล้งพุ่งเกินเกณฑ์ปลอดภัยช่วงเทศกาลสงกรานต์');
+        TH26.addChronicle(world, 'CLIMATE', `สงกรานต์ปี ${dt.beYear} ภาคเหนือซบเซาจากวิกฤตฝุ่น PM2.5 (${cmiPmVal} มคก.)`, `นักท่องเที่ยวเลี่ยงภาคเหนือหันไปเที่ยวทะเลและ กทม. แทน กดดันรายได้ผู้ประกอบการล้านนา`, null, 'major', 'ฝุ่น PM2.5 เชียงใหม่ฤดูแล้งพุ่งเกินเกณฑ์ปลอดภัยช่วงเทศกาลสงกรานต์');
       } else {
         cl.softPowerIndex = TH26.round1(TH26.clamp(cl.softPowerIndex + 1.5, 25, 94));
-        eco.gdpGrowthPct = TH26.round2(TH26.clamp(eco.gdpGrowthPct + 0.12, -3.5, 6.2));
+        eco.gdpGrowthPct = TH26.round2(TH26.clamp(eco.gdpGrowthPct + 0.12, -4.5, 6.2));
+        cl.tourismHubs.BKK.idx = TH26.round1(TH26.clamp(cl.tourismHubs.BKK.idx + 3.0, 45, 165));
+        cl.tourismHubs.CMI.idx = TH26.round1(TH26.clamp(cl.tourismHubs.CMI.idx + 3.0, 38, 165));
+        cl.tourismHubs.CBI.idx = TH26.round1(TH26.clamp(cl.tourismHubs.CBI.idx + 3.0, 48, 165));
+        cl.tourismHubs.PKT.idx = TH26.round1(TH26.clamp(cl.tourismHubs.PKT.idx + 3.0, 50, 170));
         TH26.addChronicle(world, 'ECONOMY', `มหาสงกรานต์ปี ${dt.beYear} คึกคัก! ดัน Soft Power ไทยแตะ ${cl.softPowerIndex}/100`, `เม็ดเงินสะพัดทั่ว กทม. เชียงใหม่ พัทยา ภูเก็ต หนุนผู้ประกอบการ SME และภาคบริการ`, null, 'minor', 'เทศกาลสงกรานต์และกระแสท่องเที่ยววัฒนธรรม');
       }
     }
@@ -7115,7 +7558,15 @@
     const techMitigation = Math.min(0.11, Math.max(0, (eco.development.industry + eco.development.education - 110) * 0.0022));
     cl.agingWorkforceStrain = TH26.round1(TH26.clamp(cl.agingWorkforceStrain + 0.17 - techMitigation, 22, 90));
 
-    // 7. Update 6 SOE efficiency & profits (linked to CEO competence, transparency & fiscal balance)
+    // 7. Update 6 SOE efficiency & profits (R2-04: SOE_GRID structural deregulation; R2-10: SOE_AERO linked to 5 tourism hubs!)
+    const gridMode = (world.policyRegimes && world.policyRegimes.gridAccessMode) || 'SINGLE_BUYER';
+    const tourHubAvg = (
+      TH26.finiteNum(cl.tourismHubs.BKK.idx, 100) +
+      TH26.finiteNum(cl.tourismHubs.PKT.idx, 100) +
+      TH26.finiteNum(cl.tourismHubs.CMI.idx, 100) +
+      TH26.finiteNum(cl.tourismHubs.CBI.idx, 100) +
+      TH26.finiteNum(cl.tourismHubs.SNI.idx, 100)
+    ) / 5;
     let totalSoeProfitB = 0;
     for (let i = 0; i < cl.soes.length; i++) {
       const s = cl.soes[i];
@@ -7124,7 +7575,13 @@
       const effTarget = TH26.clamp(45 + ceoComp * 0.35 + (world.corruption.transparencyIndex - 50) * 0.25, 32, 92);
       s.efficiency = TH26.round1(s.efficiency * 0.92 + effTarget * 0.08);
       const macroFactor = (eco.gdpGrowthPct - 2.0) * 0.9 + (s.efficiency - 60) * 0.14;
-      s.profitB = TH26.round1(TH26.clamp(s.profitB * 0.88 + (SOE_TEMPLATE[i].baseProfitB + macroFactor) * 0.12 + rng.float(-1.5, 1.5), -35, 120));
+      let soeSectorOffset = 0;
+      if (s.id === 'SOE_GRID') {
+        soeSectorOffset = gridMode === 'FULL_DEREGULATED' ? -8.5 : gridMode === 'TPA_PILOT' ? -3.5 : 0;
+      } else if (s.id === 'SOE_AERO') {
+        soeSectorOffset = (tourHubAvg - 100) * 0.30;
+      }
+      s.profitB = TH26.round1(TH26.clamp(s.profitB * 0.88 + (SOE_TEMPLATE[i].baseProfitB + macroFactor + soeSectorOffset) * 0.12 + rng.float(-1.5, 1.5), -35, 120));
       totalSoeProfitB += s.profitB;
     }
     TH26.addPublicDebtDelta(world, -((totalSoeProfitB - 45) * 0.0006));
@@ -7959,16 +8416,23 @@
     }
   }
 
-  // R3-07: Prune inspectorPool (drop sitting governors, duplicates, dead/retired/DQ, age >= 60, cap at 8)
+  // R2-04: Statutory civilian retirement age from policyRegimes (60 / 63 / 65)
+  function getCivilRetireAge(world) {
+    const ra = world && world.policyRegimes ? world.policyRegimes.retirementAge : 60;
+    return (ra === 63 || ra === 65) ? ra : 60;
+  }
+
+  // R3-07 + R2-04: Prune inspectorPool (drop sitting governors, duplicates, dead/retired/DQ, age >= retAge, cap at 8)
   function cleanInspectorPool(world) {
     const pil = world && world.pillars;
     if (!pil || !Array.isArray(pil.inspectorPool)) return;
+    const retAge = getCivilRetireAge(world);
     const sittingGovIds = new Set((world.provinces || []).map((p) => p && p.governorId).filter(Boolean));
     const seen = new Set();
     pil.inspectorPool = pil.inspectorPool.filter((id) => {
       if (!id || seen.has(id) || sittingGovIds.has(id)) return false;
       const n = world.npcById[id];
-      if (!n || !n.alive || n.retired || n.disqualified || n.age >= 60) return false;
+      if (!n || !n.alive || n.retired || n.disqualified || n.age >= retAge) return false;
       seen.add(id);
       return true;
     }).slice(0, 8);
@@ -8071,8 +8535,10 @@
       if (!pr) continue;
       const g = world.npcById[pr.governorId];
       if (!isUnhealthyNpc(g)) continue;
-      if (pr.isSpecial) {
-        healSlot(pr, 'governorId', 'governorName', 'GOVERNOR', `ผู้ว่าราชการ${pr.name} (เลือกตั้ง)`, 'POLITICAL', ['REFORMER', 'TECHNOCRAT', 'BAAN_YAI'], 'ประชาชนชาวกรุงเทพมหานครเลือกตั้งโดยตรง', 4, 45, 60, pr.id);
+      const isElectedGov = TH26.isElectedGovernorProvince ? TH26.isElectedGovernorProvince(world, pr) : pr.isSpecial;
+      if (isElectedGov) {
+        const elTitle = pr.isSpecial ? `ผู้ว่าราชการ${pr.name} (เลือกตั้ง)` : `ผู้ว่าราชการจังหวัด${pr.name} (เลือกตั้งโดยตรง)`;
+        healSlot(pr, 'governorId', 'governorName', 'GOVERNOR', elTitle, 'POLITICAL', ['REFORMER', 'TECHNOCRAT', 'BAAN_YAI'], `ประชาชนจังหวัด${pr.name}เลือกตั้งโดยตรง`, 4, 45, 60, pr.id);
       } else {
         healSlot(pr, 'governorId', 'governorName', 'GOVERNOR', `ผู้ว่าราชการจังหวัด${pr.name} (มท.)`, 'S2_C10', ['BUREAUCRAT', 'TECHNOCRAT', 'WATCHDOG'], 'ปลัด มท. เสนอ รมว.มหาดไทย นำเข้า ครม. อนุมัติ', 4, 50, 56, pr.id);
       }
@@ -8089,7 +8555,16 @@
     if (!botGov || !botGov.mind) return;
 
     const eco = world.economy;
-    const wantCut = eco.gdpGrowthPct < 2.2 || eco.smeHealth < 50 || eco.inflationPct < 1.0 || forceClash;
+    // R2-03: Wire policyRegimes.botMandate (INDEPENDENT / GROWTH_DUAL / GOV_SUBORDINATE) into MPC!
+    const botMandate = (world.policyRegimes && world.policyRegimes.botMandate) || 'INDEPENDENT';
+    const isSub = botMandate === 'GOV_SUBORDINATE';
+    const isDual = botMandate === 'GROWTH_DUAL';
+    const indCap = isSub ? 45 : isDual ? 72 : 96;
+    const wantCut = isSub
+      ? (eco.gdpGrowthPct < 3.2 || eco.smeHealth < 58 || eco.policyRatePct > 1.25 || forceClash)
+      : isDual
+        ? (eco.gdpGrowthPct < 2.6 || eco.smeHealth < 54 || eco.inflationPct < 1.2 || forceClash)
+        : (eco.gdpGrowthPct < 2.2 || eco.smeHealth < 50 || eco.inflationPct < 1.0 || forceClash);
     const inflationHot = eco.inflationPct > 2.6;
     const rateLow = eco.policyRatePct < 1.75;
     const rateHigh = eco.policyRatePct > 3.25;
@@ -8098,7 +8573,7 @@
       {
         id: 'HOLD_RATE',
         label: 'คงอัตราดอกเบี้ยนโยบายเพื่อติดตามเสถียรภาพเศรษฐกิจและเงินเฟ้อ',
-        baseScore: 44 + (!inflationHot && !wantCut ? 14 : 0),
+        baseScore: 44 + (!inflationHot && !wantCut ? 14 : 0) + (isSub && inflationHot ? 14 : 0),
         values: { order: 1.0, legacy: 0.7, prosperity: 0.5 },
         risk: 12
       }
@@ -8107,21 +8582,21 @@
       mpcOptions.push({
         id: 'HIKE_RATE',
         label: 'ปรับขึ้นดอกเบี้ยนโยบาย +0.25% สกัดเงินเฟ้อและดูแลเสถียรภาพการเงิน',
-        baseScore: 22 + (inflationHot ? 32 : 0) + (eco.inflationPct > 3.4 ? 18 : 0) + (rateLow && eco.gdpGrowthPct > 3.0 ? 16 : 0),
+        baseScore: 22 + (inflationHot ? 32 : 0) + (eco.inflationPct > 3.4 ? 18 : 0) + (rateLow && eco.gdpGrowthPct > 3.0 ? 16 : 0) + (isSub ? -30 : isDual ? -10 : 0),
         values: { order: 1.4, justice: 0.6, legacy: 0.9 },
         drives: { honor: 0.7 },
-        risk: inflationHot ? 16 : 36
+        risk: (inflationHot ? 16 : 36) + (isSub ? 20 : isDual ? 6 : 0)
       });
     }
     if (eco.policyRatePct > 0.75 && !inflationHot) {
       mpcOptions.push({
         id: 'CUT_RATE',
         label: 'ลดดอกเบี้ยนโยบาย -0.25% พยุง SME และลดภาระหนี้ครัวเรือน',
-        baseScore: 20 + (wantCut && !inflationHot ? 26 : 0) + (rateHigh ? 14 : 0) - (inflationHot ? 28 : 0),
+        baseScore: 20 + (wantCut && !inflationHot ? 26 : 0) + (rateHigh ? 14 : 0) - (inflationHot ? 28 : 0) + (isSub ? 26 : isDual ? 10 : 0),
         values: { prosperity: 1.3, kin: 0.5 },
         drives: { belonging: 0.8 },
         targetId: mofNpc ? mofNpc.id : null,
-        risk: inflationHot ? 48 : 20
+        risk: Math.max(8, (inflationHot ? 48 : 20) + (isSub ? -8 : 0))
       });
     }
 
@@ -8130,7 +8605,7 @@
     if (dec.chosen.id === 'HIKE_RATE' && eco.policyRatePct < 4.75) {
       eco.policyRatePct = TH26.round2(Math.min(4.75, eco.policyRatePct + 0.25));
       pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension + 8, 5, 95));
-      pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore + 2.0, 25, 96));
+      pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore + (isSub ? 0.5 : 2.0), 25, indCap));
       if (mofNpc) TH26.Mind.updateRelation(botGov, mofNpc.id, mofNpc.name, { warmth: -6, trust: -5, grudge: 6 });
       TH26.addChronicle(
         world, 'ECONOMY',
@@ -8143,7 +8618,7 @@
       eco.smeHealth = TH26.round1(TH26.clamp(eco.smeHealth + 2.2, 15, 95));
       pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension - 8, 5, 95));
       if (wantCut) {
-        pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore - 2.0, 25, 96));
+        pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore - (isSub ? 3.5 : 2.0), 25, indCap));
       }
       if (mofNpc) TH26.Mind.updateRelation(botGov, mofNpc.id, mofNpc.name, { warmth: 6, trust: 4, grudge: -4 });
       TH26.addChronicle(
@@ -8155,7 +8630,7 @@
     } else if ((wantCut && eco.policyRatePct > 0.75 && !inflationHot) || forceClash) {
       // Classic Thailand BOT vs MOF Clash (HOLD against political pressure)!
       pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension + 9, 5, 95));
-      pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore + 1.5, 25, 96));
+      pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore + (isSub ? 0 : 1.5), 25, indCap));
       if (mofNpc) TH26.Mind.updateRelation(botGov, mofNpc.id, mofNpc.name, { warmth: -10, trust: -8, grudge: 10 });
       eco.setIndex = TH26.round1(TH26.clamp(eco.setIndex * 0.992, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
       TH26.addChronicle(
@@ -8221,18 +8696,26 @@
     healPillarSlots(world, rng);
     cleanInspectorPool(world);
 
-    // 0.5. R3-05: Context-driven monthly mean reversion (0 RNG calls) so BOT tension/independence & judicialTrust stay dynamic
+    // 0.5. R3-05 + R2-03: Context-driven monthly mean reversion (0 RNG calls) respecting policyRegimes.botMandate
     if (pil.bot && world.economy) {
       const eco = world.economy;
       const botGov = world.npcById[pil.bot.govId];
+      const botMandate = (world.policyRegimes && world.policyRegimes.botMandate) || 'INDEPENDENT';
+      const isSub = botMandate === 'GOV_SUBORDINATE';
+      const isDual = botMandate === 'GROWTH_DUAL';
+      const indCap = isSub ? 45 : isDual ? 72 : 96;
       const tensionTarget = TH26.clamp(
-        24 + (eco.gdpGrowthPct < 2.2 ? 12 : 0) + (eco.policyRatePct > 3.0 ? 8 : 0) + (eco.smeHealth < 48 ? 8 : 0),
+        24 + (eco.gdpGrowthPct < 2.2 ? 12 : 0) + (eco.policyRatePct > 3.0 ? 8 : 0) + (eco.smeHealth < 48 ? 8 : 0) - (isSub ? 8 : 0),
         12, 72
       );
       pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension * 0.93 + tensionTarget * 0.07, 5, 95));
       const govInt = (botGov && botGov.mind && botGov.mind.traits) ? (botGov.mind.traits.integrity || 60) : 60;
-      const indTarget = TH26.clamp(64 + (govInt - 55) * 0.45, 42, 86);
-      pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore * 0.96 + indTarget * 0.04, 25, 96));
+      const indTarget = isSub
+        ? TH26.clamp(34 + (govInt - 55) * 0.20, 25, 45)
+        : isDual
+          ? TH26.clamp(54 + (govInt - 55) * 0.35, 35, 72)
+          : TH26.clamp(64 + (govInt - 55) * 0.45, 42, 86);
+      pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore * 0.94 + indTarget * 0.06, 25, indCap));
     }
     if (pil.judiciary) {
       const tIdx = world.corruption ? TH26.finiteNum(world.corruption.transparencyIndex, 50) : 50;
@@ -8556,16 +9039,19 @@
     }
 
     // A. INTERIOR MINISTRY (โผ มท. — รมว.มหาดไทย ใช้สมอง Human Core เลือกปลัด มท. ซี 11 จากผู้ว่าฯ ซี 10!)
+    const retAge = getCivilRetireAge(world);
+    const botMandateSeason = (world.policyRegimes && world.policyRegimes.botMandate) || 'INDEPENDENT';
+    const botIndCapSeason = botMandateSeason === 'GOV_SUBORDINATE' ? 45 : botMandateSeason === 'GROWTH_DUAL' ? 72 : 96;
     const psMoiObj = pil.bureaucrats.find((b) => b.key === 'psMoi');
     const curPsMoi = psMoiObj && world.npcById[psMoiObj.npcId];
     const psMoiUnhealthy = isUnhealthyNpc(curPsMoi);
     const psMoiExpired = !!(curPsMoi && curPsMoi.appointment && curPsMoi.appointment.termEndTick > 0 && world.tick >= curPsMoi.appointment.termEndTick);
-    if (psMoiObj && (psMoiUnhealthy || curPsMoi.age >= 60 || psMoiExpired || forceShowcase)) {
+    if (psMoiObj && (psMoiUnhealthy || curPsMoi.age >= retAge || psMoiExpired || forceShowcase)) {
       const govPool = world.provinces
         .filter((pr) => {
-          if (pr.isSpecial) return false;
+          if (TH26.isElectedGovernorProvince ? TH26.isElectedGovernorProvince(world, pr) : pr.isSpecial) return false;
           const g = world.npcById[pr.governorId];
-          return g && g.alive && !g.retired && !g.disqualified && g.age < 59;
+          return g && g.alive && !g.retired && !g.disqualified && g.age < (retAge - 1);
         })
         .map((pr) => ({ pr, npc: world.npcById[pr.governorId] }));
       if (govPool.length >= 1) {
@@ -8666,11 +9152,11 @@
       }
     }
 
-    // B. ANNUAL GOVERNOR (S2/C10) RETIREMENTS -> NEW-13: Only invoke Human Core when >= 1 governor retires or is unhealthy!
+    // B. ANNUAL GOVERNOR (S2/C10) RETIREMENTS -> NEW-13 + R1-12 + R2-04: Respect electedGovernorMode & retirementAge!
     const retiringGovProvs = world.provinces.filter((pr) => {
-      if (pr.isSpecial) return false;
+      if (TH26.isElectedGovernorProvince ? TH26.isElectedGovernorProvince(world, pr) : pr.isSpecial) return false;
       const g = world.npcById[pr.governorId];
-      return isUnhealthyNpc(g) || g.age >= 60;
+      return isUnhealthyNpc(g) || g.age >= retAge;
     });
     let govPromoted = 0;
     let govRes = null;
@@ -8684,7 +9170,7 @@
     for (let i = 0; i < retiringGovProvs.length; i++) {
       const pr = retiringGovProvs[i];
       const g = world.npcById[pr.governorId];
-      if (isUnhealthyNpc(g) || g.age >= 60) {
+      if (isUnhealthyNpc(g) || g.age >= retAge) {
         if (g) {
           g.retired = true;
           markFormerTitle(g, `ผู้ว่าราชการจังหวัด${pr.name}`);
@@ -8714,7 +9200,7 @@
       TH26.addChronicle(
         world, 'POLITICS',
         `โผผู้ว่าฯ มท. ก.ย. ${dt.beYear}: รมว.มท. ${moiMin ? moiMin.name : ''} เคาะเลื่อนรองผู้ว่าฯ (ซี 9) ขึ้นผู้ว่าฯ (ซี 10) ${govPromoted} จังหวัด (${govRes.isMerit ? 'ยึดอาวุโส' : 'วางคนสายตรง'})`,
-        `${govRes.reasonTh} — บัญชีแต่งตั้งผ่านมติ ครม. แทนผู้ว่าฯ ที่เกษียณอายุ 60 ปี`,
+        `${govRes.reasonTh} — บัญชีแต่งตั้งผ่านมติ ครม. แทนผู้ว่าฯ ที่เกษียณอายุ ${retAge} ปี`,
         moiMin ? moiMin.id : null, 'minor', 'การตัดสินใจจัดโผผู้ว่าราชการจังหวัดโดย รมว.มหาดไทยและปลัด มท.'
       );
     }
@@ -8759,7 +9245,7 @@
       holderObj[nameField] = rep.name;
 
       if (idField === 'govId') {
-        pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore + (r.isMerit ? 8 : -12), 25, 96));
+        pil.bot.independenceScore = TH26.round1(TH26.clamp(pil.bot.independenceScore + (r.isMerit ? 8 : -12), 25, botIndCapSeason));
         pil.bot.mofTension = TH26.round1(TH26.clamp(pil.bot.mofTension + (r.isMerit ? 4 : -12), 5, 95));
         TH26.addChronicle(
           world, 'ECONOMY',
@@ -8780,22 +9266,22 @@
       }
     };
 
-    replaceWithHumanCore(pil.bot, 'govId', 'govName', 60, 'BOT_REG', 'ผู้ว่าการธนาคารแห่งประเทศไทย (ธปท.)', 'INDEPENDENT', mofMin, 'APPOINT_BOT_GOV', forceShowcase);
+    replaceWithHumanCore(pil.bot, 'govId', 'govName', retAge, 'BOT_REG', 'ผู้ว่าการธนาคารแห่งประเทศไทย (ธปท.)', 'INDEPENDENT', mofMin, 'APPOINT_BOT_GOV', forceShowcase);
     replaceWithHumanCore(pil.bot, 'chairId', 'chairName', 66, 'BOT_REG', 'ประธานกรรมการ ธปท. (บอร์ดแบงก์ชาติ)', 'INDEPENDENT', mofMin, 'APPOINT_BOT_CHAIR', false);
-    replaceWithHumanCore(pil.judiciary, 'dsiId', 'dsiName', 60, 'JUDICIARY', 'อธิบดีกรมสอบสวนคดีพิเศษ (DSI)', 'S2_C10', mojMin, 'APPOINT_DSI', false);
+    replaceWithHumanCore(pil.judiciary, 'dsiId', 'dsiName', retAge, 'JUDICIARY', 'อธิบดีกรมสอบสวนคดีพิเศษ (DSI)', 'S2_C10', mojMin, 'APPOINT_DSI', false);
     replaceWithHumanCore(pil.judiciary, 'agId', 'agName', 65, 'JUDICIARY', 'อัยการสูงสุด (อสส.)', 'JUDICIAL', senSpk, 'SENATE_CONFIRM_AG', false);
     replaceWithHumanCore(pil.judiciary, 'adminPresId', 'adminPresName', 66, 'JUDICIARY', 'ประธานศาลปกครองสูงสุด', 'JUDICIAL', senSpk, 'SENATE_CONFIRM_ADMIN', false);
     replaceWithHumanCore(pil.judiciary, 'supremePresId', 'supremePresName', 66, 'JUDICIARY', 'ประธานศาลฎีกา', 'JUDICIAL', world.npcById[pil.judiciary.supremePresId], 'JUDICIAL_MERIT', false);
     replaceWithHumanCore(pil.brass, 'cdfId', 'cdfName', 60, 'SECURITY', 'ผู้บัญชาการทหารสูงสุด (ผบ.สส.)', 'MILITARY', modMin, 'APPOINT_CDF', false);
     replaceWithHumanCore(pil.brass, 'navyId', 'navyName', 60, 'SECURITY', 'ผู้บัญชาการทหารเรือ (ผบ.ทร.)', 'MILITARY', modMin, 'APPOINT_NAVY', false);
     replaceWithHumanCore(pil.brass, 'airId', 'airName', 60, 'SECURITY', 'ผู้บัญชาการทหารอากาศ (ผบ.ทอ.)', 'MILITARY', modMin, 'APPOINT_AIR', false);
-    replaceWithHumanCore(pil.brass, 'nscId', 'nscName', 60, 'SECURITY', 'เลขาธิการสภาความมั่นคงแห่งชาติ (สมช.)', 'S2_C11', pm, 'APPOINT_NSC', false);
+    replaceWithHumanCore(pil.brass, 'nscId', 'nscName', retAge, 'SECURITY', 'เลขาธิการสภาความมั่นคงแห่งชาติ (สมช.)', 'S2_C11', pm, 'APPOINT_NSC', false);
 
     for (let i = 0; i < pil.bureaucrats.length; i++) {
       const b = pil.bureaucrats[i];
       if (b.key === 'psMoi') continue;
       const appointer = b.key === 'psMof' ? mofMin : pm;
-      replaceWithHumanCore(b, 'npcId', 'name', 60, 'BUREAUCRAT', b.title, 'S2_C11', appointer, 'APPOINT_' + b.key.toUpperCase(), false);
+      replaceWithHumanCore(b, 'npcId', 'name', retAge, 'BUREAUCRAT', b.title, 'S2_C11', appointer, 'APPOINT_' + b.key.toUpperCase(), false);
     }
 
     // D. UNIFIED TERM-ROTATION (v0.5.2 + R3-08): 7 Independent Watchdogs + Regulators + Lobbies + NHSO/SSO
@@ -8851,13 +9337,13 @@
       }
       if (rw.welfare) {
         const nhsoCur = world.npcById[rw.welfare.nhsoChiefId];
-        if (isUnhealthyNpc(nhsoCur) || nhsoCur.age >= 60 || (nhsoCur.appointment && nhsoCur.appointment.termEndTick > 0 && world.tick >= nhsoCur.appointment.termEndTick)) {
-          replaceWithHumanCore(rw.welfare, 'nhsoChiefId', 'nhsoChiefName', 60, 'BUREAUCRAT', 'เลขาธิการ สปสช. (กองทุนบัตรทอง 30 บาท)', 'S2_C10', pm, 'ROTATE_NHSO', true);
+        if (isUnhealthyNpc(nhsoCur) || nhsoCur.age >= retAge || (nhsoCur.appointment && nhsoCur.appointment.termEndTick > 0 && world.tick >= nhsoCur.appointment.termEndTick)) {
+          replaceWithHumanCore(rw.welfare, 'nhsoChiefId', 'nhsoChiefName', retAge, 'BUREAUCRAT', 'เลขาธิการ สปสช. (กองทุนบัตรทอง 30 บาท)', 'S2_C10', pm, 'ROTATE_NHSO', true);
           rotatedInst++;
         }
         const ssoCur = world.npcById[rw.welfare.ssoChiefId];
-        if (isUnhealthyNpc(ssoCur) || ssoCur.age >= 60 || (ssoCur.appointment && ssoCur.appointment.termEndTick > 0 && world.tick >= ssoCur.appointment.termEndTick)) {
-          replaceWithHumanCore(rw.welfare, 'ssoChiefId', 'ssoChiefName', 60, 'BUREAUCRAT', 'เลขาธิการสำนักงานประกันสังคม (สปส.)', 'S2_C10', pm, 'ROTATE_SSO', true);
+        if (isUnhealthyNpc(ssoCur) || ssoCur.age >= retAge || (ssoCur.appointment && ssoCur.appointment.termEndTick > 0 && world.tick >= ssoCur.appointment.termEndTick)) {
+          replaceWithHumanCore(rw.welfare, 'ssoChiefId', 'ssoChiefName', retAge, 'BUREAUCRAT', 'เลขาธิการสำนักงานประกันสังคม (สปส.)', 'S2_C10', pm, 'ROTATE_SSO', true);
           rotatedInst++;
         }
       }
@@ -8904,7 +9390,7 @@
     const primeProvIds = ['CBI', 'CMI', 'PKT', 'NMA', 'KKN', 'SKA', 'RYG', 'SPK', 'NBI'];
     const targetProvs = primeProvIds
       .map((id) => world.provinceById[id])
-      .filter((pr) => pr && world.npcById[pr.governorId] && world.npcById[pr.governorId].alive);
+      .filter((pr) => pr && !(TH26.isElectedGovernorProvince && TH26.isElectedGovernorProvince(world, pr)) && world.npcById[pr.governorId] && world.npcById[pr.governorId].alive);
     if (!targetProvs.length) return;
 
     const pr = rng.pick(targetProvs);
@@ -9059,7 +9545,7 @@
       gov.roleTitle = `ผู้ว่าราชการจังหวัด${pr.name} (มท.)`;
       replacement.roleTitle = 'ผู้ตรวจราชการกระทรวงมหาดไทย (คืนตำแหน่งเดิม)';
       pil.inspectorPool = (pil.inspectorPool || []).filter((id) => id !== gov.id);
-      if (replacement.alive && !replacement.retired && !replacement.disqualified && replacement.age < 60 && !pil.inspectorPool.includes(replacement.id)) {
+      if (replacement.alive && !replacement.retired && !replacement.disqualified && replacement.age < getCivilRetireAge(world) && !pil.inspectorPool.includes(replacement.id)) {
         pil.inspectorPool.unshift(replacement.id);
         if (pil.inspectorPool.length > 8) pil.inspectorPool.length = 8;
       }
@@ -9350,8 +9836,9 @@
     const eco = world.economy;
     const cl = world.clusters;
 
-    // 1. Update NHSO Hospital Liquidity (pressured by Aging Workforce Strain, helped by dev.health)
-    const aging = cl ? cl.agingWorkforceStrain : 40;
+    // 1. Update NHSO Hospital Liquidity (R2-04: wires policyRegimes agingRelief into NHSO & SSO!)
+    const sovAgingRelief = (TH26.Sovereign && TH26.Sovereign.getEffects) ? (TH26.Sovereign.getEffects(world).agingRelief || 0) : 0;
+    const aging = Math.max(15, (cl ? cl.agingWorkforceStrain : 40) - sovAgingRelief);
     const healthDev = eco.development.health || 62;
     if (rw.welfare) {
       const liqTarget = TH26.clamp(82 - aging * 0.55 + (healthDev - 55) * 0.45, 28, 92);
@@ -9700,12 +10187,18 @@
     mp.active.push(proj);
     mp.lastLaunchTick = world.tick;
 
-    // Positive short-term bounce for winning SET contractor!
+    // R2-05 / R4-11: Real SET contractor transmission (corp.price + fairPrice + govContractBoost — zero phantom corp.stockPrice!)
     if (contractor.id && world.economy && Array.isArray(world.economy.corporations)) {
       const corp = world.economy.corporations.find((c) => c.id === contractor.id);
       if (corp) {
-        corp.stockPrice = TH26.round2(corp.stockPrice * 1.045);
-        corp.marketCapB = TH26.round1(corp.marketCapB * 1.045);
+        const fairMin = TH26.LIMITS ? TH26.LIMITS.FAIR_PRICE_MIN : 10;
+        const fairMax = TH26.LIMITS ? TH26.LIMITS.FAIR_PRICE_MAX : 550;
+        corp.prevPrice = corp.price;
+        corp.price = TH26.round2(TH26.clamp((corp.price || corp.openPrice || 50) * 1.025, 3.0, 900));
+        corp.changePct = TH26.round2(((corp.price - corp.prevPrice) / Math.max(0.01, corp.prevPrice)) * 100);
+        corp.marketCapB = TH26.round1((corp.price * (corp.sharesM || 1000)) / 1000);
+        corp.govContractBoost = TH26.round4(TH26.clamp(TH26.finiteNum(corp.govContractBoost, 0) + 0.025, -0.15, 0.15));
+        corp.fairPrice = TH26.round2(TH26.clamp((corp.fairPrice || corp.price || corp.openPrice || 50) * 1.025, fairMin, fairMax));
       }
     }
 
@@ -9782,24 +10275,58 @@
     }
   }
 
+  // R2-07: Basin-scoped climate mitigation helper invoked BEFORE climate/crop calculation in 08_external_world_climate.js!
+  function getClimateMitigation(world, pr) {
+    const mp = world && world.megaprojects;
+    if (!mp || !pr) return { floodCutPct: 0, droughtCutPct: 0 };
+    const done = Array.isArray(mp.completed) ? mp.completed : [];
+    let fl = 0;
+    let dr = 0;
+    let hasWaterDone = false;
+    for (let i = 0; i < done.length; i++) {
+      const p = done[i];
+      if (!p) continue;
+      const tpl = TEMPLATE_BY_ID[p.templateId];
+      const ef = tpl && tpl.effects;
+      if (!ef) continue;
+      const routes = Array.isArray(p.routeProvs) ? p.routeProvs : (tpl.routeProvs || []);
+      if (ef.floodCut) {
+        hasWaterDone = true;
+        if (tpl.id === 'MP_CHAOPHRAYA_FLOODWALL') {
+          if (pr.basin === 'CHAOPHRAYA' || routes.includes(pr.id)) fl += ef.floodCut;
+          else if (pr.basin === 'THACHIN' || pr.basin === 'PASAK') fl += ef.floodCut * 0.5;
+        } else if (routes.includes(pr.id)) {
+          fl += ef.floodCut;
+        }
+      }
+      if (ef.droughtCut) {
+        hasWaterDone = true;
+        if (tpl.id === 'MP_MEKONG_WATER_GRID') {
+          if (pr.region === 'NORTHEAST' || routes.includes(pr.id)) dr += ef.droughtCut;
+        } else if (routes.includes(pr.id)) {
+          dr += ef.droughtCut;
+        }
+      }
+    }
+    if (!hasWaterDone) {
+      if ((mp.floodMitigationPct || 0) > 0 && (pr.basin === 'CHAOPHRAYA' || pr.basin === 'THACHIN' || pr.basin === 'PASAK')) {
+        fl += mp.floodMitigationPct * (pr.basin === 'CHAOPHRAYA' ? 1 : 0.5);
+      }
+      if ((mp.droughtMitigationPct || 0) > 0 && pr.region === 'NORTHEAST') {
+        dr += mp.droughtMitigationPct;
+      }
+    }
+    return {
+      floodCutPct: TH26.round1(TH26.clamp(fl, 0, 45)),
+      droughtCutPct: TH26.round1(TH26.clamp(dr, 0, 45))
+    };
+  }
+
   function stepMegaprojectsMonthly(world, rng) {
     const mp = ensureMegaprojectsState(world);
     if (!mp) return;
 
-    // 1. Apply active flood/drought mitigation from completed water megaprojects
-    if (mp.floodMitigationPct > 0 || mp.droughtMitigationPct > 0) {
-      for (let i = 0; i < world.provinces.length; i++) {
-        const pr = world.provinces[i];
-        if (mp.floodMitigationPct > 0 && pr.floodSeverity > 5) {
-          pr.floodSeverity = TH26.round1(pr.floodSeverity * (1 - mp.floodMitigationPct / 140));
-        }
-        if (mp.droughtMitigationPct > 0 && pr.droughtSeverity > 5) {
-          pr.droughtSeverity = TH26.round1(pr.droughtSeverity * (1 - mp.droughtMitigationPct / 140));
-        }
-      }
-    }
-
-    // 2. Progress all active megaprojects
+    // 1. Progress all active megaprojects (water mitigation now runs pre-calculation in 08_external_world_climate.js!)
     for (let i = mp.active.length - 1; i >= 0; i--) {
       const proj = mp.active[i];
       const tpl = TEMPLATE_BY_ID[proj.templateId];
@@ -9846,6 +10373,14 @@
               );
             } else {
               world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) + 3.5, 0, 100));
+              // R2-06: Local EIA backlash hits corridor provinces directly
+              for (let ri = 0; ri < (proj.routeProvs || []).length; ri++) {
+                const rPr = world.provinceById && world.provinceById[proj.routeProvs[ri]];
+                if (rPr) {
+                  rPr.approval = TH26.round1(TH26.clamp((rPr.approval || 50) - 4.0, 10, 95));
+                  rPr.unrest = TH26.round1(TH26.clamp((rPr.unrest || 18) + 6.5, 2, 95));
+                }
+              }
               proj.delayMonths += 3;
               TH26.addChronicle(
                 world, 'PROTEST',
@@ -9905,6 +10440,7 @@
     CATALOG: MEGAPROJECT_CATALOG,
     TEMPLATE_BY_ID,
     ensureState: ensureMegaprojectsState,
+    getClimateMitigation,
     launch: launchMegaproject,
     stepMonthly: stepMegaprojectsMonthly
   };
@@ -10188,7 +10724,7 @@
 
   // Top 15 Tier-1 economic hub provinces for CA_ELECTED_GOV_TIER1 (excluding BKK which is always elected)
   const TIER1_GOVERNOR_PROVINCES = new Set([
-    'CMI', 'CBI', 'RYG', 'KKN', 'NMA', 'PKT', 'SKA', 'SPK', 'NBI', 'PTE', 'AYA', 'SKN', 'URT', 'UDN', 'SNI'
+    'CMI', 'CBI', 'RYG', 'KKN', 'NMA', 'PKT', 'SKA', 'SPK', 'NBI', 'PTE', 'AYA', 'SKN', 'UBN', 'UDN', 'SNI'
   ]);
 
   const PATTERN_BY_ID = Object.create(null);
@@ -10333,7 +10869,9 @@
     c.activeAmendment = amend;
     c.lastAmendmentTick = world.tick;
 
-    world.society.media.viralHeat = TH26.round1(TH26.clamp((world.society.media.viralHeat || 40) + 12, 5, 100));
+    if (world.society && world.society.media) {
+      world.society.media.socialViralTemp = Math.round(TH26.clamp((world.society.media.socialViralTemp || 48) + 12, 18, 95));
+    }
 
     TH26.addChronicle(
       world, 'LAW',
@@ -10588,8 +11126,10 @@
         }
       }
     } else if (pat.id === 'CA_DEBT_BRAKE') {
-      world.economy.setIndex = TH26.round1(world.economy.setIndex * 1.018);
-      world.economy.bondYield10Y = TH26.round2(Math.max(1.2, (world.economy.bondYield10Y || 2.6) - 0.18));
+      world.economy.setIndex = TH26.round1(TH26.clamp(world.economy.setIndex * 1.018, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
+      if (world.sovereign && typeof world.sovereign.bondYield10YPct === 'number') {
+        world.sovereign.bondYield10YPct = TH26.round2(TH26.clamp(world.sovereign.bondYield10YPct - 0.18, 1.10, 8.20));
+      }
     } else if (pat.id === 'CA_FISCAL_LOCAL') {
       for (let i = 0; i < world.provinces.length; i++) {
         world.provinces[i].approval = TH26.round1(TH26.clamp((world.provinces[i].approval || 50) + 3.5, 5, 95));
@@ -10965,10 +11505,21 @@
     }
   }
 
+  function isElectedGovernorProvince(world, pr) {
+    if (!pr) return false;
+    if (pr.isSpecial) return true;
+    const mode = world && world.constitution ? (world.constitution.electedGovernorMode || 'NONE') : 'NONE';
+    if (mode === 'ALL_76') return true;
+    if (mode === 'TIER1_15') return TIER1_GOVERNOR_PROVINCES.has(pr.id);
+    return false;
+  }
+
+  TH26.isElectedGovernorProvince = isElectedGovernorProvince;
   TH26.ConstitutionalPolitics = {
     PATTERNS: CONSTITUTIONAL_PATTERNS,
     PATTERN_BY_ID,
     TIER1_GOVERNOR_PROVINCES,
+    isElectedGovernorProvince,
     ensureConstitutionFields,
     getConstitutionalCourtChief,
     ideologyAffinity,
@@ -11456,7 +12007,7 @@
         TH26.Mind.updateRelation(ldr, partyLdr.id, partyLdr.name, { trust: -8, grudge: 8 });
       }
       if (world.society && world.society.media) {
-        world.society.media.viralHeat = TH26.round1(TH26.clamp((world.society.media.viralHeat || 40) + 6, 5, 100));
+        world.society.media.socialViralTemp = Math.round(TH26.clamp((world.society.media.socialViralTemp || 48) + 6, 18, 95));
       }
       TH26.addChronicle(
         world, 'POLITICS',
@@ -11642,7 +12193,9 @@
         const grp = (world.society && world.society.groups || []).find((g) => g.id === pl.groupId);
         if (grp) grp.approval = TH26.round1(TH26.clamp(grp.approval - pen, 8, 95));
         if (party) party.popularity = TH26.round1(TH26.clamp((party.popularity || 10) - pen * 0.55, 1, 65));
-        world.society.media.viralHeat = TH26.round1(TH26.clamp((world.society.media.viralHeat || 40) + 8, 5, 100));
+        if (world.society && world.society.media) {
+          world.society.media.socialViralTemp = Math.round(TH26.clamp((world.society.media.socialViralTemp || 48) + 8, 18, 95));
+        }
         world.parliament.pledgeHistory.unshift({
           dateTh: pl.resolvedDateTh, partyName: pl.partyName, title: pl.title, status: 'BROKEN'
         });
@@ -11794,7 +12347,8 @@
       digitalPlatformTax: 'EXEMPT',
       foreignLeaseYears: 30,
       botMandate: 'INDEPENDENT',
-      lastShiftTick: -999
+      lastShiftTick: -999,
+      lastShiftByKey: {}
     };
   }
 
@@ -11818,13 +12372,18 @@
       world.sovereign = defaultSovereignState(world);
     }
     const sv = world.sovereign;
+    const maxTick = (typeof world.tick === 'number' && Number.isFinite(world.tick) && world.tick >= 0) ? world.tick : 0;
     if (typeof sv.bondYield10YPct !== 'number' || !Number.isFinite(sv.bondYield10YPct)) sv.bondYield10YPct = 2.55;
     if (!CREDIT_RATINGS.includes(sv.creditRating)) sv.creditRating = 'BBB+';
     if (!['POSITIVE', 'STABLE', 'NEGATIVE'].includes(sv.outlook)) sv.outlook = 'STABLE';
     if (typeof sv.bidToCover !== 'number' || !Number.isFinite(sv.bidToCover)) sv.bidToCover = 2.15;
     if (typeof sv.foreignHoldingPct !== 'number' || !Number.isFinite(sv.foreignHoldingPct)) sv.foreignHoldingPct = 16.5;
+    if (typeof sv.lastRatingTick !== 'number' || !Number.isFinite(sv.lastRatingTick) || sv.lastRatingTick < 0) sv.lastRatingTick = 0;
+    else if (sv.lastRatingTick > maxTick) sv.lastRatingTick = maxTick;
     if (!Array.isArray(sv.yieldHistory)) sv.yieldHistory = [];
+    else sv.yieldHistory = sv.yieldHistory.filter((x) => x && typeof x === 'object');
     if (!Array.isArray(sv.history)) sv.history = [];
+    else sv.history = sv.history.filter((x) => x && typeof x === 'object');
 
     if (!world.policyRegimes || typeof world.policyRegimes !== 'object') {
       world.policyRegimes = defaultPolicyRegimes();
@@ -11835,6 +12394,10 @@
       if (!POLICY_REGIME_SPECS[k].options.includes(pr[k])) pr[k] = def[k];
     });
     if (typeof pr.lastShiftTick !== 'number' || !Number.isFinite(pr.lastShiftTick)) pr.lastShiftTick = -999;
+    else if (pr.lastShiftTick > maxTick) pr.lastShiftTick = maxTick;
+    if (!pr.lastShiftByKey || typeof pr.lastShiftByKey !== 'object' || Array.isArray(pr.lastShiftByKey)) {
+      pr.lastShiftByKey = {};
+    }
 
     return { sovereign: sv, policyRegimes: pr };
   }
@@ -11951,30 +12514,17 @@
     pr.lastShiftTick = world.tick;
 
     const actor = (actorId && world.npcById[actorId]) || (world.parliament && world.npcById[world.parliament.pmNpcId]) || null;
+    pr.lastShiftByKey = pr.lastShiftByKey || {};
+    pr.lastShiftByKey[key] = { pmId: actor ? actor.id : null, tick: world.tick };
     const valLabel = spec.labels[value] || String(value);
 
-    // Immediate socio-political reactions to sensitive structural shifts
+    // R2-04: Immediate socio-political reactions ONLY (structural PM2.5, agingRelief & SOE_GRID effects run cleanly without toggle exploits!)
     if (key === 'vatRatePct' && value >= 10) {
       world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) + 4.5, 0, 100));
     } else if (key === 'foreignLeaseYears' && value >= 99) {
       world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) + 5.5, 0, 100));
     } else if (key === 'retirementAge' && value >= 65) {
       world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) + 3.0, 0, 100));
-    } else if (key === 'carbonPricing' && value === 'CARBON_TAX_BORDER' && world.provinces) {
-      for (let i = 0; i < world.provinces.length; i++) {
-        world.provinces[i].pm25 = TH26.round1(Math.max(12, (world.provinces[i].pm25 || 35) * 0.90));
-      }
-    }
-
-    if (key === 'retirementAge' && world.clusters) {
-      world.clusters.agingWorkforceStrain = TH26.round1(TH26.clamp((world.clusters.agingWorkforceStrain || 40) - (value > prev ? 4.5 : -3.5), 10, 95));
-    }
-
-    if (key === 'gridAccessMode' && world.clusters && Array.isArray(world.clusters.soes)) {
-      const egat = world.clusters.soes.find((s) => s.id === 'SOE_EGAT' || (s.sector && s.sector.includes('พลังงาน')));
-      if (egat && value === 'FULL_DEREGULATED') {
-        egat.profitB = TH26.round1(egat.profitB - 6.5);
-      }
     }
 
     TH26.addChronicle(
@@ -11984,8 +12534,8 @@
       actor ? actor.id : null, 'headline', 'นโยบายโครงสร้างระยะยาว (v0.9.0)'
     );
 
-    if (world.bus && rng) {
-      world.bus.emit('POLICY_REGIME_CHANGED', world, { key, prev, value }, rng);
+    if (world.bus) {
+      world.bus.emit('POLICY_REGIME_CHANGED', world, { key, prev, value }, rng || null);
     }
     return true;
   }
@@ -12004,20 +12554,31 @@
     const polRisk = (stability < 45 ? (45 - stability) * 0.025 : 0) + (world.society.activeProtests ? world.society.activeProtests.length * 0.08 : 0) + (decreeActiveOrRecent ? 0.18 : 0);
     const botCredSpread = pr.botMandate === 'GOV_SUBORDINATE' ? 0.55 : pr.botMandate === 'GROWTH_DUAL' ? 0.16 : -0.05;
     const brakeDiscount = (world.constitution && world.constitution.constitutionalDebtCeilingPct <= 65) ? -0.18 : 0;
+    // R2-12: Global bond/rates/oil contagion spread (zero in normal months, reacts to US_FED_HIKE/CUT & global slumps!)
+    const ext = world.external || {};
+    const gGrowth = TH26.finiteNum(ext.globalGrowthPct, 2.7);
+    const oilUsd = TH26.finiteNum(ext.oilPriceUsd, 77);
+    const fedSpread = TH26.finiteNum(ext.globalRateSpread, 0);
+    const globalRiskSpread = TH26.clamp(
+      (gGrowth < 2.2 ? (2.2 - gGrowth) * 0.18 : 0) +
+      (oilUsd > 92 ? (oilUsd - 92) * 0.010 : 0) +
+      fedSpread,
+      -0.35, 1.35
+    );
 
     const targetYield = TH26.clamp(
-      eco.policyRatePct + 0.92 + ratingSpread + debtSpread + polRisk + botCredSpread + brakeDiscount,
+      eco.policyRatePct + 0.92 + ratingSpread + debtSpread + polRisk + botCredSpread + brakeDiscount + globalRiskSpread,
       1.15, 7.85
     );
     sv.bondYield10YPct = TH26.round2(TH26.clamp(sv.bondYield10YPct * 0.65 + targetYield * 0.35 + rng.float(-0.08, 0.08), 1.10, 8.20));
 
     // Auction Bid-to-Cover & Foreign Bond Ownership
     const targetBtc = TH26.clamp(
-      2.35 - (sv.bondYield10YPct - 2.6) * 0.25 - Math.max(0, eco.publicDebtPct - 68) * 0.03 + (eco.gdpGrowthPct - 2.2) * 0.08,
+      2.35 - (sv.bondYield10YPct - 2.6) * 0.25 - Math.max(0, eco.publicDebtPct - 68) * 0.03 + (eco.gdpGrowthPct - 2.2) * 0.08 - Math.max(0, globalRiskSpread) * 0.22,
       1.15, 3.20
     );
     sv.bidToCover = TH26.round2(TH26.clamp(sv.bidToCover * 0.60 + targetBtc * 0.40 + rng.float(-0.06, 0.06), 1.10, 3.40));
-    const targetForeign = TH26.clamp(16.5 + (7 - rIdx) * 1.8 - polRisk * 2.5, 6.0, 28.0);
+    const targetForeign = TH26.clamp(16.5 + (7 - rIdx) * 1.8 - polRisk * 2.5 - globalRiskSpread * 3.2, 6.0, 28.0);
     sv.foreignHoldingPct = TH26.round1(TH26.clamp(sv.foreignHoldingPct * 0.85 + targetForeign * 0.15 + rng.float(-0.3, 0.3), 5.0, 30.0));
 
     sv.yieldHistory.push({ tick: world.tick, val: sv.bondYield10YPct });
@@ -12085,44 +12646,125 @@
       }
     }
 
-    // 3. Autonomous Government / Cabinet Structural Regime Shift (Human Core!)
+    // 3. R2-12: Full 8-Regime Ideology-Weighted Autonomous Policy Shift Pool (all 24 options reachable, anti-self-flip-flop!)
     if (world.election && world.election.active) return;
     if ((world.tick - pr.lastShiftTick) < 360) return;
-    if (!rng.chance(0.18)) return;
+    if (!rng.chance(0.20)) return;
 
     const pm = world.parliament && world.parliament.pmNpcId ? world.npcById[world.parliament.pmNpcId] : null;
     if (!pm) return;
 
-    // Pick a high-relevance policy regime shift based on current macro pressures
-    let candKey = 'gridAccessMode';
-    let candVal = 'TPA_PILOT';
-    if (eco.publicDebtPct >= 72 && pr.vatRatePct === 7) {
-      candKey = 'vatRatePct'; candVal = 8;
-    } else if (eco.publicDebtPct < 60 && pr.vatRatePct > 7) {
-      candKey = 'vatRatePct'; candVal = 7;
-    } else if (world.clusters && world.clusters.agingWorkforceStrain > 55 && pr.retirementAge === 60) {
-      candKey = 'retirementAge'; candVal = 63;
-    } else if (pr.gridAccessMode === 'SINGLE_BUYER' && world.clusters && world.clusters.ftRateBaht > 4.10) {
-      candKey = 'gridAccessMode'; candVal = 'TPA_PILOT';
-    } else if (pr.carbonPricing === 'NONE') {
-      candKey = 'carbonPricing'; candVal = 'VOLUNTARY';
-    } else if (pr.digitalPlatformTax === 'EXEMPT') {
-      candKey = 'digitalPlatformTax'; candVal = 'MODERATE_3';
-    } else {
-      candKey = rng.pick(Object.keys(POLICY_REGIME_SPECS));
-      const opts = POLICY_REGIME_SPECS[candKey].options.filter((o) => o !== pr[candKey]);
-      if (!opts.length) return;
-      candVal = rng.pick(opts);
+    const pmId6 = (pm.mind && pm.mind.ideology6) || { econ: 0, social: 0, national: 0, authority: 0, welfare: 0, decentral: 0 };
+    const debt = eco.publicDebtPct || 64;
+    const gdp = eco.gdpGrowthPct || 2.3;
+    const inf = eco.inflationPct || 1.8;
+    const sme = eco.smeHealth || 55;
+    const app = (world.society && world.society.overallApproval) || 52;
+    const unr = (world.society && TH26.finiteNum(world.society.unrest, 18)) || 18;
+    const aging = (world.clusters && world.clusters.agingWorkforceStrain) || 40;
+    const ft = (world.clusters && world.clusters.ftRateBaht) || 4.18;
+    const peakPm = (world.climate && world.climate.peakPm25) || 60;
+    const fdi = TH26.finiteNum(ext.fdiIndex, 100);
+    const expIdx = TH26.finiteNum(ext.exportDemandIndex, 100);
+    const cheapImp = TH26.finiteNum(ext.cheapImportPressure, 44);
+    const euRel = TH26.getBlocRelation ? TH26.getBlocRelation(world, 'EU', 66) : 66;
+    const mofTens = (world.pillars && world.pillars.bot && world.pillars.bot.mofTension) || 30;
+    const lastByKey = pr.lastShiftByKey || {};
+
+    const candidates = [];
+    const addCand = (key, val, pressure, axis, extra) => {
+      if (pr[key] === val) return;
+      const last = lastByKey[key];
+      if (last && last.pmId === pm.id && (world.tick - (last.tick || -9999)) < 1460) return;
+      let ideoDot = 0;
+      if (axis) {
+        const aKeys = Object.keys(axis);
+        for (let ai = 0; ai < aKeys.length; ai++) {
+          const ak = aKeys[ai];
+          ideoDot += ((pmId6[ak] || 0) * axis[ak]) / 380;
+        }
+      }
+      candidates.push(Object.assign({
+        key, val, pressure, axis,
+        rankScore: pressure + ideoDot * 1.4 + rng.float(-6, 6)
+      }, extra || {}));
+    };
+
+    // 1. VAT (7 / 8 / 10)
+    if (debt >= 68) addCand('vatRatePct', 8, 22 + (debt - 68) * 1.8, { econ: 35, welfare: -20 }, { risk: 24, values: { order: 0.9, legacy: 0.6 } });
+    if (debt >= 74) addCand('vatRatePct', 10, 18 + (debt - 74) * 2.4, { econ: 45, welfare: -35 }, { risk: 38, values: { order: 1.0, legacy: 0.8 } });
+    if (debt < 62 || app < 46) addCand('vatRatePct', 7, 20 + Math.max(0, 62 - debt) * 1.4 + Math.max(0, 48 - app) * 0.8, { welfare: 55, econ: -25 }, { risk: 14, values: { prosperity: 0.9, kin: 0.5 } });
+
+    // 2. Carbon Pricing (NONE / VOLUNTARY / CARBON_TAX_BORDER)
+    if (pr.carbonPricing === 'NONE') addCand('carbonPricing', 'VOLUNTARY', 18 + (peakPm > 85 ? 8 : 0), { social: 35, econ: 15 }, { risk: 16, reform: 0.5, values: { legacy: 0.9, prosperity: 0.5 } });
+    if (euRel >= 60 || peakPm > 95 || pr.carbonPricing === 'VOLUNTARY') addCand('carbonPricing', 'CARBON_TAX_BORDER', 18 + (euRel >= 66 ? 6 : 0) + (peakPm > 95 ? 8 : 0), { social: 60, welfare: 25, national: -20 }, { risk: 26, reform: 0.9, values: { legacy: 1.0, justice: 0.7 } });
+    if (sme < 46) addCand('carbonPricing', 'NONE', 16 + (46 - sme) * 0.9, { social: -45, national: 30 }, { risk: 20, values: { prosperity: 0.9 } });
+
+    // 3. Trade Tariffs (OPEN_FTA / BALANCED / PROTECTIVE)
+    if (expIdx < 98 || fdi < 98) addCand('tradeTariffMode', 'OPEN_FTA', 18 + Math.max(0, 100 - expIdx) * 0.6, { econ: 60, national: -45 }, { risk: 22, values: { prosperity: 1.0 } });
+    if (cheapImp > 52 || sme < 50) addCand('tradeTariffMode', 'PROTECTIVE', 18 + Math.max(0, cheapImp - 50) * 0.7 + Math.max(0, 52 - sme) * 0.5, { national: 65, econ: -40, welfare: 25 }, { risk: 22, values: { order: 0.8, kin: 0.7 } });
+    addCand('tradeTariffMode', 'BALANCED', 12, { econ: 10, national: 10 }, { risk: 12, values: { order: 0.8 } });
+
+    // 4. Grid Access (SINGLE_BUYER / TPA_PILOT / FULL_DEREGULATED)
+    if (pr.gridAccessMode === 'SINGLE_BUYER' && ft > 4.05) addCand('gridAccessMode', 'TPA_PILOT', 20 + (ft - 4.0) * 18, { econ: 35, decentral: 40 }, { risk: 20, reform: 0.6, values: { prosperity: 0.9 } });
+    if (ft > 4.25 || pr.gridAccessMode === 'TPA_PILOT') addCand('gridAccessMode', 'FULL_DEREGULATED', 19 + Math.max(0, ft - 4.15) * 16, { econ: 55, decentral: 65, authority: -35 }, { risk: 28, reform: 1.0, values: { prosperity: 1.0, autonomy: 0.7 } });
+    addCand('gridAccessMode', 'SINGLE_BUYER', 10, { authority: 50, decentral: -50, national: 35 }, { risk: 18, values: { order: 0.9 } });
+
+    // 5. Retirement Age (60 / 63 / 65)
+    if (aging > 48 && pr.retirementAge === 60) addCand('retirementAge', 63, 18 + (aging - 48) * 1.1, { econ: 35, welfare: -20 }, { risk: 24, values: { order: 0.8, legacy: 0.8 } });
+    if (aging > 56 && pr.retirementAge === 63) addCand('retirementAge', 65, 17 + (aging - 56) * 1.3, { econ: 50, welfare: -35 }, { risk: 34, values: { order: 0.9, legacy: 0.8 } });
+    if (aging < 45) addCand('retirementAge', 60, 14, { welfare: 60, econ: -35 }, { risk: 14, values: { kin: 0.8, prosperity: 0.6 } });
+
+    // 6. Digital Platform Tax (EXEMPT / MODERATE_3 / STRICT_7)
+    if (pr.digitalPlatformTax === 'EXEMPT') addCand('digitalPlatformTax', 'MODERATE_3', 18 + (cheapImp > 46 ? 6 : 0), { welfare: 30, national: 25 }, { risk: 16, values: { justice: 0.8, prosperity: 0.6 } });
+    if (cheapImp > 50 || debt >= 68 || pr.digitalPlatformTax === 'MODERATE_3') addCand('digitalPlatformTax', 'STRICT_7', 17 + Math.max(0, cheapImp - 48) * 0.6 + (debt >= 70 ? 6 : 0), { national: 55, authority: 40, econ: -35 }, { risk: 24, values: { justice: 0.8, order: 0.8 } });
+    if (fdi < 94) addCand('digitalPlatformTax', 'EXEMPT', 15 + (94 - fdi) * 0.7, { econ: 55, authority: -35 }, { risk: 18, values: { prosperity: 0.9 } });
+
+    // 7. Foreign Land Lease (30 / 50 / 99)
+    if (fdi < 102 && pr.foreignLeaseYears === 30) addCand('foreignLeaseYears', 50, 17 + Math.max(0, 102 - fdi) * 0.7, { econ: 50, national: -30 }, { risk: 24, values: { prosperity: 1.0 } });
+    if ((fdi < 100 || gdp < 2.2 || (pmId6.econ || 0) > 25) && pr.foreignLeaseYears >= 50) addCand('foreignLeaseYears', 99, 16 + Math.max(0, 100 - fdi) * 0.6 + ((pmId6.econ || 0) > 25 ? 8 : 0), { econ: 70, national: -60 }, { risk: 38, values: { prosperity: 1.0, glory: 0.6 } });
+    if (unr > 35) addCand('foreignLeaseYears', 30, 16 + (unr - 35) * 0.5, { national: 70, econ: -35 }, { risk: 16, values: { order: 0.8, kin: 0.7 } });
+
+    // 8. BOT Mandate (INDEPENDENT / GROWTH_DUAL / GOV_SUBORDINATE)
+    if (gdp < 2.4 || sme < 52) addCand('botMandate', 'GROWTH_DUAL', 17 + Math.max(0, 2.4 - gdp) * 8, { econ: -25, welfare: 35, authority: 20 }, { risk: 24, values: { prosperity: 0.9 } });
+    if (gdp < 2.0 || mofTens > 55) addCand('botMandate', 'GOV_SUBORDINATE', 14 + Math.max(0, mofTens - 50) * 0.5, { authority: 70, econ: -35, decentral: -35 }, { risk: 42, corrupt: 42, drives: { power: 1.2 }, values: { glory: 0.6 } });
+    if (inf > 2.6 || sv.bondYield10YPct > 3.5) addCand('botMandate', 'INDEPENDENT', 22 + Math.max(0, sv.bondYield10YPct - 3.3) * 10, { authority: -45, econ: 35 }, { risk: 14, values: { order: 1.1, justice: 0.9 } });
+
+    if (!candidates.length) return;
+    candidates.sort((a, b) => b.rankScore - a.rankScore);
+    const chosenCands = [candidates[0]];
+    for (let ci = 1; ci < candidates.length && chosenCands.length < 2; ci++) {
+      if (candidates[ci].key !== chosenCands[0].key) chosenCands.push(candidates[ci]);
     }
 
-    const spec = POLICY_REGIME_SPECS[candKey];
-    const dec = TH26.Mind.evaluateOptions(world, pm, 'POLICY_REGIME_SHIFT', [
-      { id: 'ENACT', label: `เดินหน้าปรับ${spec.labelTh} เป็น "${spec.labels[candVal] || candVal}"`, baseScore: 48, values: { prosperity: 0.9, glory: 0.7 }, reform: 0.6, risk: 26 },
-      { id: 'KEEP', label: `คง${spec.labelTh} ไว้ตามเดิม เพื่อลดแรงเสียดทานทางการเมือง`, baseScore: 46, values: { order: 0.9 }, drives: { security: 0.8 }, risk: 10 }
-    ], rng);
+    const mindOpts = chosenCands.map((cd, idx) => {
+      const sp = POLICY_REGIME_SPECS[cd.key];
+      return {
+        id: 'ENACT_' + idx,
+        candKey: cd.key,
+        candVal: cd.val,
+        label: `เดินหน้าปรับ${sp.labelTh} เป็น "${sp.labels[cd.val] || cd.val}"`,
+        baseScore: 44 + Math.min(14, Math.max(0, cd.pressure * 0.35)),
+        axis: cd.axis,
+        values: cd.values || { prosperity: 0.9, glory: 0.6 },
+        drives: cd.drives,
+        reform: cd.reform || 0.4,
+        corrupt: cd.corrupt || 0,
+        risk: cd.risk || 24
+      };
+    });
+    mindOpts.push({
+      id: 'KEEP',
+      label: 'คงนโยบายโครงสร้างเดิมไว้ก่อน เพื่อลดแรงเสียดทานทางการเมือง',
+      baseScore: 47,
+      values: { order: 0.9 },
+      drives: { security: 0.8 },
+      risk: 10
+    });
 
-    if (dec.chosen.id === 'ENACT') {
-      setPolicyRegime(world, candKey, candVal, rng, pm.id);
+    const dec = TH26.Mind.evaluateOptions(world, pm, 'POLICY_REGIME_SHIFT', mindOpts, rng);
+    if (dec.chosen && dec.chosen.candKey) {
+      setPolicyRegime(world, dec.chosen.candKey, dec.chosen.candVal, rng, pm.id);
     }
   }
 
@@ -12149,20 +12791,21 @@
 
   const TH26 = (root.TH26 = root.TH26 || {});
 
-  // 12 Reconciled Arms Systems (ARM_SATELLITE_RECON moved to 20_space_satellite_cyber.js)
+  // 12 Reconciled Arms Systems (ARM_SATELLITE_RECON moved to 20_space_satellite_cyber.js) — R3-12: maxQty=2 & 730d per-model cooldown
+  const ARM_COOLDOWN_DAYS = 730;
   const ARMS_CATALOG = [
-    { id: 'ARM_GRIPEN_E', name: 'เครื่องบินขับไล่ Gripen E/F (สวีเดน)', branch: 'AIR', vendorBloc: 'EU', costB: 19.5, readinessBoost: 6.5 },
-    { id: 'ARM_F16_BLOCK70', name: 'เครื่องบินขับไล่ F-16 Block 70', branch: 'AIR', vendorBloc: 'USA', costB: 22.0, readinessBoost: 7.0 },
-    { id: 'ARM_FA50_FIGHTER', name: 'เครื่องบินโจมตีเบา FA-50', branch: 'AIR', vendorBloc: 'JPN_KOR', costB: 11.5, readinessBoost: 4.2 },
-    { id: 'ARM_FRIGATE_DW3000', name: 'เรือฟริเกตสมรรถนะสูง DW-3000F', branch: 'NAVY', vendorBloc: 'JPN_KOR', costB: 15.0, readinessBoost: 5.5 },
-    { id: 'ARM_SUBMARINE_S26T', name: 'เรือดำน้ำ S26T (เครื่องยนต์ดีเซล-ไฟฟ้า)', branch: 'NAVY', vendorBloc: 'CHN', costB: 13.5, readinessBoost: 5.0 },
-    { id: 'ARM_COASTAL_MISSILE', name: 'ระบบขีปนาวุธป้องกันฝั่งอาเซียน-ร่วมผลิต', branch: 'NAVY', vendorBloc: 'ASEAN', costB: 6.8, readinessBoost: 3.4 },
-    { id: 'ARM_T84_OPLOT', name: 'รถถังหลัก Oplot / ยานเกราะสายนอกขั้ว', branch: 'ARMY', vendorBloc: 'RUS', costB: 7.5, readinessBoost: 4.0 },
-    { id: 'ARM_VT4_TANK', name: 'รถถังหลัก VT-4', branch: 'ARMY', vendorBloc: 'CHN', costB: 6.2, readinessBoost: 3.6 },
-    { id: 'ARM_BLACK_HAWK', name: 'เฮลิคอปเตอร์ลำเลียงทางยุทธวิธี', branch: 'ARMY', vendorBloc: 'USA', costB: 5.8, readinessBoost: 3.2 },
-    { id: 'ARM_AIR_DEFENSE_SHIELD', name: 'ระบบป้องกันภัยทางอากาศพิสัยกลาง', branch: 'AIR', vendorBloc: 'EU', costB: 9.2, readinessBoost: 4.8 },
-    { id: 'ARM_UAV_MARITIME', name: 'อากาศยานไร้คนขับลาดตระเวนทางทะเล', branch: 'NAVY', vendorBloc: 'USA', costB: 4.5, readinessBoost: 3.0 },
-    { id: 'ARM_EW_POD', name: 'ระบบสงครามอิเล็กทรอนิกส์และเรดาร์ชายแดน', branch: 'ARMY', vendorBloc: 'EU', costB: 4.2, readinessBoost: 3.1 }
+    { id: 'ARM_GRIPEN_E', name: 'เครื่องบินขับไล่ Gripen E/F (สวีเดน)', branch: 'AIR', vendorBloc: 'EU', costB: 19.5, readinessBoost: 6.5, maxQty: 2 },
+    { id: 'ARM_F16_BLOCK70', name: 'เครื่องบินขับไล่ F-16 Block 70', branch: 'AIR', vendorBloc: 'USA', costB: 22.0, readinessBoost: 7.0, maxQty: 2 },
+    { id: 'ARM_FA50_FIGHTER', name: 'เครื่องบินโจมตีเบา FA-50', branch: 'AIR', vendorBloc: 'JPN_KOR', costB: 11.5, readinessBoost: 4.2, maxQty: 2 },
+    { id: 'ARM_FRIGATE_DW3000', name: 'เรือฟริเกตสมรรถนะสูง DW-3000F', branch: 'NAVY', vendorBloc: 'JPN_KOR', costB: 15.0, readinessBoost: 5.5, maxQty: 2 },
+    { id: 'ARM_SUBMARINE_S26T', name: 'เรือดำน้ำ S26T (เครื่องยนต์ดีเซล-ไฟฟ้า)', branch: 'NAVY', vendorBloc: 'CHN', costB: 13.5, readinessBoost: 5.0, maxQty: 2 },
+    { id: 'ARM_COASTAL_MISSILE', name: 'ระบบขีปนาวุธป้องกันฝั่งอาเซียน-ร่วมผลิต', branch: 'NAVY', vendorBloc: 'ASEAN', costB: 6.8, readinessBoost: 3.4, maxQty: 2 },
+    { id: 'ARM_T84_OPLOT', name: 'รถถังหลัก Oplot / ยานเกราะสายนอกขั้ว', branch: 'ARMY', vendorBloc: 'RUS', costB: 7.5, readinessBoost: 4.0, maxQty: 2 },
+    { id: 'ARM_VT4_TANK', name: 'รถถังหลัก VT-4', branch: 'ARMY', vendorBloc: 'CHN', costB: 6.2, readinessBoost: 3.6, maxQty: 2 },
+    { id: 'ARM_BLACK_HAWK', name: 'เฮลิคอปเตอร์ลำเลียงทางยุทธวิธี', branch: 'ARMY', vendorBloc: 'USA', costB: 5.8, readinessBoost: 3.2, maxQty: 2 },
+    { id: 'ARM_AIR_DEFENSE_SHIELD', name: 'ระบบป้องกันภัยทางอากาศพิสัยกลาง', branch: 'AIR', vendorBloc: 'EU', costB: 9.2, readinessBoost: 4.8, maxQty: 2 },
+    { id: 'ARM_UAV_MARITIME', name: 'อากาศยานไร้คนขับลาดตระเวนทางทะเล', branch: 'NAVY', vendorBloc: 'USA', costB: 4.5, readinessBoost: 3.0, maxQty: 2 },
+    { id: 'ARM_EW_POD', name: 'ระบบสงครามอิเล็กทรอนิกส์และเรดาร์ชายแดน', branch: 'ARMY', vendorBloc: 'EU', costB: 4.2, readinessBoost: 3.1, maxQty: 2 }
   ];
 
   // Reconciled Frontier Zones by exact province ID (explicitly includes TAK even though region === 'NORTH')
@@ -12180,6 +12823,8 @@
         budgetSharePct: 1.25,
         nonAlignedVendors: { RUS: 62 },
         arsenal: ['ARM_VT4_TANK', 'ARM_FRIGATE_DW3000'],
+        armCounts: { ARM_VT4_TANK: 1, ARM_FRIGATE_DW3000: 1 },
+        armLastTick: {},
         procurementLog: [],
         frontiers: FRONTIER_ZONES.map((z) => ({ id: z.id, name: z.name, provIds: z.provIds.slice(), tension: z.baseTension })),
         emergencyDecreeDaysLeft: 0,
@@ -12194,6 +12839,34 @@
     if (typeof df.nonAlignedVendors.RUS !== 'number' || !Number.isFinite(df.nonAlignedVendors.RUS)) df.nonAlignedVendors.RUS = 62;
     if (!Array.isArray(df.arsenal)) df.arsenal = [];
     else if (df.arsenal.some((x) => typeof x !== 'string')) df.arsenal = df.arsenal.filter((x) => typeof x === 'string');
+    if (!df.armCounts || typeof df.armCounts !== 'object' || Array.isArray(df.armCounts)) {
+      df.armCounts = {};
+      for (let i = 0; i < df.arsenal.length; i++) {
+        const aid = df.arsenal[i];
+        if (typeof aid === 'string' && aid) df.armCounts[aid] = Math.max(1, df.armCounts[aid] || 0);
+      }
+    } else {
+      const cKeys = Object.keys(df.armCounts);
+      for (let i = 0; i < cKeys.length; i++) {
+        const k = cKeys[i];
+        const v = df.armCounts[k];
+        df.armCounts[k] = (typeof v === 'number' && Number.isFinite(v) && v >= 0) ? Math.min(20, Math.round(v)) : 0;
+      }
+      for (let i = 0; i < df.arsenal.length; i++) {
+        const aid = df.arsenal[i];
+        if (typeof aid === 'string' && aid && !df.armCounts[aid]) df.armCounts[aid] = 1;
+      }
+    }
+    if (!df.armLastTick || typeof df.armLastTick !== 'object' || Array.isArray(df.armLastTick)) {
+      df.armLastTick = {};
+    } else {
+      const tKeys = Object.keys(df.armLastTick);
+      for (let i = 0; i < tKeys.length; i++) {
+        const k = tKeys[i];
+        const v = df.armLastTick[k];
+        if (typeof v !== 'number' || !Number.isFinite(v)) df.armLastTick[k] = -999;
+      }
+    }
     if (!Array.isArray(df.procurementLog)) df.procurementLog = [];
     else if (df.procurementLog.some((x) => !x || typeof x !== 'object')) df.procurementLog = df.procurementLog.filter((x) => x && typeof x === 'object');
     if (!Array.isArray(df.frontiers) || df.frontiers.length !== 3) {
@@ -12233,10 +12906,29 @@
     return world.npcById[br.cdfId] || null;
   }
 
+  // R3-12: Per-model procurement quota (maxQty=2) & cooldown (730d) guard
+  function canProcureSystem(world, armId) {
+    const df = ensureDefenseState(world);
+    const arm = ARMS_CATALOG.find((a) => a.id === armId);
+    if (!df || !arm) return { ok: false, reason: 'INVALID', owned: 0, maxQty: 0, cooldownDaysLeft: 0 };
+    const owned = df.armCounts[arm.id] || 0;
+    const maxQty = arm.maxQty || 2;
+    if (owned >= maxQty) return { ok: false, reason: 'MAX_QUOTA', owned, maxQty, cooldownDaysLeft: 0 };
+    const lastTick = typeof df.armLastTick[arm.id] === 'number' ? df.armLastTick[arm.id] : -9999;
+    const elapsed = (world.tick || 0) - lastTick;
+    if (elapsed < ARM_COOLDOWN_DAYS) {
+      return { ok: false, reason: 'COOLDOWN', owned, maxQty, cooldownDaysLeft: Math.max(1, ARM_COOLDOWN_DAYS - elapsed) };
+    }
+    return { ok: true, reason: 'OK', owned, maxQty, cooldownDaysLeft: 0 };
+  }
+
   function procureSystem(world, armId, rng, actorId) {
     const df = ensureDefenseState(world);
     const arm = ARMS_CATALOG.find((a) => a.id === armId);
     if (!arm) return null;
+    const check = canProcureSystem(world, arm.id);
+    if (!check.ok) return null;
+    const ownedBefore = check.owned;
 
     const cmd = (actorId && world.npcById[actorId]) || getBranchCommander(world, arm.branch);
     const modCab = world.parliament && Array.isArray(world.parliament.cabinet)
@@ -12246,15 +12938,18 @@
     const decider = modNpc || cmd;
 
     if (!df.arsenal.includes(arm.id)) df.arsenal.push(arm.id);
-    df.readiness = TH26.round1(TH26.clamp(df.readiness + arm.readinessBoost, 25, 98));
+    df.armCounts[arm.id] = ownedBefore + 1;
+    df.armLastTick[arm.id] = world.tick;
+    const effBoost = ownedBefore > 0 ? TH26.round1(arm.readinessBoost * 0.65) : arm.readinessBoost;
+    df.readiness = TH26.round1(TH26.clamp(df.readiness + effBoost, 25, 98));
     df.lastProcureTick = world.tick;
 
-    // Symmetrical diplomatic ripple
+    // Symmetrical diplomatic ripple (Lot-2 diminishing returns)
     if (arm.vendorBloc === 'RUS') {
-      df.nonAlignedVendors.RUS = TH26.round1(TH26.clamp(df.nonAlignedVendors.RUS + 4.5, 15, 95));
+      df.nonAlignedVendors.RUS = TH26.round1(TH26.clamp(df.nonAlignedVendors.RUS + (ownedBefore > 0 ? 2.7 : 4.5), 15, 95));
     } else if (world.external && Array.isArray(world.external.blocs)) {
       const b = world.external.blocs.find((x) => x.id === arm.vendorBloc);
-      if (b) b.relation = TH26.round1(TH26.clamp(b.relation + 3.2, 10, 96));
+      if (b) b.relation = TH26.round1(TH26.clamp(b.relation + (ownedBefore > 0 ? 2.0 : 3.2), 10, 96));
     }
 
     // Gentle fiscal bump via unified debt accumulator (R2-01)
@@ -12410,7 +13105,11 @@
     if (world.economy && world.economy.publicDebtPct >= 78) return;
     if (!rng.chance(0.22)) return;
 
-    const cand = rng.pick(ARMS_CATALOG);
+    // R3-12: Prefer unowned systems first, strictly respecting per-model quota & cooldown
+    const unownedEligible = ARMS_CATALOG.filter((a) => (df.armCounts[a.id] || 0) === 0 && canProcureSystem(world, a.id).ok);
+    const eligibleArms = unownedEligible.length ? unownedEligible : ARMS_CATALOG.filter((a) => canProcureSystem(world, a.id).ok);
+    if (!eligibleArms.length) return;
+    const cand = rng.pick(eligibleArms);
     const modCab = world.parliament && Array.isArray(world.parliament.cabinet)
       ? world.parliament.cabinet.find((c) => c.ministryId === 'MOD')
       : null;
@@ -12428,10 +13127,12 @@
   }
 
   TH26.Defense = {
+    ARM_COOLDOWN_DAYS,
     ARMS_CATALOG,
     FRONTIER_ZONES,
     ensureState: ensureDefenseState,
     getVendorRelation,
+    canProcureSystem,
     procureSystem,
     proclaimEmergencyDecree,
     stepDaily: stepDefenseDaily,
@@ -12451,6 +13152,11 @@
 
   const TH26 = (root.TH26 = root.TH26 || {});
 
+  const RECON_SATELLITE_COST_B = 9.5;
+  const SPACEPORT_INIT_COST_B = 15.0;
+  const SPACEPORT_MONTHLY_COST_B = 2.1;
+  const SPACEPORT_TOTAL_COST_B = 75.0;
+
   const CYBER_INCIDENTS = [
     { id: 'HOSPITAL_RANSOMWARE', title: 'แรนซัมแวร์โจมตีระบบโรงพยาบาลรัฐ', trustHit: 2.5, smeHit: 1.5 },
     { id: 'BANK_DDOS', title: 'กลุ่มแฮกเกอร์ถล่ม DDoS ระบบชำระเงินธนาคาร', trustHit: 2.0, smeHit: 2.5 },
@@ -12467,6 +13173,7 @@
         spaceportProgressPct: 0,
         spaceportProvId: 'CPN',
         spaceRevenueB: 0,
+        spaceportSpentB: 0,
         cyberShield: 58,
         infoWarfareMult: 1.04,
         cyberLog: [],
@@ -12486,6 +13193,8 @@
     if (!sc.spaceportProvId) sc.spaceportProvId = 'CPN';
     if (typeof sc.spaceRevenueB !== 'number' || !Number.isFinite(sc.spaceRevenueB)) sc.spaceRevenueB = 0;
     else sc.spaceRevenueB = TH26.clamp(sc.spaceRevenueB, 0, 500);
+    if (typeof sc.spaceportSpentB !== 'number' || !Number.isFinite(sc.spaceportSpentB)) sc.spaceportSpentB = 0;
+    else sc.spaceportSpentB = TH26.clamp(sc.spaceportSpentB, 0, 1000);
     if (typeof sc.cyberShield !== 'number' || !Number.isFinite(sc.cyberShield)) sc.cyberShield = 58;
     if (typeof sc.infoWarfareMult !== 'number' || !Number.isFinite(sc.infoWarfareMult)) sc.infoWarfareMult = 1.04;
     else sc.infoWarfareMult = TH26.clamp(sc.infoWarfareMult, 0.95, 1.38);
@@ -12519,12 +13228,17 @@
     sc.reconSatelliteLaunched = true;
     sc.satellitesActive = Math.min(6, sc.satellitesActive + 1);
     recomputeInfoWarfareMult(sc);
+    // R3-10: Real fiscal cost for recon satellite launch via unified debt accumulator
+    if (world.economy && TH26.addPublicDebtDelta) {
+      const gdpB = Math.max(12000, (world.economy.gdpTrillionThb || 18.5) * 1000);
+      TH26.addPublicDebtDelta(world, (RECON_SATELLITE_COST_B * 0.30 / gdpB) * 100);
+    }
 
     const actor = (actorId && world.npcById[actorId]) || (world.parliament && world.npcById[world.parliament.pmNpcId]) || null;
     TH26.addChronicle(
       world, 'SECURITY',
       `ปล่อยดาวเทียมสอดแนมและภูมิสารสนเทศแห่งชาติสำเร็จ! (ตัวคูณข่าวกรอง ${sc.infoWarfareMult.toFixed(2)}x)`,
-      `${actor ? actor.name : 'รัฐบาล'} ส่งดาวเทียมลาดตระเวน (ARM_SATELLITE_RECON) ขึ้นสู่วงโคจร ยกระดับการป้องกันชายแดนและเตือนภัยพิบัติ`,
+      `${actor ? actor.name : 'รัฐบาล'} ส่งดาวเทียมลาดตระเวน (งบ ${RECON_SATELLITE_COST_B} พันล.) ขึ้นสู่วงโคจร ยกระดับการป้องกันชายแดนและเตือนภัยพิบัติ`,
       actor ? actor.id : null, 'headline', 'เทคโนโลยีอวกาศเพื่อความมั่นคง'
     );
     if (world.bus && rng) world.bus.emit('SATELLITE_LAUNCHED', world, { infoWarfareMult: sc.infoWarfareMult }, rng);
@@ -12539,12 +13253,18 @@
     if (sc.spaceportStatus === 'NOT_STARTED') {
       sc.spaceportStatus = 'PLANNING';
       sc.spaceportProgressPct = 10;
+      sc.spaceportSpentB = TH26.round1(TH26.clamp((sc.spaceportSpentB || 0) + SPACEPORT_INIT_COST_B, 0, 1000));
       sc.spaceportInitiatorPmId = (world.parliament && world.parliament.pmNpcId) || (actor ? actor.id : null);
       sc.spaceportInitiatedTick = world.tick;
+      if (world.economy && TH26.addPublicDebtDelta) {
+        const gdpB = Math.max(12000, (world.economy.gdpTrillionThb || 18.5) * 1000);
+        TH26.addPublicDebtDelta(world, (SPACEPORT_INIT_COST_B * 0.30 / gdpB) * 100);
+      }
+      const spProvName = (world.provinceById && world.provinceById[sc.spaceportProvId] && world.provinceById[sc.spaceportProvId].name) || 'ชุมพร';
       TH26.addChronicle(
         world, 'ECONOMY',
-        `อนุมัติศึกษาโครงการ "ท่าอวกาศยานไทยภาคใต้" (TH_SPACEPORT_SOUTH)`,
-        `${actor ? actor.name : 'รัฐบาล'} เปิดไฟเขียวศึกษาความเหมาะสมท่าอวกาศยานริมอ่าวไทย (${sc.spaceportProvId}) ปูทางสู่อุตสาหกรรม New S-Curve`,
+        `อนุมัติศึกษาโครงการ "ท่าอวกาศยานไทยภาคใต้" (กรอบงบ ${SPACEPORT_TOTAL_COST_B} พันล.)`,
+        `${actor ? actor.name : 'รัฐบาล'} เปิดไฟเขียวศึกษาความเหมาะสมท่าอวกาศยานริมอ่าวไทย จ.${spProvName} (เบิกงบเริ่มต้น ${SPACEPORT_INIT_COST_B} พันล.) ปูทางสู่อุตสาหกรรม New S-Curve`,
         actor ? actor.id : null, 'headline', 'ยุทธศาสตร์อวกาศแห่งชาติ'
       );
       return true;
@@ -12589,9 +13309,14 @@
   function stepSpaceCyberMonthly(world, rng) {
     const sc = ensureSpaceCyberState(world);
 
-    // 1. Progress TH_SPACEPORT_SOUTH if initiated
+    // 1. Progress TH_SPACEPORT_SOUTH if initiated (R3-10: real construction tranches, host province uplift, dynamic revenue!)
     if (sc.spaceportStatus === 'PLANNING' || sc.spaceportStatus === 'CONSTRUCTION') {
       sc.spaceportProgressPct = TH26.round1(Math.min(100, sc.spaceportProgressPct + 3.2));
+      sc.spaceportSpentB = TH26.round1(TH26.clamp((sc.spaceportSpentB || 0) + SPACEPORT_MONTHLY_COST_B, 0, 1000));
+      if (world.economy && TH26.addPublicDebtDelta) {
+        const gdpB = Math.max(12000, (world.economy.gdpTrillionThb || 18.5) * 1000);
+        TH26.addPublicDebtDelta(world, (SPACEPORT_MONTHLY_COST_B * 0.25 / gdpB) * 100);
+      }
       if (sc.spaceportStatus === 'PLANNING' && sc.spaceportProgressPct >= 30) {
         sc.spaceportStatus = 'CONSTRUCTION';
       }
@@ -12606,13 +13331,44 @@
         if (world.economy && world.economy.development) {
           world.economy.development.industry = TH26.round1(TH26.clamp(world.economy.development.industry + 4.0, 10, 98));
         }
+        // Host province (CPN) permanent uplift + renormalized baseGppShare + TECH contractor boost
+        const spProvId = sc.spaceportProvId || 'CPN';
+        const spProv = world.provinceById ? world.provinceById[spProvId] : (Array.isArray(world.provinces) && world.provinces.find((p) => p && p.id === spProvId));
+        if (spProv) {
+          spProv.approval = TH26.round1(TH26.clamp((spProv.approval || 50) + 6.0, 8, 96));
+          spProv.smeHealth = TH26.round1(TH26.clamp((spProv.smeHealth || 55) + 4.5, 15, 94));
+        }
+        if (Array.isArray(world.provinces) && world.provinces.length > 0 && world.provinces.every((p) => p && typeof p.baseGppShare === 'number' && p.baseGppShare > 0)) {
+          let sumShare = 0;
+          for (let i = 0; i < world.provinces.length; i++) {
+            if (world.provinces[i].id === spProvId) world.provinces[i].baseGppShare *= 1.14;
+            sumShare += world.provinces[i].baseGppShare;
+          }
+          if (sumShare > 0) {
+            for (let i = 0; i < world.provinces.length; i++) {
+              world.provinces[i].baseGppShare = world.provinces[i].baseGppShare / sumShare;
+            }
+          }
+        }
+        if (world.economy && Array.isArray(world.economy.corporations)) {
+          for (let i = 0; i < world.economy.corporations.length; i++) {
+            const c = world.economy.corporations[i];
+            if (c && c.sectorId === 'TECH') c.govContractBoost = TH26.round4(Math.min(0.06, (c.govContractBoost || 0) + 0.012));
+          }
+        }
         TH26.addChronicle(
           world, 'ECONOMY',
           `ประวัติศาสตร์ไทย! เปิดใช้งาน "ท่าอวกาศยานภาคใต้ (TH_SPACEPORT_SOUTH)" อย่างเป็นทางการ`,
-          `โครงการท่าอวกาศยานไทยพร้อมปล่อยดาวเทียมเชิงพาณิชย์ สร้างรายได้อวกาศ ${sc.spaceRevenueB} พันล้าน/ปี และดึงดูด FDI เทคโนโลยีขั้นสูง`,
+          `โครงการท่าอวกาศยานไทย (ใช้งบสะสม ${sc.spaceportSpentB} พันล.) พร้อมปล่อยดาวเทียมเชิงพาณิชย์ สร้างรายได้อวกาศ ${sc.spaceRevenueB} พันล้าน/ปี และดึงดูด FDI เทคโนโลยีขั้นสูง`,
           null, 'headline', 'เปิดประตูสู่อุตสาหกรรมอวกาศอาเซียน'
         );
       }
+    } else if (sc.spaceportStatus === 'OPERATIONAL') {
+      // 0-RNG dynamic spaceport revenue anchored by satellites, industry & FDI
+      const ind = (world.economy && world.economy.development) ? TH26.finiteNum(world.economy.development.industry, 55) : 55;
+      const fdi = world.external ? TH26.finiteNum(world.external.fdiIndex, 100) : 100;
+      const revTarget = TH26.clamp(24.5 + Math.max(0, sc.satellitesActive - 1) * 1.5 + (ind - 55) * 0.12 + (fdi - 100) * 0.08, 18.0, 42.0);
+      sc.spaceRevenueB = TH26.round1(TH26.clamp(TH26.finiteNum(sc.spaceRevenueB, 24.5) * 0.92 + revTarget * 0.08, 18.0, 42.0));
     }
 
     // 2. Autonomous Spaceport / Recon Sat Proposal via Human Core
@@ -12633,29 +13389,105 @@
       }
     }
 
-    // 3. Monthly Cyber Defense & Ransomware Simulation
+    // 3. R3-11: Monthly Cyber Shield Threat Decay (0 RNG) + Balanced CYBER_RESPONSE + Wired smeHit & Sector Damage
+    const mdesCab = world.parliament && Array.isArray(world.parliament.cabinet)
+      ? world.parliament.cabinet.find((c) => c && c.ministryId === 'MDES')
+      : null;
+    const mdesNpc = mdesCab ? world.npcById[mdesCab.ministerId] : null;
+    const greyPressure = world.security ? Math.max(0, TH26.finiteNum(world.security.greyCapitalIndex, 45) - 42) * 0.018 : 0;
+    const mdesPerf = mdesCab ? TH26.finiteNum(mdesCab.performance, 55) : 55;
+    const shieldTarget = TH26.clamp(54 + (mdesPerf - 55) * 0.25 - greyPressure * 10, 38, 72);
+    const highDecay = Math.max(0, sc.cyberShield - 62) * 0.025;
+    sc.cyberShield = TH26.round1(TH26.clamp(
+      sc.cyberShield - (0.35 + greyPressure + highDecay) + (shieldTarget - sc.cyberShield) * 0.02,
+      20, 96
+    ));
+
     if ((world.tick - sc.lastCyberTick) >= 120 && rng.chance(0.32)) {
       sc.lastCyberTick = world.tick;
       const inc = rng.pick(CYBER_INCIDENTS);
-      const mdesCab = world.parliament && Array.isArray(world.parliament.cabinet)
-        ? world.parliament.cabinet.find((c) => c.ministryId === 'MDES')
-        : null;
-      const mdesNpc = mdesCab ? world.npcById[mdesCab.ministerId] : null;
+      const highDebt = !!(world.economy && world.economy.publicDebtPct > 70);
 
       const dec = TH26.Mind.evaluateOptions(world, mdesNpc, 'CYBER_RESPONSE', [
-        { id: 'HARDEN', label: 'ระดมทีมไซเบอร์ สกมช. ป้องกันเชิงรุกและอัปเกรดไฟร์วอลล์ชาติ', baseScore: 52, values: { order: 0.9, prosperity: 0.7 }, risk: 12 },
-        { id: 'PATCH_ONLY', label: 'แก้ไขเฉพาะจุดเพื่อลดผลกระทบต่อบริการประชาชนชั่วคราว', baseScore: 42, values: { stability: 0.7 }, risk: 28 }
+        {
+          id: 'HARDEN',
+          label: 'ระดมทีมไซเบอร์ สกมช. ป้องกันเชิงรุกและอัปเกรดไฟร์วอลล์ชาติ',
+          baseScore: 44 + Math.max(0, 62 - sc.cyberShield) * 0.35 - (highDebt ? 6 : 0),
+          values: { order: 0.9, legacy: 0.7 },
+          drives: { security: 0.8, honor: 0.6 },
+          reform: 0.5,
+          risk: 20
+        },
+        {
+          id: 'PATCH_ONLY',
+          label: 'แก้ไขเฉพาะจุดเพื่อคุมงบและลดผลกระทบต่อบริการประชาชนชั่วคราว',
+          baseScore: 44 + Math.max(0, sc.cyberShield - 60) * 0.25 + (highDebt ? 5 : 0),
+          values: { prosperity: 0.85, autonomy: 0.6 },
+          drives: { power: 0.5, wealth: 0.5 },
+          risk: 18
+        }
       ], rng);
 
       if (dec.chosen.id === 'HARDEN') {
-        sc.cyberShield = TH26.round1(TH26.clamp(sc.cyberShield + 3.2, 20, 96));
+        sc.cyberShield = TH26.round1(TH26.clamp(sc.cyberShield + 4.5, 20, 96));
+        if (world.economy && TH26.addPublicDebtDelta) {
+          const gdpB = Math.max(12000, (world.economy.gdpTrillionThb || 18.5) * 1000);
+          TH26.addPublicDebtDelta(world, (0.8 * 0.30 / gdpB) * 100);
+        }
+        if (mdesCab) mdesCab.performance = TH26.round1(TH26.clamp((mdesCab.performance || 55) + 2.5, 10, 95));
         sc.cyberLog.unshift({ dateTh: TH26.tickToDateObj(world.tick).th, title: inc.title, outcome: 'สกัดกั้นสำเร็จ (+เกราะไซเบอร์)' });
       } else {
-        sc.cyberShield = TH26.round1(TH26.clamp(sc.cyberShield - 2.4, 20, 96));
-        if (world.society && world.society.media) {
-          world.society.media.mediaTrust = TH26.round1(Math.max(15, world.society.media.mediaTrust - inc.trustHit));
+        sc.cyberShield = TH26.round1(TH26.clamp(sc.cyberShield - 3.2, 20, 96));
+        const shieldDamp = TH26.clamp(1.25 - sc.cyberShield / 140, 0.55, 1.15);
+        const actualSmeHit = TH26.round1(inc.smeHit * shieldDamp);
+        if (world.economy) {
+          world.economy.smeHealth = TH26.round1(TH26.clamp(TH26.finiteNum(world.economy.smeHealth, 55) - actualSmeHit, 15, 92));
         }
-        sc.cyberLog.unshift({ dateTh: TH26.tickToDateObj(world.tick).th, title: inc.title, outcome: 'ระบบสะดุดชั่วคราว' });
+        if (world.society && world.society.media) {
+          world.society.media.mediaTrust = TH26.round1(Math.max(15, TH26.finiteNum(world.society.media.mediaTrust, 62) - inc.trustHit));
+        }
+        if (mdesCab) {
+          mdesCab.performance = TH26.round1(TH26.clamp((mdesCab.performance || 55) - 3.5, 10, 95));
+          mdesCab.scandalHeat = TH26.round1(TH26.clamp((mdesCab.scandalHeat || 0) + 5.0, 0, 100));
+        }
+        if (inc.id === 'HOSPITAL_RANSOMWARE') {
+          if (world.regulatorsState && world.regulatorsState.welfare) {
+            world.regulatorsState.welfare.nhsoHospitalLiquidity = TH26.round1(TH26.clamp(TH26.finiteNum(world.regulatorsState.welfare.nhsoHospitalLiquidity, 62) - 2.8, 25, 95));
+          }
+          if (world.economy && world.economy.development) {
+            world.economy.development.health = TH26.round1(TH26.clamp(TH26.finiteNum(world.economy.development.health, 60) - 0.8, 20, 94));
+          }
+        } else if (inc.id === 'BANK_DDOS') {
+          if (world.economy && Array.isArray(world.economy.corporations)) {
+            for (let ci = 0; ci < world.economy.corporations.length; ci++) {
+              const c = world.economy.corporations[ci];
+              if (c && c.sectorId === 'BANK') c.scandalPenalty = TH26.round4(Math.min(0.08, (c.scandalPenalty || 0) + 0.012));
+            }
+          }
+          if (world.economy) {
+            world.economy.setIndex = TH26.round1(TH26.clamp(world.economy.setIndex * 0.995, TH26.LIMITS.SET_MIN, TH26.LIMITS.SET_MAX));
+          }
+        } else if (inc.id === 'SCAM_DATA_LEAK') {
+          if (world.security) {
+            world.security.greyCapitalIndex = TH26.round1(TH26.clamp(TH26.finiteNum(world.security.greyCapitalIndex, 45) + 2.4, 10, 95));
+          }
+          if (world.society && world.society.media) {
+            world.society.media.fakeNewsHeat = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.media.fakeNewsHeat, 25) + 4.5, 5, 95));
+          }
+          if (world.society && Array.isArray(world.society.groups)) {
+            for (let gi = 0; gi < world.society.groups.length; gi++) {
+              const g = world.society.groups[gi];
+              if (g && (g.id === 'middle' || g.id === 'youth')) g.approval = TH26.round1(TH26.clamp(g.approval - 1.5, 10, 95));
+            }
+          }
+        }
+        sc.cyberLog.unshift({ dateTh: TH26.tickToDateObj(world.tick).th, title: inc.title, outcome: `ระบบสะดุด (SME -${actualSmeHit})` });
+        TH26.addChronicle(
+          world, 'SECURITY',
+          `ภัยไซเบอร์เจาะระบบ! ${inc.title}`,
+          `${mdesNpc ? mdesNpc.name : 'กระทรวงดีอี'} เลือกแก้เฉพาะจุด (${dec.reasonTh}) กระทบความเชื่อมั่นสื่อและภาค SME (-${actualSmeHit} จุด)`,
+          mdesNpc ? mdesNpc.id : null, 'major', `SME -${actualSmeHit} จุด • เกราะไซเบอร์ ${sc.cyberShield}/100`
+        );
       }
       if (sc.cyberLog.length > 15) sc.cyberLog.length = 15;
     }
@@ -12664,6 +13496,11 @@
   }
 
   TH26.SpaceCyber = {
+    RECON_SATELLITE_COST_B,
+    SPACEPORT_INIT_COST_B,
+    SPACEPORT_MONTHLY_COST_B,
+    SPACEPORT_TOTAL_COST_B,
+    CYBER_INCIDENTS,
     ensureState: ensureSpaceCyberState,
     getInfoWarfareMult,
     launchReconSatellite,
@@ -13066,11 +13903,15 @@
       }
       const procBtn = e.target.closest('[data-procure-arm]');
       if (procBtn && TH26.Defense) {
-        pushUndo('จัดซื้อยุทโธปกรณ์ ' + procBtn.dataset.procureArm);
+        const armId = procBtn.dataset.procureArm;
+        const chk = TH26.Defense.canProcureSystem ? TH26.Defense.canProcureSystem(state.world, armId) : { ok: true };
+        if (!chk.ok) { renderAll(true); return; }
+        pushUndo('จัดซื้อยุทโธปกรณ์ ' + armId);
         const rng = new TH26.SeededRNG(1); rng.state = state.world.rngState >>> 0;
-        TH26.Defense.procureSystem(state.world, procBtn.dataset.procureArm, rng);
+        const procured = TH26.Defense.procureSystem(state.world, armId, rng);
         state.world.rngState = rng.state >>> 0;
-        saveAutosave(); renderAll(true);
+        if (procured) saveAutosave();
+        renderAll(true);
         return;
       }
       const emgBtn = e.target.closest('[data-proclaim-emergency]');
@@ -14075,23 +14916,33 @@
     const w = state.world;
     const df = w.defense || { readiness: 62, arsenal: [], frontiers: [], emergencyDecreeDaysLeft: 0, nonAlignedVendors: { RUS: 62 }, procurementLog: [] };
     const catalog = (TH26.Defense && TH26.Defense.ARMS_CATALOG) || [];
+    const vendorTh = (b) => ({ USA: 'สหรัฐฯ', CHN: 'จีน', EU: 'ยุโรป', JPN_KOR: 'ญี่ปุ่น-เกาหลีใต้', ASEAN: 'อาเซียน', RUS: 'รัสเซีย/นอกขั้ว' }[b] || (TH26.BLOC_LABELS_TH && TH26.BLOC_LABELS_TH[b]) || b);
     const frontierRows = (df.frontiers || []).map((f) => `<tr>
-      <td><b>${esc(f.name)}</b><div class="muted" style="font-size:11px">${esc((f.provIds || []).join(', '))}</div></td>
+      <td><b>${esc(f.name)}</b><div class="muted" style="font-size:11px">${esc((f.provIds || []).map((pid) => (w.provinceById && w.provinceById[pid] ? w.provinceById[pid].name : pid)).join(', '))}</div></td>
       <td><div class="bar-bg"><div class="bar-fg" style="width:${pct(f.tension)}%"></div></div><b>${pct(f.tension)}%</b></td>
     </tr>`).join('');
     const logRows = (df.procurementLog || []).slice(0, 10).map((l) => `<tr>
-      <td>${esc(l.dateTh)}</td><td><b>${esc(l.name)}</b></td><td>${esc(l.vendorBloc)}</td><td>${num(l.costB)} พันล.</td><td>${esc(l.buyerName)}${l.flagged ? ' <span class="neg">(จับตา)</span>' : ''}</td>
+      <td>${esc(l.dateTh)}</td><td><b>${esc(l.name)}</b></td><td>${esc(vendorTh(l.vendorBloc))}</td><td>${num(l.costB)} พันล.</td><td>${esc(l.buyerName)}${l.flagged ? ' <span class="neg">(จับตา)</span>' : ''}</td>
     </tr>`).join('') || '<tr><td colspan="5" class="muted">ยังไม่มีการจัดซื้ออาวุธใหม่</td></tr>';
-    const buyBtns = catalog.slice(0, 8).map((a) => `<div class="subbox" style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-      <span><b>${esc(a.name)}</b> <span class="muted">(${esc(a.vendorBloc)} • ${num(a.costB)} พันล.)</span></span>
-      <button class="btn-sm" data-procure-arm="${sId(a.id)}">ซื้อ</button>
-    </div>`).join('');
+    // R3-12: Display ALL 12 arms systems with quota badge & per-model cooldown state
+    const buyBtns = catalog.map((a) => {
+      const chk = (TH26.Defense && TH26.Defense.canProcureSystem)
+        ? TH26.Defense.canProcureSystem(w, a.id)
+        : { ok: true, reason: 'OK', owned: 0, maxQty: a.maxQty || 2, cooldownDaysLeft: 0 };
+      const btnLabel = chk.reason === 'MAX_QUOTA' ? 'ครบโควตา'
+        : chk.reason === 'COOLDOWN' ? `รอ ${num(chk.cooldownDaysLeft)} วัน`
+        : (chk.owned > 0 ? 'ซื้อล็อตเพิ่ม' : 'ซื้อ');
+      return `<div class="subbox" style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+        <span><b>${esc(a.name)}</b> <span class="muted">(${esc(vendorTh(a.vendorBloc))} • ${num(a.costB)} พันล.)</span> <span class="badge">${num(chk.owned)}/${num(chk.maxQty)}</span></span>
+        <button class="btn-sm" data-procure-arm="${sId(a.id)}" ${chk.ok ? '' : 'disabled'}>${esc(btnLabel)}</button>
+      </div>`;
+    }).join('');
 
     el.innerHTML = secSubBar + `
       <div class="kpi-row">
         <div class="kpi"><div class="kpi-l">ความพร้อมรบกองทัพไทย</div><div class="kpi-v pos">${pct(df.readiness)}/100</div></div>
-        <div class="kpi"><div class="kpi-l">ยุทโธปกรณ์ในคลัง</div><div class="kpi-v">${(df.arsenal || []).length} แบบ</div></div>
-        <div class="kpi"><div class="kpi-l">ความสัมพันธ์สายนอกขั้ว (RUS)</div><div class="kpi-v">${pct(df.nonAlignedVendors && df.nonAlignedVendors.RUS)}/100</div></div>
+        <div class="kpi"><div class="kpi-l">ยุทโธปกรณ์ในคลัง</div><div class="kpi-v">${(df.arsenal || []).length}/${catalog.length} แบบ</div></div>
+        <div class="kpi"><div class="kpi-l">ความสัมพันธ์สายนอกขั้ว (รัสเซีย)</div><div class="kpi-v">${pct(df.nonAlignedVendors && df.nonAlignedVendors.RUS)}/100</div></div>
         <div class="kpi"><div class="kpi-l">พ.ร.ก. ฉุกเฉิน 14 วัน</div><div class="kpi-v ${num(df.emergencyDecreeDaysLeft) > 0 ? 'neg' : ''}">${num(df.emergencyDecreeDaysLeft) > 0 ? 'เหลือ ' + num(df.emergencyDecreeDaysLeft) + ' วัน' : 'ปกติ'}</div></div>
       </div>
       <div class="grid-2">
@@ -14102,16 +14953,19 @@
           <div class="table-wrap" style="max-height:200px"><table><thead><tr><th>วันที่</th><th>ระบบอาวุธ</th><th>ขั้ว</th><th>งบ</th><th>ผู้อนุมัติ</th></tr></thead><tbody>${logRows}</tbody></table></div>
         </div>
         <div class="card">
-          <h3>⚔️ แค็ตตาล็อกจัดซื้อยุทโธปกรณ์ (God-Sandbox)</h3>
-          ${buyBtns}
+          <h3>⚔️ แค็ตตาล็อกจัดซื้อยุทโธปกรณ์ (${catalog.length} ระบบ • God-Sandbox)</h3>
+          <div data-scroll-box style="max-height:460px;overflow-y:auto">${buyBtns}</div>
         </div>
       </div>`;
   }
 
   function renderSpaceCyberSubTab(el, secSubBar) {
     const w = state.world;
-    const sc = w.spaceCyber || { satellitesActive: 1, reconSatelliteLaunched: false, spaceportStatus: 'NOT_STARTED', spaceportProgressPct: 0, spaceRevenueB: 0, cyberShield: 58, infoWarfareMult: 1.04, cyberLog: [] };
+    const sc = w.spaceCyber || { satellitesActive: 1, reconSatelliteLaunched: false, spaceportStatus: 'NOT_STARTED', spaceportProgressPct: 0, spaceRevenueB: 0, spaceportSpentB: 0, cyberShield: 58, infoWarfareMult: 1.04, cyberLog: [] };
     const statusTh = sc.spaceportStatus === 'OPERATIONAL' ? 'เปิดใช้งานเชิงพาณิชย์แล้ว!' : sc.spaceportStatus === 'CONSTRUCTION' ? 'กำลังก่อสร้าง' : sc.spaceportStatus === 'PLANNING' ? 'กำลังศึกษาความเหมาะสม' : 'ยังไม่เริ่มโครงการ';
+    const spProvName = (w.provinceById && w.provinceById[sc.spaceportProvId] && w.provinceById[sc.spaceportProvId].name) || 'ชุมพร';
+    const satCost = num(TH26.SpaceCyber && TH26.SpaceCyber.RECON_SATELLITE_COST_B, 9.5);
+    const spTotal = num(TH26.SpaceCyber && TH26.SpaceCyber.SPACEPORT_TOTAL_COST_B, 75);
     const cLogs = (sc.cyberLog || []).filter(Boolean).map((c) => `<div class="subbox"><b>${esc(c.dateTh)}</b> — ${esc(c.title)} <span class="badge">${esc(c.outcome)}</span></div>`).join('') || '<div class="muted">ยังไม่มีเหตุการณ์โจมตีไซเบอร์ล่าสุด</div>';
 
     el.innerHTML = secSubBar + `
@@ -14124,11 +14978,11 @@
       </div>
       <div class="grid-2">
         <div class="card">
-          <h3>🚀 ยุทธศาสตร์อวกาศไทย (TH_SPACEPORT_SOUTH &amp; ดาวเทียมสอดแนม)</h3>
-          <div class="subbox">ความคืบหน้าท่าอวกาศยาน (${esc(sc.spaceportProvId || 'CPN')}): <div class="bar-bg"><div class="bar-fg" style="width:${pct(sc.spaceportProgressPct)}%"></div></div> <b>${fmtFix(sc.spaceportProgressPct, 1)}%</b></div>
+          <h3>🚀 ยุทธศาสตร์อวกาศไทย (ท่าอวกาศยานภาคใต้ &amp; ดาวเทียมสอดแนม)</h3>
+          <div class="subbox">ความคืบหน้าท่าอวกาศยาน (จ.${esc(spProvName)}): <div class="bar-bg"><div class="bar-fg" style="width:${pct(sc.spaceportProgressPct)}%"></div></div> <b>${fmtFix(sc.spaceportProgressPct, 1)}%</b> • ใช้งบสะสม <b>${fmtFix(sc.spaceportSpentB, 1)}</b> / ${num(spTotal)} พันล.</div>
           <div class="toolbar" style="margin-top:8px;gap:6px">
-            <button class="btn-sm" data-launch-sat="1" ${sc.reconSatelliteLaunched ? 'disabled' : ''}>🛰️ ปล่อยดาวเทียมสอดแนม</button>
-            <button class="btn-sm" data-start-spaceport="1" ${sc.spaceportStatus !== 'NOT_STARTED' ? 'disabled' : ''}>🚀 เริ่มโครงการท่าอวกาศยานใต้</button>
+            <button class="btn-sm" data-launch-sat="1" ${sc.reconSatelliteLaunched ? 'disabled' : ''}>🛰️ ปล่อยดาวเทียมสอดแนม (${satCost} พันล.)</button>
+            <button class="btn-sm" data-start-spaceport="1" ${sc.spaceportStatus !== 'NOT_STARTED' ? 'disabled' : ''}>🚀 เริ่มโครงการท่าอวกาศยานใต้ (${spTotal} พันล.)</button>
           </div>
         </div>
         <div class="card">
@@ -14657,7 +15511,26 @@
   function renderEditTab(el) {
     const w = state.world;
     const npc = w.npcById[state.selectedNpcId] || w.npcById[w.parliament.pmNpcId];
+    const canEditNpc = !!(npc && npc.alive && npc.mind);
+    const deadTag = (npc && !npc.alive) ? ' <span class="neg">(ถึงแก่อนิจกรรม)</span>' : '';
     const logHtml = (w.editLog || []).slice(0, 8).map((l) => `<div class="muted" style="font-size:11px">• [${esc(l.dateTh)}] ${esc(l.action)}</div>`).join('') || '<div class="muted" style="font-size:11px">ยังไม่มีประวัติการทดลอง</div>';
+
+    const makeRng = () => {
+      const r = new TH26.SeededRNG(1);
+      r.state = (w.rngState >>> 0) || 1;
+      return r;
+    };
+    const ensureLiveMind = (n) => {
+      if (!n || !n.mind) return false;
+      if (!n.alive) {
+        alert('ไม่สามารถปรับแก้จิตใจบุคคลที่ถึงแก่อนิจกรรมแล้วได้');
+        return false;
+      }
+      n.mind.locks = n.mind.locks || {};
+      n.mind.traits = n.mind.traits || {};
+      n.mind.affect = n.mind.affect || {};
+      return true;
+    };
 
     el.innerHTML = `<div class="grid-2">
       <div class="card">
@@ -14665,12 +15538,12 @@
           <h3>✏️ แทรกแซงสมอง NPC (God-Sandbox)</h3>
           <button class="btn-sm" id="edUndo" ${state.undoStack.length ? '' : 'disabled'}>↩️ Undo (${state.undoStack.length})</button>
         </div>
-        <div class="subbox">เป้าหมายปัจจุบัน: <b>${esc(npc ? npc.name : '-')}</b> (${esc(npc ? npc.roleTitle : '-')}) — คลิกชื่อใครก็ได้ในเกมเพื่อเปลี่ยนเป้าหมาย</div>
+        <div class="subbox">เป้าหมายปัจจุบัน: <b>${esc(npc ? npc.name : '-')}</b>${deadTag} (${esc(npc ? npc.roleTitle : '-')}) — คลิกชื่อใครก็ได้ในเกมเพื่อเปลี่ยนเป้าหมาย</div>
         <div class="btn-stack">
-          <button class="btn-act" id="edClean">✨ ล็อกความซื่อสัตย์ 96 (ป้องกันแผลศีลธรรมงอกใหม่)</button>
-          <button class="btn-act" id="edCorrupt">😈 กดความซื่อสัตย์ 18 + เพิ่มความทะเยอทะยาน 95</button>
-          <button class="btn-act" id="edMemory">🧠 ปลูกความทรงจำ "ถูกหักหลังทางการเมือง"</button>
-          <button class="btn-act" id="edUnlock">🔓 ปลดล็อกค่าความซื่อสัตย์ทั้งหมด</button>
+          <button class="btn-act" id="edClean" ${canEditNpc ? '' : 'disabled'}>✨ ล็อกความซื่อสัตย์ 96 (ป้องกันแผลศีลธรรมงอกใหม่)</button>
+          <button class="btn-act" id="edCorrupt" ${canEditNpc ? '' : 'disabled'}>😈 กดความซื่อสัตย์ 18 + เพิ่มความทะเยอทะยาน 95</button>
+          <button class="btn-act" id="edMemory" ${canEditNpc ? '' : 'disabled'}>🧠 ปลูกความทรงจำ "ถูกหักหลังทางการเมือง"</button>
+          <button class="btn-act" id="edUnlock" ${canEditNpc ? '' : 'disabled'}>🔓 ปลดล็อกค่าความซื่อสัตย์ทั้งหมด</button>
         </div>
         <h4 style="margin-top:12px">บันทึกการทดลอง God-Sandbox</h4>
         <div class="subbox">${logHtml}</div>
@@ -14707,19 +15580,19 @@
       renderAll(true);
     };
     $('edClean').onclick = () => {
-      if (!npc) return;
+      if (!ensureLiveMind(npc)) return;
       pushUndo(`ล็อกความซื่อสัตย์ ${npc.name} = 96`);
       npc.mind.traits.integrity = 96; npc.mind.affect.integrityScar = 0; npc.mind.locks.integrity = 96;
       saveAutosave(); renderAll(true);
     };
     $('edCorrupt').onclick = () => {
-      if (!npc) return;
+      if (!ensureLiveMind(npc)) return;
       pushUndo(`ปรับสมอง ${npc.name} เป็นสายทะเยอทะยานเสี่ยงทุจริต`);
       delete npc.mind.locks.integrity; npc.mind.traits.integrity = 18; npc.mind.traits.ambition = 95;
       saveAutosave(); renderAll(true);
     };
     $('edMemory').onclick = () => {
-      if (!npc) return;
+      if (!ensureLiveMind(npc)) return;
       pushUndo(`ปลูกความทรงจำหักหลังให้ ${npc.name}`);
       let betrayerId = w.parliament.pmNpcId;
       if (!betrayerId || betrayerId === npc.id) {
@@ -14733,7 +15606,7 @@
       saveAutosave(); renderAll(true);
     };
     $('edUnlock').onclick = () => {
-      if (!npc) return;
+      if (!ensureLiveMind(npc)) return;
       pushUndo(`ปลดล็อกความซื่อสัตย์ ${npc.name}`);
       npc.mind.locks = {};
       saveAutosave(); renderAll(true);
@@ -14743,10 +15616,14 @@
         alert('ไม่สามารถยุบสภาได้! ติดล็อกรัฐธรรมนูญ ม.151 ระหว่างญัตติอภิปรายไม่ไว้วางใจ');
         return;
       }
+      if (w.election && w.election.active) {
+        alert('ขณะนี้อยู่ระหว่างฤดูเลือกตั้ง 45 วันแล้ว');
+        return;
+      }
       pushUndo('สั่งยุบสภาเลือกตั้ง 45 วัน');
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       TH26.startElectionCampaign(w, rng, 'ประกาศยุบสภา (God-Sandbox)');
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edM151').onclick = () => {
@@ -14754,20 +15631,31 @@
         alert('ไม่สามารถยื่นญัตติซักฟอก (ม.151) ได้ระหว่างฤดูเลือกตั้ง');
         return;
       }
-      pushUndo('จุดชนวนศึกซักฟอก ม.151');
-      const rng = new TH26.SeededRNG(w.rngState);
+      if (w.parliament.activeNoConfidence) {
+        alert('มีญัตติอภิปรายไม่ไว้วางใจ (ม.151) ค้างพิจารณาในสภาอยู่แล้ว');
+        return;
+      }
+      if (!w.parliament.cabinet || !w.parliament.cabinet.length) return;
       const opp = w.parties.filter((p) => p.active && !p.inGovernment).sort((a, b) => b.totalSeats - a.totalSeats)[0];
-      const oppLdr = opp ? w.npcById[opp.leaderId] : null;
+      if (!opp) {
+        alert('ไม่มีพรรคฝ่ายค้านที่พร้อมยื่นญัตติซักฟอก');
+        return;
+      }
+      pushUndo('จุดชนวนศึกซักฟอก ม.151');
+      const rng = makeRng();
+      const oppLdr = w.npcById[opp.leaderId] || null;
       w.parliament.lastM151Year = 0;
       TH26.triggerNoConfidence(w, rng, opp, oppLdr, 'แทรกแซงโดย God-Sandbox');
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edOil').onclick = () => { pushUndo('สงครามน้ำมันตะวันออกกลาง'); TH26.applyExternalEvent(w, TH26.EXTERNAL_EVENTS[0]); saveAutosave(); renderAll(true); };
     $('edFlood').onclick = () => {
       pushUndo('มหาอุทกภัยลุ่มน้ำหลัก');
       w.provinces.forEach((p) => { if (p.basin === 'CHAOPHRAYA' || p.basin === 'PING' || p.basin === 'NAN') p.floodSeverity = 78; });
-      w.climate.floodIndex = 14.5;
+      w.climate = w.climate || { floodIndex: 0, droughtIndex: 0, peakPm25: 35 };
+      const floodSum = w.provinces.reduce((s, p) => s + (p.floodSeverity || 0), 0);
+      w.climate.floodIndex = TH26.round1(floodSum / Math.max(1, w.provinces.length));
       TH26.addChronicle(w, 'CLIMATE', 'วิกฤตมหาอุทกภัยลุ่มน้ำเจ้าพระยา-ปิง-น่าน! (God-Sandbox)', 'มวลน้ำมหาศาลไหลบ่าเข้าพื้นที่เศรษฐกิจและเกษตรกรรมภาคกลาง-เหนือ', null, 'headline', 'แทรกแซงจำลองภัยพิบัติโดย God-Sandbox');
       saveAutosave(); renderAll(true);
     };
@@ -14780,31 +15668,35 @@
       saveAutosave(); renderAll(true);
     };
     $('edRateCut').onclick = () => {
+      if (w.economy.policyRatePct <= 0.75) {
+        alert('อัตราดอกเบี้ยนโยบายอยู่ที่ระดับต่ำสุด 0.75% แล้ว');
+        return;
+      }
       pushUndo('ลดดอกเบี้ย กนง. -0.50%');
-      w.economy.policyRatePct = TH26.round2(Math.max(0.5, w.economy.policyRatePct - 0.5));
+      w.economy.policyRatePct = TH26.round2(Math.max(0.75, w.economy.policyRatePct - 0.5));
       TH26.addChronicle(w, 'ECONOMY', `กนง. ลดดอกเบี้ยฉุกเฉินเหลือ ${w.economy.policyRatePct.toFixed(2)}% (God-Sandbox)`, 'กระตุ้นสภาพคล่อง SME และตลาดทุน', null, 'major', 'แทรกแซงโดย God-Sandbox');
       saveAutosave(); renderAll(true);
     };
     $('edFtSpike').onclick = () => {
       pushUndo('เรียกประชุมเคาะค่าไฟ Ft ฉุกเฉิน');
       w.external.oilPriceUsd = TH26.round1(Math.min(140, w.external.oilPriceUsd + 16));
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       if (TH26.runFtElectricityDecision) TH26.runFtElectricityDecision(w, rng);
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edGreyOp').onclick = () => {
       pushUndo('ปฏิบัติการกวาดล้างทุนเทาชายแดน');
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       if (TH26.runBorderAndGreyCapitalOp) TH26.runBorderAndGreyCapitalOp(w, rng);
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edDinner').onclick = () => {
       pushUndo('จัดวงดินเนอร์พรรคร่วมรัฐบาล');
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       if (TH26.runCoalitionDinnerTalks) TH26.runCoalitionDinnerTalks(w, rng);
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edSoftPower').onclick = () => {
@@ -14818,23 +15710,23 @@
     };
     $('edBotClash').onclick = () => {
       pushUndo('ศึกงัดข้อ รมว.คลัง vs ผู้ว่าฯ ธปท.');
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       if (TH26.runBotMpcDecision) TH26.runBotMpcDecision(w, rng, true);
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edAdminCourt').onclick = () => {
       pushUndo('คดีสัมปทานเข้าศาลปกครองสูงสุด');
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       if (TH26.runAdminCourtRuling) TH26.runAdminCourtRuling(w, rng);
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edMerger').onclick = () => {
       pushUndo('ทุนใหญ่ยื่นดีลควบรวมเข้า กขค./กสทช.');
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       if (TH26.runMergerAntitrustReview) TH26.runMergerAntitrustReview(w, rng);
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edNhsoCrunch').onclick = () => {
@@ -14844,16 +15736,16 @@
     };
     $('edAppointSeason').onclick = () => {
       pushUndo('เปิดโผแต่งตั้งปลัด มท. & ผู้ว่าฯ ธปท. ผ่านสมอง Human Core');
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       if (TH26.runHumanCoreAppointmentSeason) TH26.runHumanCoreAppointmentSeason(w, rng, true);
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
     $('edTransferPolitics').onclick = () => {
       pushUndo('จำลองเกมโยกย้ายผู้ว่าฯ (ย้ายเนียน vs ศาลปกครองเพิกถอน)');
-      const rng = new TH26.SeededRNG(w.rngState);
+      const rng = makeRng();
       if (TH26.runPoliticalTransferOrSideline) TH26.runPoliticalTransferOrSideline(w, rng, true);
-      w.rngState = rng.state;
+      w.rngState = rng.state >>> 0;
       saveAutosave(); renderAll(true);
     };
   }

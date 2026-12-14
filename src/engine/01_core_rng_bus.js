@@ -6,7 +6,7 @@
   'use strict';
 
   const TH26 = (root.TH26 = root.TH26 || {});
-  TH26.VERSION = '1.0.2';
+  TH26.VERSION = '1.0.3';
   TH26.LIMITS = {
     SET_MIN: 650,
     SET_MAX: 5200,
@@ -340,9 +340,10 @@
     '#14b8a6', '#eab308', '#f97316', '#6366f1', '#84cc16', '#fb7185'
   ];
 
-  function genThaiName(rng, fixedSurname, usedFullNames) {
+  function genThaiName(rng, fixedSurname, usedFullNames, femaleProb) {
+    const fProb = typeof femaleProb === 'number' ? clamp(femaleProb, 0, 1) : 0.44;
     for (let attempt = 0; attempt < 25; attempt++) {
-      const isFemale = rng.chance(0.44);
+      const isFemale = rng.chance(fProb);
       const first = isFemale ? rng.pick(THAI_FIRST_F) : rng.pick(THAI_FIRST_M);
       const last = fixedSurname || rng.pick(THAI_SURNAMES);
       const full = `${first} ${last}`;
@@ -351,7 +352,7 @@
         return { name: full, firstName: first, surname: last, gender: isFemale ? 'F' : 'M' };
       }
     }
-    const isFemale = rng.chance(0.44);
+    const isFemale = rng.chance(fProb);
     const first = isFemale ? rng.pick(THAI_FIRST_F) : rng.pick(THAI_FIRST_M);
     const last = fixedSurname || rng.pick(THAI_SURNAMES);
     return { name: `${first} ${last}`, firstName: first, surname: last, gender: isFemale ? 'F' : 'M' };

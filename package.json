@@ -1,6 +1,6 @@
 {
   "name": "thailand-2026",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "THAILAND 2026 — Observer-First Living Nation Sandbox & God-Sandbox Simulation",
   "scripts": {
     "build": "node tools/build.js",
@@ -16,7 +16,7 @@
     "v050:w1": "node tests/v050_wave1.js",
     "v050:w2": "node tests/v050_wave2.js",
     "v050:w3": "node tests/v050_wave3.js",
-    "verify": "npm run build && npm run invariants && npm run test && npm run v030 && npm run v040 && npm run v050:w1 && npm run v050:w2 && npm run v050:w3 && npm run v051 && npm run v052 && npm run v060 && npm run v070 && npm run v080 && npm run v090 && npm run v100 && npm run v101 && npm run v102 && npm run ui-smoke && npm run lint",
+    "verify": "npm run build && npm run invariants && npm run test && npm run v030 && npm run v040 && npm run v050:w1 && npm run v050:w2 && npm run v050:w3 && npm run v051 && npm run v052 && npm run v060 && npm run v070 && npm run v080 && npm run v090 && npm run v100 && npm run v101 && npm run v102 && npm run v103 && npm run ui-smoke && npm run lint",
     "verify:full": "npm run verify && npm run long-run",
     "v051": "node tests/v051_hardening.js",
     "v052": "node tests/v052_realism.js",
@@ -26,7 +26,8 @@
     "v090": "node tests/v090_sovereign_regimes.js",
     "v100": "node tests/v100_defense_space_full.js",
     "v101": "node tests/v101_wave1_hotfix.js",
-    "v102": "node tests/v102_wave2_politics_inst.js"
+    "v102": "node tests/v102_wave2_politics_inst.js",
+    "v103": "node tests/v103_wave3_macro_wiring.js"
   },
   "devDependencies": {
     "eslint": "^10.17.0",

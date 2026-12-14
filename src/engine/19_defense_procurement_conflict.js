@@ -9,20 +9,21 @@
 
   const TH26 = (root.TH26 = root.TH26 || {});
 
-  // 12 Reconciled Arms Systems (ARM_SATELLITE_RECON moved to 20_space_satellite_cyber.js)
+  // 12 Reconciled Arms Systems (ARM_SATELLITE_RECON moved to 20_space_satellite_cyber.js) — R3-12: maxQty=2 & 730d per-model cooldown
+  const ARM_COOLDOWN_DAYS = 730;
   const ARMS_CATALOG = [
-    { id: 'ARM_GRIPEN_E', name: 'เครื่องบินขับไล่ Gripen E/F (สวีเดน)', branch: 'AIR', vendorBloc: 'EU', costB: 19.5, readinessBoost: 6.5 },
-    { id: 'ARM_F16_BLOCK70', name: 'เครื่องบินขับไล่ F-16 Block 70', branch: 'AIR', vendorBloc: 'USA', costB: 22.0, readinessBoost: 7.0 },
-    { id: 'ARM_FA50_FIGHTER', name: 'เครื่องบินโจมตีเบา FA-50', branch: 'AIR', vendorBloc: 'JPN_KOR', costB: 11.5, readinessBoost: 4.2 },
-    { id: 'ARM_FRIGATE_DW3000', name: 'เรือฟริเกตสมรรถนะสูง DW-3000F', branch: 'NAVY', vendorBloc: 'JPN_KOR', costB: 15.0, readinessBoost: 5.5 },
-    { id: 'ARM_SUBMARINE_S26T', name: 'เรือดำน้ำ S26T (เครื่องยนต์ดีเซล-ไฟฟ้า)', branch: 'NAVY', vendorBloc: 'CHN', costB: 13.5, readinessBoost: 5.0 },
-    { id: 'ARM_COASTAL_MISSILE', name: 'ระบบขีปนาวุธป้องกันฝั่งอาเซียน-ร่วมผลิต', branch: 'NAVY', vendorBloc: 'ASEAN', costB: 6.8, readinessBoost: 3.4 },
-    { id: 'ARM_T84_OPLOT', name: 'รถถังหลัก Oplot / ยานเกราะสายนอกขั้ว', branch: 'ARMY', vendorBloc: 'RUS', costB: 7.5, readinessBoost: 4.0 },
-    { id: 'ARM_VT4_TANK', name: 'รถถังหลัก VT-4', branch: 'ARMY', vendorBloc: 'CHN', costB: 6.2, readinessBoost: 3.6 },
-    { id: 'ARM_BLACK_HAWK', name: 'เฮลิคอปเตอร์ลำเลียงทางยุทธวิธี', branch: 'ARMY', vendorBloc: 'USA', costB: 5.8, readinessBoost: 3.2 },
-    { id: 'ARM_AIR_DEFENSE_SHIELD', name: 'ระบบป้องกันภัยทางอากาศพิสัยกลาง', branch: 'AIR', vendorBloc: 'EU', costB: 9.2, readinessBoost: 4.8 },
-    { id: 'ARM_UAV_MARITIME', name: 'อากาศยานไร้คนขับลาดตระเวนทางทะเล', branch: 'NAVY', vendorBloc: 'USA', costB: 4.5, readinessBoost: 3.0 },
-    { id: 'ARM_EW_POD', name: 'ระบบสงครามอิเล็กทรอนิกส์และเรดาร์ชายแดน', branch: 'ARMY', vendorBloc: 'EU', costB: 4.2, readinessBoost: 3.1 }
+    { id: 'ARM_GRIPEN_E', name: 'เครื่องบินขับไล่ Gripen E/F (สวีเดน)', branch: 'AIR', vendorBloc: 'EU', costB: 19.5, readinessBoost: 6.5, maxQty: 2 },
+    { id: 'ARM_F16_BLOCK70', name: 'เครื่องบินขับไล่ F-16 Block 70', branch: 'AIR', vendorBloc: 'USA', costB: 22.0, readinessBoost: 7.0, maxQty: 2 },
+    { id: 'ARM_FA50_FIGHTER', name: 'เครื่องบินโจมตีเบา FA-50', branch: 'AIR', vendorBloc: 'JPN_KOR', costB: 11.5, readinessBoost: 4.2, maxQty: 2 },
+    { id: 'ARM_FRIGATE_DW3000', name: 'เรือฟริเกตสมรรถนะสูง DW-3000F', branch: 'NAVY', vendorBloc: 'JPN_KOR', costB: 15.0, readinessBoost: 5.5, maxQty: 2 },
+    { id: 'ARM_SUBMARINE_S26T', name: 'เรือดำน้ำ S26T (เครื่องยนต์ดีเซล-ไฟฟ้า)', branch: 'NAVY', vendorBloc: 'CHN', costB: 13.5, readinessBoost: 5.0, maxQty: 2 },
+    { id: 'ARM_COASTAL_MISSILE', name: 'ระบบขีปนาวุธป้องกันฝั่งอาเซียน-ร่วมผลิต', branch: 'NAVY', vendorBloc: 'ASEAN', costB: 6.8, readinessBoost: 3.4, maxQty: 2 },
+    { id: 'ARM_T84_OPLOT', name: 'รถถังหลัก Oplot / ยานเกราะสายนอกขั้ว', branch: 'ARMY', vendorBloc: 'RUS', costB: 7.5, readinessBoost: 4.0, maxQty: 2 },
+    { id: 'ARM_VT4_TANK', name: 'รถถังหลัก VT-4', branch: 'ARMY', vendorBloc: 'CHN', costB: 6.2, readinessBoost: 3.6, maxQty: 2 },
+    { id: 'ARM_BLACK_HAWK', name: 'เฮลิคอปเตอร์ลำเลียงทางยุทธวิธี', branch: 'ARMY', vendorBloc: 'USA', costB: 5.8, readinessBoost: 3.2, maxQty: 2 },
+    { id: 'ARM_AIR_DEFENSE_SHIELD', name: 'ระบบป้องกันภัยทางอากาศพิสัยกลาง', branch: 'AIR', vendorBloc: 'EU', costB: 9.2, readinessBoost: 4.8, maxQty: 2 },
+    { id: 'ARM_UAV_MARITIME', name: 'อากาศยานไร้คนขับลาดตระเวนทางทะเล', branch: 'NAVY', vendorBloc: 'USA', costB: 4.5, readinessBoost: 3.0, maxQty: 2 },
+    { id: 'ARM_EW_POD', name: 'ระบบสงครามอิเล็กทรอนิกส์และเรดาร์ชายแดน', branch: 'ARMY', vendorBloc: 'EU', costB: 4.2, readinessBoost: 3.1, maxQty: 2 }
   ];
 
   // Reconciled Frontier Zones by exact province ID (explicitly includes TAK even though region === 'NORTH')
@@ -40,6 +41,8 @@
         budgetSharePct: 1.25,
         nonAlignedVendors: { RUS: 62 },
         arsenal: ['ARM_VT4_TANK', 'ARM_FRIGATE_DW3000'],
+        armCounts: { ARM_VT4_TANK: 1, ARM_FRIGATE_DW3000: 1 },
+        armLastTick: {},
         procurementLog: [],
         frontiers: FRONTIER_ZONES.map((z) => ({ id: z.id, name: z.name, provIds: z.provIds.slice(), tension: z.baseTension })),
         emergencyDecreeDaysLeft: 0,
@@ -54,6 +57,34 @@
     if (typeof df.nonAlignedVendors.RUS !== 'number' || !Number.isFinite(df.nonAlignedVendors.RUS)) df.nonAlignedVendors.RUS = 62;
     if (!Array.isArray(df.arsenal)) df.arsenal = [];
     else if (df.arsenal.some((x) => typeof x !== 'string')) df.arsenal = df.arsenal.filter((x) => typeof x === 'string');
+    if (!df.armCounts || typeof df.armCounts !== 'object' || Array.isArray(df.armCounts)) {
+      df.armCounts = {};
+      for (let i = 0; i < df.arsenal.length; i++) {
+        const aid = df.arsenal[i];
+        if (typeof aid === 'string' && aid) df.armCounts[aid] = Math.max(1, df.armCounts[aid] || 0);
+      }
+    } else {
+      const cKeys = Object.keys(df.armCounts);
+      for (let i = 0; i < cKeys.length; i++) {
+        const k = cKeys[i];
+        const v = df.armCounts[k];
+        df.armCounts[k] = (typeof v === 'number' && Number.isFinite(v) && v >= 0) ? Math.min(20, Math.round(v)) : 0;
+      }
+      for (let i = 0; i < df.arsenal.length; i++) {
+        const aid = df.arsenal[i];
+        if (typeof aid === 'string' && aid && !df.armCounts[aid]) df.armCounts[aid] = 1;
+      }
+    }
+    if (!df.armLastTick || typeof df.armLastTick !== 'object' || Array.isArray(df.armLastTick)) {
+      df.armLastTick = {};
+    } else {
+      const tKeys = Object.keys(df.armLastTick);
+      for (let i = 0; i < tKeys.length; i++) {
+        const k = tKeys[i];
+        const v = df.armLastTick[k];
+        if (typeof v !== 'number' || !Number.isFinite(v)) df.armLastTick[k] = -999;
+      }
+    }
     if (!Array.isArray(df.procurementLog)) df.procurementLog = [];
     else if (df.procurementLog.some((x) => !x || typeof x !== 'object')) df.procurementLog = df.procurementLog.filter((x) => x && typeof x === 'object');
     if (!Array.isArray(df.frontiers) || df.frontiers.length !== 3) {
@@ -93,10 +124,29 @@
     return world.npcById[br.cdfId] || null;
   }
 
+  // R3-12: Per-model procurement quota (maxQty=2) & cooldown (730d) guard
+  function canProcureSystem(world, armId) {
+    const df = ensureDefenseState(world);
+    const arm = ARMS_CATALOG.find((a) => a.id === armId);
+    if (!df || !arm) return { ok: false, reason: 'INVALID', owned: 0, maxQty: 0, cooldownDaysLeft: 0 };
+    const owned = df.armCounts[arm.id] || 0;
+    const maxQty = arm.maxQty || 2;
+    if (owned >= maxQty) return { ok: false, reason: 'MAX_QUOTA', owned, maxQty, cooldownDaysLeft: 0 };
+    const lastTick = typeof df.armLastTick[arm.id] === 'number' ? df.armLastTick[arm.id] : -9999;
+    const elapsed = (world.tick || 0) - lastTick;
+    if (elapsed < ARM_COOLDOWN_DAYS) {
+      return { ok: false, reason: 'COOLDOWN', owned, maxQty, cooldownDaysLeft: Math.max(1, ARM_COOLDOWN_DAYS - elapsed) };
+    }
+    return { ok: true, reason: 'OK', owned, maxQty, cooldownDaysLeft: 0 };
+  }
+
   function procureSystem(world, armId, rng, actorId) {
     const df = ensureDefenseState(world);
     const arm = ARMS_CATALOG.find((a) => a.id === armId);
     if (!arm) return null;
+    const check = canProcureSystem(world, arm.id);
+    if (!check.ok) return null;
+    const ownedBefore = check.owned;
 
     const cmd = (actorId && world.npcById[actorId]) || getBranchCommander(world, arm.branch);
     const modCab = world.parliament && Array.isArray(world.parliament.cabinet)
@@ -106,15 +156,18 @@
     const decider = modNpc || cmd;
 
     if (!df.arsenal.includes(arm.id)) df.arsenal.push(arm.id);
-    df.readiness = TH26.round1(TH26.clamp(df.readiness + arm.readinessBoost, 25, 98));
+    df.armCounts[arm.id] = ownedBefore + 1;
+    df.armLastTick[arm.id] = world.tick;
+    const effBoost = ownedBefore > 0 ? TH26.round1(arm.readinessBoost * 0.65) : arm.readinessBoost;
+    df.readiness = TH26.round1(TH26.clamp(df.readiness + effBoost, 25, 98));
     df.lastProcureTick = world.tick;
 
-    // Symmetrical diplomatic ripple
+    // Symmetrical diplomatic ripple (Lot-2 diminishing returns)
     if (arm.vendorBloc === 'RUS') {
-      df.nonAlignedVendors.RUS = TH26.round1(TH26.clamp(df.nonAlignedVendors.RUS + 4.5, 15, 95));
+      df.nonAlignedVendors.RUS = TH26.round1(TH26.clamp(df.nonAlignedVendors.RUS + (ownedBefore > 0 ? 2.7 : 4.5), 15, 95));
     } else if (world.external && Array.isArray(world.external.blocs)) {
       const b = world.external.blocs.find((x) => x.id === arm.vendorBloc);
-      if (b) b.relation = TH26.round1(TH26.clamp(b.relation + 3.2, 10, 96));
+      if (b) b.relation = TH26.round1(TH26.clamp(b.relation + (ownedBefore > 0 ? 2.0 : 3.2), 10, 96));
     }
 
     // Gentle fiscal bump via unified debt accumulator (R2-01)
@@ -270,7 +323,11 @@
     if (world.economy && world.economy.publicDebtPct >= 78) return;
     if (!rng.chance(0.22)) return;
 
-    const cand = rng.pick(ARMS_CATALOG);
+    // R3-12: Prefer unowned systems first, strictly respecting per-model quota & cooldown
+    const unownedEligible = ARMS_CATALOG.filter((a) => (df.armCounts[a.id] || 0) === 0 && canProcureSystem(world, a.id).ok);
+    const eligibleArms = unownedEligible.length ? unownedEligible : ARMS_CATALOG.filter((a) => canProcureSystem(world, a.id).ok);
+    if (!eligibleArms.length) return;
+    const cand = rng.pick(eligibleArms);
     const modCab = world.parliament && Array.isArray(world.parliament.cabinet)
       ? world.parliament.cabinet.find((c) => c.ministryId === 'MOD')
       : null;
@@ -288,10 +345,12 @@
   }
 
   TH26.Defense = {
+    ARM_COOLDOWN_DAYS,
     ARMS_CATALOG,
     FRONTIER_ZONES,
     ensureState: ensureDefenseState,
     getVendorRelation,
+    canProcureSystem,
     procureSystem,
     proclaimEmergencyDecree,
     stepDaily: stepDefenseDaily,

@@ -166,16 +166,17 @@
       }
     }
 
-    // 3. 5 Distinct Tourism Hubs (PM2.5 hits Chiang Mai, Protests hit BKK, South Floods hit Samui/Phuket, Grey Capital hits all)
+    // 3. 5 Distinct Tourism Hubs (PM2.5 hits Chiang Mai, Protests hit BKK, South Floods hit Samui/Phuket, Grey Capital hits all — R2-10)
     const greyPenalty = world.security ? Math.max(0, (world.security.greyCapitalIndex - 45) * 0.35) : 0;
     const bkkProtests = world.society.activeProtests.filter((p) => p.provinceId === 'BKK').length * 10;
     const cmiPm = world.provinceById.CMI ? Math.max(0, (world.provinceById.CMI.pm25 - 65) * 0.45) : 0;
     const sniFlood = world.provinceById.SNI ? world.provinceById.SNI.floodSeverity * 0.4 : 0;
+    const pktFlood = world.provinceById.PKT ? world.provinceById.PKT.floodSeverity * 0.4 : 0;
 
     // AR(1) Tourism Hub persistence (prevents Songkran/local shocks from vanishing next month)
     const smoothHub = (cur, tgt, lo, hi) => TH26.round1(TH26.clamp((cur || 100) * 0.65 + tgt * 0.35, lo, hi));
     cl.tourismHubs.BKK.idx = smoothHub(cl.tourismHubs.BKK.idx, ext.tourismIndex - bkkProtests - greyPenalty * 0.8 + (cl.softPowerIndex - 55) * 0.25, 45, 165);
-    cl.tourismHubs.PKT.idx = smoothHub(cl.tourismHubs.PKT.idx, ext.tourismIndex * 1.04 - greyPenalty * 0.5, 50, 170);
+    cl.tourismHubs.PKT.idx = smoothHub(cl.tourismHubs.PKT.idx, ext.tourismIndex * 1.04 - pktFlood - greyPenalty * 0.5, 50, 170);
     cl.tourismHubs.CMI.idx = smoothHub(cl.tourismHubs.CMI.idx, ext.tourismIndex - cmiPm + (cl.softPowerIndex - 55) * 0.35, 38, 165);
     cl.tourismHubs.CBI.idx = smoothHub(cl.tourismHubs.CBI.idx, ext.tourismIndex + (cl.eecIndex - 60) * 0.25 - greyPenalty * 0.6, 48, 165);
     cl.tourismHubs.SNI.idx = smoothHub(cl.tourismHubs.SNI.idx, ext.tourismIndex - sniFlood, 45, 165);
@@ -186,16 +187,23 @@
       runFtElectricityDecision(world, rng);
     }
 
-    // 5. Annual Cultural Soft Power Festivals (Songkran April & Loy Krathong November!)
+    // 5. Annual Cultural Soft Power Festivals (Songkran April & Loy Krathong November — R2-09 uses CMI PM2.5!)
     if (dt.month === 4 && cl.lastSongkranYear < dt.year) {
       cl.lastSongkranYear = dt.year;
-      const pmHit = world.climate.peakPm25 > 105;
+      const cmiPmVal = (world.provinceById && world.provinceById.CMI && typeof world.provinceById.CMI.pm25 === 'number')
+        ? world.provinceById.CMI.pm25
+        : world.climate.peakPm25;
+      const pmHit = cmiPmVal > 105;
       if (pmHit) {
         cl.tourismHubs.CMI.idx = TH26.round1(Math.max(40, cl.tourismHubs.CMI.idx - 12));
-        TH26.addChronicle(world, 'CLIMATE', `สงกรานต์ปี ${dt.beYear} ภาคเหนือซบเซาจากวิกฤตฝุ่น PM2.5 (${world.climate.peakPm25} มคก.)`, `นักท่องเที่ยวเลี่ยงภาคเหนือหันไปเที่ยวทะเลและ กทม. แทน กดดันรายได้ผู้ประกอบการล้านนา`, null, 'major', 'ฝุ่น PM2.5 ฤดูแล้งพุ่งเกินเกณฑ์ปลอดภัยช่วงเทศกาลสงกรานต์');
+        TH26.addChronicle(world, 'CLIMATE', `สงกรานต์ปี ${dt.beYear} ภาคเหนือซบเซาจากวิกฤตฝุ่น PM2.5 (${cmiPmVal} มคก.)`, `นักท่องเที่ยวเลี่ยงภาคเหนือหันไปเที่ยวทะเลและ กทม. แทน กดดันรายได้ผู้ประกอบการล้านนา`, null, 'major', 'ฝุ่น PM2.5 เชียงใหม่ฤดูแล้งพุ่งเกินเกณฑ์ปลอดภัยช่วงเทศกาลสงกรานต์');
       } else {
         cl.softPowerIndex = TH26.round1(TH26.clamp(cl.softPowerIndex + 1.5, 25, 94));
-        eco.gdpGrowthPct = TH26.round2(TH26.clamp(eco.gdpGrowthPct + 0.12, -3.5, 6.2));
+        eco.gdpGrowthPct = TH26.round2(TH26.clamp(eco.gdpGrowthPct + 0.12, -4.5, 6.2));
+        cl.tourismHubs.BKK.idx = TH26.round1(TH26.clamp(cl.tourismHubs.BKK.idx + 3.0, 45, 165));
+        cl.tourismHubs.CMI.idx = TH26.round1(TH26.clamp(cl.tourismHubs.CMI.idx + 3.0, 38, 165));
+        cl.tourismHubs.CBI.idx = TH26.round1(TH26.clamp(cl.tourismHubs.CBI.idx + 3.0, 48, 165));
+        cl.tourismHubs.PKT.idx = TH26.round1(TH26.clamp(cl.tourismHubs.PKT.idx + 3.0, 50, 170));
         TH26.addChronicle(world, 'ECONOMY', `มหาสงกรานต์ปี ${dt.beYear} คึกคัก! ดัน Soft Power ไทยแตะ ${cl.softPowerIndex}/100`, `เม็ดเงินสะพัดทั่ว กทม. เชียงใหม่ พัทยา ภูเก็ต หนุนผู้ประกอบการ SME และภาคบริการ`, null, 'minor', 'เทศกาลสงกรานต์และกระแสท่องเที่ยววัฒนธรรม');
       }
     }
@@ -210,7 +218,15 @@
     const techMitigation = Math.min(0.11, Math.max(0, (eco.development.industry + eco.development.education - 110) * 0.0022));
     cl.agingWorkforceStrain = TH26.round1(TH26.clamp(cl.agingWorkforceStrain + 0.17 - techMitigation, 22, 90));
 
-    // 7. Update 6 SOE efficiency & profits (linked to CEO competence, transparency & fiscal balance)
+    // 7. Update 6 SOE efficiency & profits (R2-04: SOE_GRID structural deregulation; R2-10: SOE_AERO linked to 5 tourism hubs!)
+    const gridMode = (world.policyRegimes && world.policyRegimes.gridAccessMode) || 'SINGLE_BUYER';
+    const tourHubAvg = (
+      TH26.finiteNum(cl.tourismHubs.BKK.idx, 100) +
+      TH26.finiteNum(cl.tourismHubs.PKT.idx, 100) +
+      TH26.finiteNum(cl.tourismHubs.CMI.idx, 100) +
+      TH26.finiteNum(cl.tourismHubs.CBI.idx, 100) +
+      TH26.finiteNum(cl.tourismHubs.SNI.idx, 100)
+    ) / 5;
     let totalSoeProfitB = 0;
     for (let i = 0; i < cl.soes.length; i++) {
       const s = cl.soes[i];
@@ -219,7 +235,13 @@
       const effTarget = TH26.clamp(45 + ceoComp * 0.35 + (world.corruption.transparencyIndex - 50) * 0.25, 32, 92);
       s.efficiency = TH26.round1(s.efficiency * 0.92 + effTarget * 0.08);
       const macroFactor = (eco.gdpGrowthPct - 2.0) * 0.9 + (s.efficiency - 60) * 0.14;
-      s.profitB = TH26.round1(TH26.clamp(s.profitB * 0.88 + (SOE_TEMPLATE[i].baseProfitB + macroFactor) * 0.12 + rng.float(-1.5, 1.5), -35, 120));
+      let soeSectorOffset = 0;
+      if (s.id === 'SOE_GRID') {
+        soeSectorOffset = gridMode === 'FULL_DEREGULATED' ? -8.5 : gridMode === 'TPA_PILOT' ? -3.5 : 0;
+      } else if (s.id === 'SOE_AERO') {
+        soeSectorOffset = (tourHubAvg - 100) * 0.30;
+      }
+      s.profitB = TH26.round1(TH26.clamp(s.profitB * 0.88 + (SOE_TEMPLATE[i].baseProfitB + macroFactor + soeSectorOffset) * 0.12 + rng.float(-1.5, 1.5), -35, 120));
       totalSoeProfitB += s.profitB;
     }
     TH26.addPublicDebtDelta(world, -((totalSoeProfitB - 45) * 0.0006));

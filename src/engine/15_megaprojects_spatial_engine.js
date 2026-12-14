@@ -287,12 +287,18 @@
     mp.active.push(proj);
     mp.lastLaunchTick = world.tick;
 
-    // Positive short-term bounce for winning SET contractor!
+    // R2-05 / R4-11: Real SET contractor transmission (corp.price + fairPrice + govContractBoost — zero phantom corp.stockPrice!)
     if (contractor.id && world.economy && Array.isArray(world.economy.corporations)) {
       const corp = world.economy.corporations.find((c) => c.id === contractor.id);
       if (corp) {
-        corp.stockPrice = TH26.round2(corp.stockPrice * 1.045);
-        corp.marketCapB = TH26.round1(corp.marketCapB * 1.045);
+        const fairMin = TH26.LIMITS ? TH26.LIMITS.FAIR_PRICE_MIN : 10;
+        const fairMax = TH26.LIMITS ? TH26.LIMITS.FAIR_PRICE_MAX : 550;
+        corp.prevPrice = corp.price;
+        corp.price = TH26.round2(TH26.clamp((corp.price || corp.openPrice || 50) * 1.025, 3.0, 900));
+        corp.changePct = TH26.round2(((corp.price - corp.prevPrice) / Math.max(0.01, corp.prevPrice)) * 100);
+        corp.marketCapB = TH26.round1((corp.price * (corp.sharesM || 1000)) / 1000);
+        corp.govContractBoost = TH26.round4(TH26.clamp(TH26.finiteNum(corp.govContractBoost, 0) + 0.025, -0.15, 0.15));
+        corp.fairPrice = TH26.round2(TH26.clamp((corp.fairPrice || corp.price || corp.openPrice || 50) * 1.025, fairMin, fairMax));
       }
     }
 
@@ -369,24 +375,58 @@
     }
   }
 
+  // R2-07: Basin-scoped climate mitigation helper invoked BEFORE climate/crop calculation in 08_external_world_climate.js!
+  function getClimateMitigation(world, pr) {
+    const mp = world && world.megaprojects;
+    if (!mp || !pr) return { floodCutPct: 0, droughtCutPct: 0 };
+    const done = Array.isArray(mp.completed) ? mp.completed : [];
+    let fl = 0;
+    let dr = 0;
+    let hasWaterDone = false;
+    for (let i = 0; i < done.length; i++) {
+      const p = done[i];
+      if (!p) continue;
+      const tpl = TEMPLATE_BY_ID[p.templateId];
+      const ef = tpl && tpl.effects;
+      if (!ef) continue;
+      const routes = Array.isArray(p.routeProvs) ? p.routeProvs : (tpl.routeProvs || []);
+      if (ef.floodCut) {
+        hasWaterDone = true;
+        if (tpl.id === 'MP_CHAOPHRAYA_FLOODWALL') {
+          if (pr.basin === 'CHAOPHRAYA' || routes.includes(pr.id)) fl += ef.floodCut;
+          else if (pr.basin === 'THACHIN' || pr.basin === 'PASAK') fl += ef.floodCut * 0.5;
+        } else if (routes.includes(pr.id)) {
+          fl += ef.floodCut;
+        }
+      }
+      if (ef.droughtCut) {
+        hasWaterDone = true;
+        if (tpl.id === 'MP_MEKONG_WATER_GRID') {
+          if (pr.region === 'NORTHEAST' || routes.includes(pr.id)) dr += ef.droughtCut;
+        } else if (routes.includes(pr.id)) {
+          dr += ef.droughtCut;
+        }
+      }
+    }
+    if (!hasWaterDone) {
+      if ((mp.floodMitigationPct || 0) > 0 && (pr.basin === 'CHAOPHRAYA' || pr.basin === 'THACHIN' || pr.basin === 'PASAK')) {
+        fl += mp.floodMitigationPct * (pr.basin === 'CHAOPHRAYA' ? 1 : 0.5);
+      }
+      if ((mp.droughtMitigationPct || 0) > 0 && pr.region === 'NORTHEAST') {
+        dr += mp.droughtMitigationPct;
+      }
+    }
+    return {
+      floodCutPct: TH26.round1(TH26.clamp(fl, 0, 45)),
+      droughtCutPct: TH26.round1(TH26.clamp(dr, 0, 45))
+    };
+  }
+
   function stepMegaprojectsMonthly(world, rng) {
     const mp = ensureMegaprojectsState(world);
     if (!mp) return;
 
-    // 1. Apply active flood/drought mitigation from completed water megaprojects
-    if (mp.floodMitigationPct > 0 || mp.droughtMitigationPct > 0) {
-      for (let i = 0; i < world.provinces.length; i++) {
-        const pr = world.provinces[i];
-        if (mp.floodMitigationPct > 0 && pr.floodSeverity > 5) {
-          pr.floodSeverity = TH26.round1(pr.floodSeverity * (1 - mp.floodMitigationPct / 140));
-        }
-        if (mp.droughtMitigationPct > 0 && pr.droughtSeverity > 5) {
-          pr.droughtSeverity = TH26.round1(pr.droughtSeverity * (1 - mp.droughtMitigationPct / 140));
-        }
-      }
-    }
-
-    // 2. Progress all active megaprojects
+    // 1. Progress all active megaprojects (water mitigation now runs pre-calculation in 08_external_world_climate.js!)
     for (let i = mp.active.length - 1; i >= 0; i--) {
       const proj = mp.active[i];
       const tpl = TEMPLATE_BY_ID[proj.templateId];
@@ -433,6 +473,14 @@
               );
             } else {
               world.society.unrest = TH26.round1(TH26.clamp(TH26.finiteNum(world.society.unrest, 18) + 3.5, 0, 100));
+              // R2-06: Local EIA backlash hits corridor provinces directly
+              for (let ri = 0; ri < (proj.routeProvs || []).length; ri++) {
+                const rPr = world.provinceById && world.provinceById[proj.routeProvs[ri]];
+                if (rPr) {
+                  rPr.approval = TH26.round1(TH26.clamp((rPr.approval || 50) - 4.0, 10, 95));
+                  rPr.unrest = TH26.round1(TH26.clamp((rPr.unrest || 18) + 6.5, 2, 95));
+                }
+              }
               proj.delayMonths += 3;
               TH26.addChronicle(
                 world, 'PROTEST',
@@ -492,6 +540,7 @@
     CATALOG: MEGAPROJECT_CATALOG,
     TEMPLATE_BY_ID,
     ensureState: ensureMegaprojectsState,
+    getClimateMitigation,
     launch: launchMegaproject,
     stepMonthly: stepMegaprojectsMonthly
   };
