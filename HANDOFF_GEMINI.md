@@ -1,141 +1,101 @@
-# เอกสารส่งต่องานพัฒนา (Gemini Handoff Guide) — THAILAND 2026
+# เอกสารส่งต่องานพัฒนา (Gemini Handoff Guide) — THAILAND 2026 (`v1.1.0`)
 
-> เอกสารฉบับนี้ออกแบบมาเพื่อส่งต่อบริบทงานพัฒนาเกม **THAILAND 2026 (Living Nation Sandbox)** จาก Antigravity มายัง **Gemini** (หรือเอเจนต์/ผู้พัฒนาคนถัดไป) หลังดาวน์โหลด ZIP สาขา `main` เพื่อให้เริ่มลงมือพัฒนาต่อใน Milestone ถัดไปได้ทันทีโดยไม่หลุดกฎเหล็กหรือกับดักในเอนจิน
+> เอกสารฉบับนี้ออกแบบมาเพื่อส่งต่อบริบทงานพัฒนาเกม **THAILAND 2026 (Living Nation Sandbox)** จาก Antigravity มายัง **แอพ Gemini** (หรือเอเจนต์/ผู้พัฒนาคนถัดไป) หลังดาวน์โหลด ZIP สาขา `main` เพื่อให้เริ่มพัฒนาต่อในเฟสถัดไป (`v1.2.0` → `v1.5.0` โมดูล `21_`–`26_`) ได้ทันทีโดยไม่ชน Hard Locks หรือทำชุดทดสอบ 465 ข้อพัง
 
 ---
 
-## 1. สถานะปัจจุบันของโปรเจกต์ (Current Baseline Snapshot)
+## 1. สถานะปัจจุบันของโปรเจกต์ (Verified `v1.1.0` Baseline Snapshot)
 
-- **เวอร์ชันปัจจุบัน:** `THAILAND 2026 v0.5.0` (ไม่มีการแก้ไขซอร์สโค้ดเกมตั้งแต่แตก ZIP release v0.5.0)
-- **สถานะการทดสอบล่าสุด:** `npm run verify:full` ผ่าน **167/167 PASS, 0 FAIL, ESLint 0 errors** และ `tools/dev_server.js` ตอบ HTTP 200
+- **เวอร์ชันปัจจุบัน:** **`THAILAND 2026 v1.1.0`** (ปิดครบ **81 / 81** ประเด็น Audit รอบ 1–4 ผ่าน Waves 1–5 `v1.0.1`–`v1.1.0` + ระบบโซเชียล `#เทรนด์` & ห้องข่าวหลายหมวด `TH26.MediaEngine` ใน `v1.0.4`)
+- **สถานะการทดสอบล่าสุด:** `npm run verify:full` ผ่าน **`465 / 465 PASS, 0 FAIL, ESLint 0 errors`**
+  - 21 ชุดทดสอบ: `invariants` (`10/10`), `test` (`25/25`, 10Y soak `3.001 ms/day`), `v030` (`18/18`), `v040` (`22/22`), `v050:w1` (`15/15`, Determinism `+1,000d` **`15/15`**, Y30 Save สูงสุด **`2.37 MB`**), `v050:w2` (`24/24`), `v050:w3` (`30/30`), `v051` (`20/20`), `v052` (`24/24`), `v060` (`18/18`), `v070` (`17/17`), `v080` (`30/30`), `v090` (`23/23`), `v100` (`22/22`), `v101` (`24/24`), `v102` (`30/30`), `v103` (`34/34`), `v104` (`25/25`), `v110` (`19/19` รวมเช็ก `dev_server.js` `GET=200 / HEAD=200 / POST=405`), `ui-smoke` (`18/18` JSDOM), `long-run` (`17/17` 12 Seeds × 20Y, `0.145 ms/day`, `avgDebt=60.1%`, `0.000%` SET clamp, `0 NaN/Infinity`)
 - **โครงสร้างซอร์สโค้ด:**
-  - `src/engine/01_core_rng_bus.js` ถึง `src/engine/14_regulators_welfare_lobby.js` (14 โมดูลเอนจิน)
-  - `src/ui.js` (15-Tab UI)
-  - `index.html` (`514.9 KB` standalone single-file portable build คอมไพล์ผ่าน `tools/build.js`)
-  - เครื่องมือตรวจและเซิร์ฟเวอร์: `tools/build.js`, `tools/check_invariants.js`, `tools/dev_server.js`, `eslint.config.mjs`, `package.json`
-  - ชุดทดสอบ 8 ไฟล์: `tests/run_tests.js`, `tests/long_run.js`, `tests/v030_deep.js`, `tests/v040_pillars.js`, `tests/v050_wave1.js`, `tests/v050_wave2.js`, `tests/v050_wave3.js`, `tests/ui_smoke.js`
+  - **Engine 20 โมดูล:** `src/engine/01_core_rng_bus.js` ถึง `src/engine/20_space_satellite_cyber.js` (เรียงอัตโนมัติตามเลขนำหน้าใน `tools/build.js` และ `tools/check_invariants.js`)
+  - **UI & Build:** `src/ui.js` (15 Top-Level Tabs + Sub-Tabs, Mobile `360px+`), คอมไพล์เป็น `index.html` (`1067.7 KB`) ไฟล์เดียวทำงานแบบ Offline 100% พร้อม Strict SHA-256 CSP
+  - **คลังเอกสารจัดระเบียบชัดเจนแล้ว:**
+    - `ideas/Thailand2026_All_Design_Specs_Master_Pack/` — **สเปกใหม่ล่าสุด (โมดูล `21_`–`26_` + Archive 7 เล่ม)**
+    - `ideas/partially_implemented/` — 7 แคตตาล็อกที่ทำแกนหลักแล้ว (มีเนื้อหาเสริมต่อยอดได้)
+    - `ideas/` — เหลือ `Vol4` (ทหารราบ/ตำรวจ) ที่ยังไม่ได้ทำ + พร้อมรับไอเดียใหม่
+    - `archive_ideas/` — 13 เอกสารแผนแม่บท/Audit เก่าที่ปิดงานครบ 100% แล้ว
+    - `AUDITS/` — รายงาน Audit v1.0.0 รอบ 1–4 (81/81 ปิดครบใน `v1.1.0`)
+    - `PATCH_REPORTS/` — ประวัติแพตช์ครบตั้งแต่ `v0.1.0` ถึง `v1.1.0`
 - **คำสั่งใน `package.json`:**
-  - **Zero-dependency (ไม่ต้องรัน `npm install`):** `npm run build`, `npm run check`, `npm run invariants`, `npm test`, `npm run long-run`, `npm run v030`, `npm run v040`, `npm run v050:w1`, `npm run v050:w2`, `npm run v050:w3`, `npm run verify`, `npm run serve`
-  - **ต้องรัน `npm install` ก่อน (`devDependencies`: `jsdom`, `eslint`, `globals`):** `npm run ui-smoke`, `npm run lint`, `npm run verify:full`
+  - **Zero-dependency (ไม่ต้อง `npm install`):** `npm run build`, `npm run check`, `npm test`, `npm run v030`..`npm run v110`, `npm run long-run`, `npm run serve`
+  - **ต้องมี `node_modules` (`jsdom`, `eslint`, `globals`):** `npm run ui-smoke`, `npm run lint`, `npm run verify`, `npm run verify:full`
 
 ---
 
-## 2. ลำดับการอ่านเอกสารบังคับก่อนเริ่มงาน (Mandatory Reading Order)
+## 2. ลำดับการอ่านเอกสารบังคับก่อนเริ่มเขียนโค้ด (Mandatory Reading Order)
 
-ก่อนแก้ไขโค้ดใด ๆ ให้เปิดอ่านเอกสารตามลำดับนี้:
-
-1. `AGENTS.md` — รัฐธรรมนูญและกฎเหล็กทางวิศวกรรม (Hard Locks) ที่ห้ามฝ่าฝืน
-2. `CHECKPOINT.md` — สแนปช็อตสถาปัตยกรรมและสถานะล่าสุดของ v0.5.0
-3. `ideas/THAILAND_2026_v0.5.0_Second_Pass_Master_Audit_and_Blueprint_CrossCheck.md` — รายงานตรวจซ้ำรอบสอง (Second-Pass Audit) ของ v0.5.0 เทียบกับเอกสาร Audit 6 ฉบับ + Blueprint 13 ฉบับใน `ideas/`
-4. `ideas/THAILAND_2026_Master_Development_Plan_v0.5.1_to_v1.0.0.md` — แผนแม่บทพัฒนาเกมระยะยาว 7 Milestones (`v0.5.1` ถึง `v1.0.0`) พร้อม Track งาน, ข้อจำกัด, และ Acceptance Gate
+1. **`AGENTS.md`** — รัฐธรรมนูญและกฎเหล็กทางวิศวกรรม (Hard Locks) ที่ห้ามฝ่าฝืน
+2. **`CHECKPOINT.md`** — สถานะล่าสุดของ `v1.1.0` และระบบทั้งหมดที่มีอยู่แล้ว
+3. **`RISKS_AND_RECONCILIATION_v1.2_to_v1.5.md`** — **สำคัญมาก!** รายการจุดเสี่ยง จุดชนกับ `v1.1.0` และสัญญาปรับจูนครบทุกโมดูล `21_`–`26_` + กฎโฟลเดอร์ `04_`
+4. **`ideas/Thailand2026_All_Design_Specs_Master_Pack/README.md`** — สารบัญสเปกใหม่ 13 ฉบับ และเปิดอ่านเฉพาะสเปกของเฟสที่กำลังจะทำ
 
 ---
 
-## 3. สรุปกฎเหล็ก 7 ข้อ และกับดักสำคัญที่ห้ามพลาด (Hard Locks & Top Traps Quick-Reference)
+## 3. สรุปจุดเสี่ยงสำคัญที่สุด 10 ข้อที่ต้องบอก Gemini ไว้ล่วงหน้า (Top 10 Critical Guardrails)
 
-### กฎเหล็กทั้ง 7 ข้อ (จาก `AGENTS.md` และแผนแม่บท)
-1. **Zero `Math.random()`:** ห้ามใช้ `Math.random()` ใน `src/*` และ `index.html` โดยเด็ดขาด ต้องใช้ `SeededRNG` เท่านั้น เพื่อรับประกัน 100% Determinism
-2. **Zero `NaN` / `Infinity`:** ค่าตัวเลขเศรษฐกิจ หุ้น ประชากร และจิตใจ NPC ทุกตัวต้องผ่าน guard และผ่าน Soak Test 10 ปี (3,650 วัน) โดยไม่เกิด Exception หรือ `NaN`
-3. **100% Bit-Exact Save/Load:** การเซฟและโหลดต้องได้ JSON ตรงกันทุกบิต (`exactJson: json === json2`) และรันต่อ `+1,000d` ได้ผลตรงกับต้นฉบับ
-4. **โครงสร้างประเทศไทยสมมาตรและแม่นยำ:** ครบ `77 จังหวัด`, `400 เขตเลือกตั้ง สส.เขต` (+ บัญชีรายชื่อ `100` = `500 สส.`), `200 สว.`, `20 กระทรวง`, `22 บริษัท SET`, `8 กลุ่มประชาชน`, และ `6 ขั้วโลก` (`USA`, `CHN`, `JPN_KOR`, `EU`, `ME`, `ASEAN`)
-5. **100% Human Core & Organic Emergence:** ห้ามใช้ flat RNG ล็อกผลหรือใส่บัฟลับ ทุกเหตุการณ์ต้องเกิดจากแรงขับและเหตุปัจจัยจริงในเอนจิน
-6. **Thai-First UI & Mobile Ready (`360px+`):** ข้อความที่ผู้เล่นเห็นต้องเป็นภาษาไทยธรรมชาติ **0 raw enum IDs** และ **0 unguarded `style="width:..."`** บนจอมือถือ
-7. **Strict Fictional Identity (สมมติชื่อจริงทั้งหมดใน `ideas/*`):** ห้ามใช้ชื่อองค์กร/อาวุธ/โครงการจริง ให้แปลงเป็นชื่อสมมติไทยตามนี้:
-   - `Chaiseri` -> `ชัยสิทธิ์ดีเฟนส์ (Chaisit Defense)`
-   - `Marsun` -> `อู่ต่อเรือมหรรณพ (Mahanop Shipyard)`
-   - `ร.ล. ภูมิพลอดุลยเดช` -> `เรือหลวงสุวรรณภูมิ / เรือธงฟริเกตสยาม`
-   - `THEOS-2/3` -> `ดาวเทียมสุวรรณภูมิ (SVB-2/3)`
-   - `GISTDA` -> `สำนักงานเทคโนโลยีอวกาศแห่งชาติ (สทอ.)`
-   - `EGAT` -> `SOE_GRID`
-   - `AOT` -> `SOE_AERO`
-   - `DTI` -> `สถาบันวิจัยยุทธศาสตร์และอาวุธแห่งชาติ (สวอ.)`
-
-### กับดักสำคัญในเอนจิน (Critical Traps Cheat-Sheet)
-- **Trap #1 — ค่าเพดานเศรษฐกิจ/SET และ Test:** ให้รวมศูนย์ค่าเพดานไว้ใน `TH26.LIMITS` (`SET 650..5200`, `DEBT 40..95`, `FAIR_PRICE_MAX 550`, `TARGET_PRICE_MAX 750`) และ**ต้องอัปเดต `tests/long_run.js:104` (`3199 -> 5199`) พร้อมกัน** ไม่งั้น test จะพัง
-- **Trap #2 — `TH26.safeId(null)` และ `sPct`:**
-  - **ห้ามส่ง `null` เข้า `TH26.safeId(null)`** เพราะจะคืนค่า `""` แทน `null` และทำให้ `exactJson: json === json2` ใน `tests/v050_wave1.js:100` พัง
-  - **ห้ามใช้ `sPct` (`0..100`) กับฟิลด์ที่มีค่าติดลบได้ (signed fields)** เช่น `ideology6`, `affect.mood`, `relations.respect`
-- **Trap #3 — ลำดับไฟล์และข้อมูลจังหวัดห้ามแตะผิดจุด:**
-  - **ห้ามสลับโมดูล `11` มาก่อน `08`** เพราะ `08:87,89` มีการเขียนทับ `pr.pm25 = ...`
-  - **ห้ามเปลี่ยน `region: 'NORTH'`** บน 17 จังหวัดภาคเหนือ (ถูกตรวจสอบโดย `tests/long_run.js:35`)
-- **Trap #4 — การย้ายรอบ `tick % 30` เป็นปฏิทินจริง (วางแผนสำหรับ v0.5.2):** เมื่อเปลี่ยน `tick % 30` เป็นเดือนปฏิทินจริง ต้องย้าย `pruneInactiveNpcs` (`% 360`), `runCoalitionDinnerTalks` (`% 90`), `stepEconomyMonthly` (`06:164`), และ BOT MPC (`>= 60`) ให้สอดคล้องกัน รวมถึงอัปเดต `tests/long_run.js:48` ด้วย
-- **Trap #5 — การยุบพรรคเล็กและผลตรวจ `NaN` ปลอม:**
-  - ใน `v0.5.1` ต้องแก้ `05:374` (micro-party dissolution) ให้มั่นใจว่า **`totalSeats === 500` ตลอดเวลา** (`NEW-01`)
-  - ใน `tests/long_run.js:119` ต้องแก้ `JSON.stringify(NaN)` false-pass (`NEW-06`) ด้วย `hasNonFinite(w)` ก่อน serialize เพราะ `JSON.stringify` แปลง `NaN` เป็น `null` ทำให้ตรวจไม่เจอ
-- **Trap #6 — สัญญาข้อมูลสำหรับฟีเจอร์ระยะยาว (`v0.6.0–v1.0.0`):**
-  - ใช้ `ideology6.econ` / `ideology6.social` (ห้ามใช้ `market` / `liberty` เพราะจะได้ `NaN`)
-  - ใช้ `TH26.getBlocRelation(w, id)` เพราะ `external.blocs` เก็บเป็น **Array** ไม่ใช่ Object map
-  - คงโครงสร้าง 6 ขั้วโลกหลักไว้ และเก็บผู้ขายอาวุธไม่ฝักใฝ่ฝ่ายใดไว้ที่ `world.defense.nonAlignedVendors.RUS`
-  - อ่านหัวหน้าศาลรัฐธรรมนูญแบบ dynamic (ห้าม hardcode `NPC_WD_CC`)
-  - คงระดับบนสุดไว้ที่ **15 Top-Level Tabs** และซ้อน UI ใหม่ทั้งหมดเป็น **Sub-tabs**
+1. **อย่าสร้าง `world.mediaFeed` ซ้อน (สำคัญมากสำหรับ `24_`–`25_`):** `v1.0.4` สร้าง `TH26.MediaEngine` ไว้ใน `src/engine/07_corruption_courts_media.js` (`world.society.media.{trends,socialFeed,newsroom,sportsLog}`) พร้อม UI โซเชียลและห้องข่าวแล้ว → ให้รวมร่าง `24_`–`25_` เข้า `TH26.MediaEngine` โดยเพิ่ม `channel: 'OPEN'|'CLOSED'`, `isDisinfo`, `factChecked` และเก็บโพล 4 สำนักไว้ที่ `world.election.pollsByOutlet` (ล้างเป็น `null` หลังตั้งรัฐบาล)
+2. **คลายเช็กเวอร์ชันใน `tests/v110_wave5_polish.js:37`:** บรรทัด 37 เช็ก `=== '1.1.0'` แข็งไว้ → เปลี่ยนเป็น `>= 1.1.0 && TH26.VERSION === pkg.version` ทันทีเมื่อเริ่ม `v1.2.0`
+3. **ช่วงต่อรองตั้งรัฐบาล 10–30 วัน (`25_`) ต้องคง `world.election.active = true`:** แยก `el.phase = 'CAMPAIGN' | 'FORMATION'` และคง `p.inGovernment` รัฐบาลรักษาการจนกว่าโหวตนายกฯ ผ่าน เพื่อไม่ให้ `oppMinDays === 0` (`v050:w2`) พัง
+4. **คง `500` สส. (`400+100`), `200` สว., `20` กระทรวง, `22` SET, `6` ขั้วโลก และ `15` แท็บหลัก:**
+   - ใบส้ม กกต. ใช้ธง `seat.ectSuspended = true` (ห้าม null `mpId`/`partyId`)
+   - ยุบพรรคต้องโอน สส.+บัญชีรายชื่อ+`paoPartyId`+`clan.partyId` ครบ `500` ที่นั่งทันที
+   - โมดูล `26_` คง **สว. 200 คน** (ไม่ใช้ 250) และพักสภาด้วย `world.parliament.suspended = true` (ไม่ตั้ง `p.active = false`)
+   - โมดูล `21_` คง `corporations.length === 22` (เก็บบริษัทใหม่ใน side-ledger `firms[]`) และกลุ่มเกิดใหม่เกิดเฉพาะหลัง Day 0
+5. **Zero `Math.random()` + Forked `SeededRNG` + 100% `exactJson`:**
+   - ไม่มี `TH26.createRng()` ในโค้ด ให้ใช้ `new TH26.SeededRNG(((world.seed >>> 0) ^ SALT ^ Math.imul(world.tick | 0, 2654435761)) >>> 0)` และห้ามแตะ `world.rngState` หลัก
+   - ห้ามส่ง `null` เข้า `TH26.safeId(null)`, ห้ามใช้ `sPct` กับค่าติดลบ, และใช้ `→` แทน `->` ในข้อความ
+6. **Baseline ขั้วโลกใน `08_` & รหัสแม่ฮ่องสอน `MSN` (`21_`–`22_`):**
+   - `08_` คืนค่าความสัมพันธ์เข้าฐานรายขั้ว (`USA:68, CHN:74, JPN_KOR:82, EU:66, ME:64, ASEAN:72`) ไม่ใช่ `68` หมด
+   - รหัสแม่ฮ่องสอนในเกมคือ **`MSN`** (ไม่ใช่ `MHS`) — ให้อ่านจาก `TH26.Defense.FRONTIER_ZONES`
+7. **เพดานลด Aging รวม `<= 0.12/เดือน` (`21_` + `23_`):** ห้ามปล่อยให้ `11_` + `21_` + `23_` ลด `agingWorkforceStrain` เกิน `+0.17/เดือน` ไม่งั้น `v050:w2` (`agingRoseSeeds === 5/5`) จะพัง
+8. **เพดานไฟล์เซฟ Y30 `< 3.0 MB` (ปัจจุบัน `2.37 MB`):** ห้าม pin อดีต NPC ไว้ใน `pruneInactiveNpcs`; เก็บประวัติเป็น Snapshot String และคุม Array Caps ทุกตัว
+9. **ภาษาไทย 100%, ไม่มี `ผบ.สส.`, และ Strict Fictional Identity (`AGENTS.md` §1.2):**
+   - ใช้ **`ผบ.ทสส.`** เสมอ (`v110` บล็อก `!html.includes('ผบ.สส.')`)
+   - ลงทะเบียนทุก `domain` ใน `DOMAIN_LABELS_TH` (`src/ui.js`) และ `redLine` ใหม่ (`NEVER_JOIN_FOREIGN_WAR`) ใน `RED_LINE_LABELS` (`03_`)
+   - ใน `26_` ห้ามใช้ชื่อพรรคใกล้ของจริง (เช่น `"ประชารัฐ"`) ต้องสุ่มผ่าน `TH26.genPartyName()` เสมอ
+10. **โฟลเดอร์ `04_Broad_Evolution_Universe_Design_Archive_7Docs/` คือ Archive:** ห้ามสร้างเอนจิน `world.evo` / `ch[12]` ซ้อนกับ `21_`–`26_`; ใช้เฉพาะเล่ม 5–7 เป็นคลังไอเดีย Data Pack สำหรับ `v1.6+` เท่านั้น
 
 ---
 
-## 4. งานถัดไปที่ต้องทำทันที: Milestone 1 — `v0.5.1` (Bug Sweep, Test Integrity & UX Hardening)
+## 4. แผนพัฒนาแนะนำ (`v1.2.0` → `v1.6.0`)
 
-เป้าหมายของ **M1 (`v0.5.1`)** คือเก็บกวาดบั๊ก P0/P1 ปิดจุดบอด `deserializeWorld()` ยกระดับความซื่อสัตย์ของชุดทดสอบ และปรับปรุง UX โดยยังไม่เพิ่มระบบใหญ่ใหม่ แบ่งเป็น 4 Tracks:
-
-- **Track 1A — Engine P0/P1 Fixes** (โมดูล `01, 03, 04, 05, 06, 07, 08, 09, 10, 13, 14`):
-  - จัดทำ `TH26.LIMITS`, แก้บั๊ก `NEW-01..05`, `NEW-08..13`, `BUG-01..07`, `UI-01` (ดูรายละเอียดจุดแก้และหมายเลขบรรทัดในรายงาน Second-Pass Audit และ Master Dev Plan)
-- **Track 1B — `deserializeWorld()` Full Hardening:**
-  - แก้ `BUG-08` และ `NEW-07` ให้ตรวจสอบ/ซ่อมแซมโครงสร้างเซฟครบทุกฟิลด์ โดยคำนึงถึง **Trap #2 (`exactJson`)** อย่างเคร่งครัด
-- **Track 1C — UI & Build Tooling Hardening:**
-  - รักษาตำแหน่ง Scrollbar Across `.table-wrap` และคอนเทนเนอร์ `overflow-y:auto` 6 จุดใน `src/ui.js` (พร้อม reset เมื่อสลับแท็บ)
-  - ผูก `saveAutosave()` กับปุ่ม Edit Hub 21 ปุ่ม + ปุ่ม Watchlist 2 ปุ่ม
-  - เรียก `URL.revokeObjectURL` หลังดาวน์โหลด, แปล raw English enums ให้เป็นภาษาไทย, แก้ `#edMemory`
-  - อัปเดต `tools/build.js` ให้อ่านเวอร์ชันแบบ dynamic และเพิ่มการตรวจ `</script` ในเอาต์พุต
-- **Track 1D — Anti-False-Pass Test Upgrade:**
-  - ปรับปรุงชุดทดสอบใน `tests/*.js` และ `tools/check_invariants.js` เพื่อกำจัด false-pass (เช่น `NEW-06` `hasNonFinite(w)` และตรวจ `totalSeats === 500`)
-  - สร้างชุดทดสอบใหม่ `tests/v051_hardening.js`
-- **Acceptance Gate ของ `v0.5.1`:**
-  1. รัน `npm run verify:full` (หรือ `npm run build && npm run check && npm run verify && npm run long-run` หากสภาพแวดล้อมไม่มีเน็ต/`node_modules`) ให้ผ่านทั้งหมด 0 FAIL / 0 ESLint errors
-  2. อัปเดต `CHECKPOINT.md` เป็นสถานะ `v0.5.1`
-  3. สร้างรายงานแพตช์ `PATCH_REPORTS/v0.5.1_PATCH_REPORT.md`
+| เฟส | เวอร์ชัน | โมดูลเป้าหมาย | สิ่งที่ส่งมอบ & หมายเหตุ |
+| :---: | :---: | :--- | :--- |
+| **Phase 1** | `v1.2.0` | `24_living_election_social.js` + `25_coalition_bargaining_drama.js` | เลือกตั้งมีชีวิต 45 วัน + โซเชียล 2 จักรวาล (รวมร่างใน `TH26.MediaEngine`) + โพล 4 สำนัก + กกต. + ดราม่าตั้งรัฐบาล 10–30 วัน + คลาย `v110:37` |
+| **Phase 2A** | `v1.3.0` | `21_evolution_strata.js` (P1 + P2) | `FLOW/STOCK/RESIDUE`, Ventures, `15_` `mp.cancelled[]`, Spatial/Census 400 เขต (`MSN`), แท็บย่อย `เทียบปี 2569` |
+| **Phase 2B** | `v1.4.0` | `22_great_power_pressure.js` + `23_shadow_society_and_memory.js` + `21_` P3 | Birth Deck 5 ใบ + 7 Postures (`08_` per-bloc `baseRel`), Ghost Contracts, Shadow Nodes, Traumas (aging cap `<=0.12/m`), Dual-Narrative ไทย 100% |
+| **Phase 3** | `v1.5.0` | `26_civil_military_rupture_and_transition.js` | บันไดวิกฤต 5 ขั้น, 3 ผลลัพธ์, โหมดเปลี่ยนผ่าน, พรรคเฉพาะกิจ + Sunset 5 ปี (ยึด 8 Design Locks, สว. 200, `ผบ.ทสส.`, ชื่อสมมติ 100%) |
+| **Phase 4** | `v1.6.0+` | Data Expansion Pack | หยิบ 7 Out-of-the-Box Shocks & Destiny Forks จากโฟลเดอร์ `04_` + คลังส่วนขยายใน `ideas/partially_implemented/` และ `Vol4` |
 
 ---
 
-## 5. Prompt สำหรับ Copy-Paste ไปวางให้ Gemini เริ่มงานทันที
+## 5. Prompt สำหรับ Copy-Paste ไปวางในแอพ Gemini หลังอัปโหลด ZIP สาขา `main`
 
-คัดลอกข้อความในกล่องด้านล่างทั้งหมดไปวางในแชท Gemini หลังจากอัปโหลด ZIP สาขา `main` แล้ว:
+คัดลอกข้อความในกล่องด้านล่างไปวางให้ Gemini ได้เลยครับ:
 
 ```markdown
-คุณคือวิศวกรผู้พัฒนาหลักของโปรเจกต์ **THAILAND 2026 (Living Nation Sandbox)** ที่ต่อยอดจาก Baseline `v0.5.0` ในไฟล์ ZIP สาขา `main` นี้
+คุณคือวิศวกรผู้พัฒนาหลักของโปรเจกต์ **THAILAND 2026 (Living Nation Sandbox)** ที่ต่อยอดจาก Baseline **`v1.1.0`** (`465/465 PASS, 0 FAIL, ESLint 0 errors`, 20 โมดูลเอนจิน `01_..20_`, `index.html` 1067.7 KB) ในไฟล์ ZIP สาขา `main` นี้
 
-### ขั้นตอนแรก (ห้ามข้าม)
-ก่อนแก้โค้ดหรือเสนอแก้ไขใด ๆ ให้อ่านเอกสาร 4 ไฟล์นี้ให้ครบก่อน:
-1. `AGENTS.md` (กฎเหล็กทางวิศวกรรมและ Identity)
-2. `CHECKPOINT.md` (สถานะปัจจุบัน v0.5.0)
-3. `ideas/THAILAND_2026_v0.5.0_Second_Pass_Master_Audit_and_Blueprint_CrossCheck.md` (รายการบั๊กและกับดักทั้งหมด)
-4. `ideas/THAILAND_2026_Master_Development_Plan_v0.5.1_to_v1.0.0.md` (แผนแม่บท 7 Milestones)
-5. `HANDOFF_GEMINI.md` (สรุปคำสั่ง, Hard Locks และ Trap Cheat-Sheet)
+### ขั้นตอนแรก (บังคับอ่านให้ครบก่อนเสนอหรือเขียนโค้ดใด ๆ)
+1. `AGENTS.md` — กฎเหล็กและหลักความเป็นกลาง/ชื่อสมมติ 100%
+2. `CHECKPOINT.md` — สถานะปัจจุบันของ `v1.1.0` และระบบที่มีอยู่แล้วทั้งหมด
+3. `RISKS_AND_RECONCILIATION_v1.2_to_v1.5.md` — คู่มือจุดเสี่ยงและสัญญาปรับจูนสำหรับโมดูลใหม่ `21_`–`26_` + กฎห้ามสร้าง `world.evo` ซ้อน
+4. `HANDOFF_GEMINI.md` — Top 10 Guardrails และแผนพัฒนา `v1.2.0` → `v1.6.0`
+5. `ideas/Thailand2026_All_Design_Specs_Master_Pack/README.md` — สารบัญสเปกใหม่ 13 ฉบับ
 
-### กฎเหล็กที่ต้องยึดถือตลอดการทำงาน
-- **Zero `Math.random()`** ใน `src/*` และ `index.html` (ใช้ `SeededRNG` เท่านั้น)
-- **Zero `NaN` / `Infinity`** และ **100% Bit-Exact Save/Load** (`exactJson: json === json2` ห้ามส่ง `null` เข้า `TH26.safeId(null)`, ห้ามใช้ `sPct` กับ signed fields อย่าง `ideology6`/`affect.mood`/`relations.respect`)
-- คงสัดส่วนโครงสร้างไทยเป๊ะ: **77 จังหวัด / 400 เขต / 500 สส. / 200 สว. / 20 กระทรวง / 22 SET / 8 กลุ่ม / 6 ขั้วโลก**
-- **Strict Fictional Identity**: ห้ามใช้ชื่อองค์กร/อาวุธ/ดาวเทียมจริงจาก `ideas/*` ให้ใช้ชื่อสมมติที่กำหนดใน `HANDOFF_GEMINI.md`
-- **Thai-First UI & Mobile `360px+`**, คง **15 Top-Level Tabs** และเพิ่มหน้าใหม่เป็น Sub-tabs
-- ทุกแพตช์ต้องผ่าน Build + Tests + อัปเดต `CHECKPOINT.md` + เขียน `PATCH_REPORTS/v0.x.x_PATCH_REPORT.md`
+### กฎเหล็กและจุดเสี่ยงที่ห้ามละเมิดเด็ดขาด
+- **Zero `Math.random()`** ใน `src/*` และ `index.html`; โมดูลใหม่ทุกตัวใช้ Forked `new TH26.SeededRNG(...)` เท่านั้น (ไม่มี `TH26.createRng` และห้ามกิน `world.rngState` หลัก)
+- **Zero `NaN`/`Infinity`**, **100% Bit-Exact Save/Load (`exactJson`)**, และคุมขนาดไฟล์เซฟ Y30 **`< 3.0 MB`** (ปัจจุบัน `2.37 MB` — ห้าม pin อดีต NPC ใน `pruneInactiveNpcs`)
+- **ห้ามสร้าง `world.mediaFeed` ซ้อน:** ระบบโซเชียล `#เทรนด์` + ห้องข่าวหลายหมวดมีอยู่แล้วใน `TH26.MediaEngine` (`src/engine/07_corruption_courts_media.js`, `world.society.media`) — โมดูล `24_`–`25_` ต้องต่อยอดบน `world.society.media` เดิม
+- **ห้ามสร้าง `world.evo` จากโฟลเดอร์ `04_` ซ้อนกับ `21_`–`26_`:** โฟลเดอร์ `04_` เป็น Archive อ้างอิงเท่านั้น
+- คง Hard Locks เป๊ะ: **77 จังหวัด (`MSN` ไม่ใช่ `MHS`) / 400+100 = 500 สส. / 200 สว. / 20 กระทรวง / 22 SET / 6 ขั้วโลก / 15 Top-Level `.nav-btn` Tabs / Mobile `360px+` / Strict SHA-256 CSP**
+- **Thai-First UI & Strict Fictional Identity:** ลงทะเบียนทุก `domain` ใน `DOMAIN_LABELS_TH`, ทุก `redLine` ใหม่ใน `RED_LINE_LABELS`, ใช้ **`ผบ.ทสส.`** (ห้ามมีคำว่า `ผบ.สส.`), ห้ามใช้ชื่อพรรคใกล้ของจริง (ใช้ `TH26.genPartyName()` เสมอ), และทุก EventBus topic ใหม่ต้องมี listener ใน `09_`
+- แก้ `tests/v110_wave5_polish.js:37` จาก `=== '1.1.0'` เป็น `>= 1.1.0` เมื่อขึ้น `v1.2.0`
+- ทุกแพตช์ต้องผ่านการ Build + Verification Suite (`npm run verify:full` หรือ zero-dep scripts ครบทุกตัว + `long-run`) อัปเดต `CHECKPOINT.md` และเขียน `PATCH_REPORTS/vX.Y.Z_PATCH_REPORT.md`
 
-### ภารกิจแรกที่ต้องทำตอนนี้
-เริ่มดำเนินการ **Milestone 1: `v0.5.1` (Bug Sweep, Test Integrity & UX Hardening)** ตาม Track **1A, 1B, 1C, 1D** ที่ระบุไว้ใน `ideas/THAILAND_2026_Master_Development_Plan_v0.5.1_to_v1.0.0.md`:
-1. วางแผนการแก้ไฟล์อย่างเป็นระบบ (Track 1A Engine P0/P1, Track 1B `deserializeWorld()`, Track 1C UI Scroll/Autosave/Enum/Build, Track 1D Anti-False-Pass Tests + `tests/v051_hardening.js`) พร้อมระวัง Trap #1 (`TH26.LIMITS` + `tests/long_run.js:104`) และ Trap #5 (`NEW-01`, `NEW-06`)
-2. ลงมือแก้ไขทีละ Track แล้วรันคำสั่งตรวจสอบ (`npm run verify:full` หากมี `node_modules` หรือ `npm run build && npm run check && npm run verify && npm run long-run` หากเป็นโหมด zero-dependency)
-3. อัปเดต `CHECKPOINT.md` และสร้าง `PATCH_REPORTS/v0.5.1_PATCH_REPORT.md`
-
-เมื่ออ่านเอกสารครบทั้ง 5 ไฟล์แล้ว ให้สรุปแผนลงมือทำ Track 1A-1D สั้น ๆ และเริ่มดำเนินการ Milestone `v0.5.1` ได้เลย
+### เริ่มต้นงาน
+หลังอ่านเอกสาร 5 ฉบับข้างต้นครบแล้ว ให้ยืนยันความเข้าใจจุดเสี่ยงสำคัญและเริ่มวางแผนพัฒนา **Phase 1 (`v1.2.0`: `24_living_election_social.js` + `25_coalition_bargaining_drama.js`)** (หรือถามยืนยันก่อนหากจะสลับเริ่มจาก Phase 2 `21_`–`23_` Strata Trilogy)
 ```
-
----
-
-## 6. แผนแม่บท 7 Milestones (`v0.5.1` -> `v1.0.0`)
-
-| Milestone | เวอร์ชัน | ชื่อและขอบเขตหลัก | เอกสาร/ระบบเป้าหมาย |
-| :--- | :--- | :--- | :--- |
-| **M1** *(ถัดไป)* | `v0.5.1` | Bug Sweep, Test Integrity & UX Hardening | Engine `01,03-10,13,14`, `deserializeWorld`, Scrollbar/Autosave/`build.js`, `tests/v051_hardening.js` |
-| **M2** | `v0.5.2` | Human Core v4.0, Quantitative Realism, Term-Rotation & Calendar Engine | Real Calendar (`tick % 30` migration), BOT MPC, Term-Rotation, Human Core v4.0 |
-| **M3** | `v0.6.0` | Constitution & Referendum Engine | โมดูล `16` (ใช้ `ideology6.econ/social`, Dynamic CC Chief) |
-| **M4** | `v0.7.0` | Factions, MOU & Coalition Promises (`1.6x`) | โมดูล `17` (การต่อรองโควตา, พันธสัญญา, วิกฤตพรรคร่วม) |
-| **M5** | `v0.8.0` | Spatial Megaprojects & Infrastructure | โมดูล `15` (โครงสร้างพื้นฐานระดับจังหวัด/ภูมิภาค, `SOE_GRID`/`SOE_AERO`) |
-| **M6** | `v0.9.0` | Sovereign Bond Market & 8 Policy Regimes | โมดูล `18` (ตลาดพันธบัตรรัฐ, หนี้สาธารณะ, กรอบนโยบาย 8 แบบ) |
-| **M7** | `v1.0.0` | Defense/Arms, Space/Cyber & Creative Observer UX | โมดูล `19` + โมดูล `20` (ชื่อสมมติ 100%, Non-Aligned RUS vendor) + Sub-tabs UX |
